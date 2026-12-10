@@ -1,14 +1,13 @@
-import { reactive, onMounted, onUnmounted, nextTick } from 'vue'
-// import type { UnwrapRef } from 'vue'; // Not directly used, but good to be aware of for reactive types
+import { reactive, onMounted, onUnmounted, nextTick, type UnwrapRef } from 'vue'
 
-interface ContextMenuState<T = any> {
+interface ContextMenuState<T> {
   visible: boolean
   x: number
   y: number
   shortcut: T | null
 }
 
-export function useContextMenu<T = any>() {
+export function useContextMenu<T>() {
   const contextMenu = reactive<ContextMenuState<T>>({
     visible: false,
     x: 0,
@@ -20,7 +19,7 @@ export function useContextMenu<T = any>() {
     contextMenu.x = event.clientX + 1;
     contextMenu.y = event.clientY + 1;
     contextMenu.visible = true;
-    contextMenu.shortcut = item as any; // Assigning T to a T | null property is type-safe
+    contextMenu.shortcut = item as UnwrapRef<T>;
 
 
     // 假设 cubicBezier 函数已在别处定义或从之前的代码中复制代码如下：
@@ -225,28 +224,27 @@ export function useContextMenu<T = any>() {
     }
   }
 
+  // 在菜单和触发元素以外的地方右键时关闭菜单
+  const handleContextMenuOutside = (event: MouseEvent) => {
+    const target = event.target as HTMLElement
+    if (
+      contextMenu.visible &&
+      !target.closest('.context-menu-trigger') &&
+      !target.closest('.context-menu-content')
+    ) {
+      closeContextMenu()
+    }
+  }
+
+  // 添加和移除时用同一个事件名和同一个函数，否则监听不会被移除
   onMounted(() => {
-    window.addEventListener('mousedown', handleClickOutside, true) // Use capture phase
-    window.addEventListener(
-      'contextmenu',
-      (e) => {
-        // Close if right-clicking outside of a trigger and not on the menu itself
-        const target = e.target as HTMLElement
-        if (
-          contextMenu.visible &&
-          !target.closest('.context-menu-trigger') &&
-          !target.closest('.context-menu-content')
-        ) {
-          closeContextMenu()
-        }
-      },
-      true,
-    ) // Use capture phase
+    window.addEventListener('mousedown', handleClickOutside, true)
+    window.addEventListener('contextmenu', handleContextMenuOutside, true)
   })
 
   onUnmounted(() => {
-    window.removeEventListener('click', handleClickOutside, true)
-    window.removeEventListener('contextmenu', closeContextMenu, true) // Simplified removal
+    window.removeEventListener('mousedown', handleClickOutside, true)
+    window.removeEventListener('contextmenu', handleContextMenuOutside, true)
   })
 
   return {

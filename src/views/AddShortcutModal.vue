@@ -173,12 +173,12 @@ const handleSubmit = async () => {
     customFavicon: finalFaviconUrl,
   }
 
-  if (isEditing.value && uiStore.editingShortcut) {
-    shortcutsStore.updateShortcut({ ...uiStore.editingShortcut, ...shortcutData })
-  } else {
-    shortcutsStore.addShortcut(shortcutData)
-  }
-  emit('close')
+  // 存不下时保持对话框打开
+  const saved =
+    isEditing.value && uiStore.editingShortcut
+      ? shortcutsStore.updateShortcut({ ...uiStore.editingShortcut, ...shortcutData })
+      : shortcutsStore.addShortcut(shortcutData)
+  if (saved) emit('close')
 }
 </script>
 
@@ -246,8 +246,6 @@ const handleSubmit = async () => {
 
     .input-button {
       white-space: nowrap;
-      // For SF Symbol "square.and.arrow.up" (􀈽), ensure $font-sf-symbols is correctly applied
-      // or embed the symbol directly if your editor/font supports it well.
     }
 
     .circle-button {

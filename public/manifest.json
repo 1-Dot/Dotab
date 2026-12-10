@@ -11,6 +11,5 @@
   "chrome_url_overrides": {
     "newtab": "index.html"
   },
-  "permissions": ["storage", "favicon"],
-  "host_permissions": ["*://*.google.com/s2/favicons*", "*://*.gstatic.com/faviconV2*"]
+  "permissions": ["storage", "favicon"]
 }

@@ -7,6 +7,7 @@
     "dev": "vite",
     "build": "run-p type-check \"build-only {@}\" --",
     "preview": "vite preview",
+    "test:unit": "vitest",
     "build-only": "vite build",
     "type-check": "vue-tsc --build",
     "lint:oxlint": "oxlint . --fix -D correctness --ignore-path .gitignore",
@@ -15,9 +16,7 @@
     "format": "prettier --write src/"
   },
   "dependencies": {
-    "@types/uuid": "^10.0.0",
     "pinia": "^3.0.2",
-    "uuid": "^11.1.0",
     "vue": "^3.5.13"
   },
   "devDependencies": {
@@ -31,15 +30,16 @@
     "eslint-plugin-oxlint": "^0.16.0",
     "eslint-plugin-vue": "~10.0.0",
     "jiti": "^2.4.2",
+    "jsdom": "^26.1.0",
     "npm-run-all2": "^7.0.2",
     "oxlint": "^0.16.0",
     "prettier": "3.5.3",
     "sass-embedded": "^1.87.0",
-    "scss": "^0.2.4",
     "terser": "^5.39.0",
     "typescript": "~5.8.0",
     "vite": "^6.2.4",
     "vite-plugin-vue-devtools": "^7.7.2",
+    "vitest": "^3.2.7",
     "vue-tsc": "^2.2.8"
   }
 }

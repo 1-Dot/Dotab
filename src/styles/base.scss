@@ -1,9 +1,11 @@
 @use 'variables' as *;
 @use 'mixins' as *;
 
+// Manrope 可变字体，只保留拉丁字母、标点、数字符号和常用数学符号（希腊、西里尔字母交给系统字体）
 @font-face {
   font-family: 'Manrope';
-  src: url('/fonts/Manrope-VariableFont_wght.ttf') format('truetype');
+  src: url('/fonts/Manrope-Latin.woff2') format('woff2');
+  unicode-range: U+0000-036F, U+1E00-1EFF, U+2000-22FF, U+25CA, U+E000-E0FF, U+FB01-FB02;
   font-weight: 100 900;
   font-style: normal;
   font-display: swap;
@@ -152,31 +154,6 @@ body {
   white-space: nowrap;
   width: 1px;
 }
-
-// 确保 SF Pro 字体被正确加载，如果本地没有，需要通过 @font-face 引入
-// 例如:
-/*
-@font-face {
-  font-family: 'SF Pro';
-  src: url('/path/to/sf-pro-display-regular.woff2') format('woff2'),
-       url('/path/to/sf-pro-display-regular.woff') format('woff');
-  font-weight: 400; // Regular
-  font-style: normal;
-}
-@font-face {
-  font-family: 'SF Pro';
-  src: url('/path/to/sf-pro-display-bold.woff2') format('woff2'),
-       url('/path/to/sf-pro-display-bold.woff') format('woff');
-  font-weight: 700; // Bold
-  font-style: normal;
-}
-@font-face {
-  font-family: 'SF Pro'; // For SF Symbols (this might be incorrect, SF Symbols are special)
-  src: url('/path/to/sf-symbols-font.woff2') format('woff2'); // Example path
-  font-weight: normal;
-  font-style: normal;
-}
-*/
 
 // General link styling (if needed)
 a {

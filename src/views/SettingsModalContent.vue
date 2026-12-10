@@ -119,7 +119,7 @@
 <script setup lang="ts">
 import { ref, reactive, watch } from 'vue'
 import { useUiStore } from '../stores/ui'
-import { useSettingsStore, type BackgroundSetting } from '../stores/settings'
+import { useSettingsStore, DEFAULT_GREETING, type BackgroundSetting } from '../stores/settings'
 
 const uiStore = useUiStore()
 const settingsStore = useSettingsStore()
@@ -202,11 +202,14 @@ const resetBg = () => {
 }
 
 const handleSave = () => {
-  settingsStore.updateGreetingMessage(greetingMessageInput.value.trim() || 'Hello, User')
-  settingsStore.updateAvatarUrl(avatarPreview.value)
-  settingsStore.updateBackgroundLight({ ...bgLight })
-  settingsStore.updateBackgroundDark({ ...bgDark })
-  uiStore.closeSettingsModal()
+  // 一次保存全部设置；存不下时保持对话框打开，用户可以换一张小一点的图片
+  const saved = settingsStore.applySettings({
+    greetingMessage: greetingMessageInput.value.trim() || DEFAULT_GREETING,
+    avatarUrl: avatarPreview.value,
+    backgroundLight: { ...bgLight },
+    backgroundDark: { ...bgDark },
+  })
+  if (saved) uiStore.closeSettingsModal()
 }
 </script>
 

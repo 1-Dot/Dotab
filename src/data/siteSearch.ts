@@ -1,5 +1,9 @@
+import { isKnownTld } from '../utils/url'
+
 export interface SiteSearchPattern {
-    pattern: string // 域名匹配模式
+    // 域名模式，按后缀匹配：'google.com' 匹配 google.com 和 www.google.com，不匹配 notgoogle.com。
+    // 以 .* 结尾的模式不限顶级域名：'translate.google.*' 匹配 translate.google.com、translate.google.co.jp。
+    pattern: string
     name: string
     urlTemplate: string // 使用 {query} 作为查询占位符
 }
@@ -67,7 +71,6 @@ export const SITE_SEARCH_PATTERNS: SiteSearchPattern[] = [
     { pattern: 'developer.mozilla.org', name: 'MDN', urlTemplate: 'https://developer.mozilla.org/en-US/search?q={query}' },
     { pattern: 'dev.to', name: 'DEV', urlTemplate: 'https://dev.to/search?q={query}' },
     { pattern: 'medium.com', name: 'Medium', urlTemplate: 'https://medium.com/search?q={query}' },
-    { pattern: 'hackernews', name: 'Hacker News', urlTemplate: 'https://hn.algolia.com/?q={query}' },
     { pattern: 'news.ycombinator.com', name: 'Hacker News', urlTemplate: 'https://hn.algolia.com/?q={query}' },
     { pattern: 'codepen.io', name: 'CodePen', urlTemplate: 'https://codepen.io/search/pens?q={query}' },
     { pattern: 'juejin.cn', name: '掘金', urlTemplate: 'https://juejin.cn/search?query={query}' },
@@ -97,7 +100,7 @@ export const SITE_SEARCH_PATTERNS: SiteSearchPattern[] = [
     { pattern: 'wolframalpha.com', name: 'Wolfram Alpha', urlTemplate: 'https://www.wolframalpha.com/input?i={query}' },
     { pattern: 'archive.org', name: 'Internet Archive', urlTemplate: 'https://archive.org/search?query={query}' },
     { pattern: 'wikihow.com', name: 'wikiHow', urlTemplate: 'https://www.wikihow.com/wikiHowTo?search={query}' },
-    { pattern: 'scholar.google', name: 'Google Scholar', urlTemplate: 'https://scholar.google.com/scholar?q={query}' },
+    { pattern: 'scholar.google.*', name: 'Google Scholar', urlTemplate: 'https://scholar.google.com/scholar?q={query}' },
     // 新闻
     { pattern: 'bbc.com', name: 'BBC', urlTemplate: 'https://www.bbc.co.uk/search?q={query}' },
     { pattern: 'cnn.com', name: 'CNN', urlTemplate: 'https://edition.cnn.com/search?q={query}' },
@@ -105,7 +108,7 @@ export const SITE_SEARCH_PATTERNS: SiteSearchPattern[] = [
     { pattern: 'theguardian.com', name: 'The Guardian', urlTemplate: 'https://www.theguardian.com/search?q={query}' },
     { pattern: 'reuters.com', name: 'Reuters', urlTemplate: 'https://www.reuters.com/search/news?query={query}' },
     { pattern: 'washingtonpost.com', name: 'Washington Post', urlTemplate: 'https://www.washingtonpost.com/search?query={query}' },
-    { pattern: 'news.google', name: 'Google News', urlTemplate: 'https://news.google.com/search?q={query}' },
+    { pattern: 'news.google.*', name: 'Google News', urlTemplate: 'https://news.google.com/search?q={query}' },
     // 音乐
     { pattern: 'spotify.com', name: 'Spotify', urlTemplate: 'https://open.spotify.com/search/{query}' },
     { pattern: 'soundcloud.com', name: 'SoundCloud', urlTemplate: 'https://soundcloud.com/search?q={query}' },
@@ -114,7 +117,7 @@ export const SITE_SEARCH_PATTERNS: SiteSearchPattern[] = [
     { pattern: 'music.youtube.com', name: 'YouTube Music', urlTemplate: 'https://music.youtube.com/search?q={query}' },
     { pattern: 'y.qq.com', name: 'QQ音乐', urlTemplate: 'https://y.qq.com/n/ryqq/search?w={query}' },
     // 地图
-    { pattern: 'maps.google', name: 'Google Maps', urlTemplate: 'https://www.google.com/maps/search/{query}' },
+    { pattern: 'maps.google.*', name: 'Google Maps', urlTemplate: 'https://www.google.com/maps/search/{query}' },
     { pattern: 'map.baidu.com', name: '百度地图', urlTemplate: 'https://map.baidu.com/search/{query}' },
     { pattern: 'amap.com', name: '高德地图', urlTemplate: 'https://www.amap.com/search?query={query}' },
     // 游戏
@@ -137,7 +140,7 @@ export const SITE_SEARCH_PATTERNS: SiteSearchPattern[] = [
     { pattern: 'airbnb.com', name: 'Airbnb', urlTemplate: 'https://www.airbnb.com/s/{query}/homes' },
     { pattern: 'tripadvisor.com', name: 'Tripadvisor', urlTemplate: 'https://www.tripadvisor.com/Search?q={query}' },
     // 文档 / 翻译
-    { pattern: 'translate.google', name: 'Google Translate', urlTemplate: 'https://translate.google.com/?sl=auto&tl=en&text={query}' },
+    { pattern: 'translate.google.*', name: 'Google Translate', urlTemplate: 'https://translate.google.com/?sl=auto&tl=en&text={query}' },
     { pattern: 'deepl.com', name: 'DeepL', urlTemplate: 'https://www.deepl.com/translator#auto/en/{query}' },
     // 其他
     { pattern: 'notion.so', name: 'Notion', urlTemplate: 'https://www.notion.so/search?q={query}' },
@@ -149,12 +152,49 @@ export const SITE_SEARCH_PATTERNS: SiteSearchPattern[] = [
     { pattern: 'bangumi.tv', name: 'Bangumi', urlTemplate: 'https://bgm.tv/subject_search/{query}' },
 ]
 
-// 根据 URL 查找匹配的站内搜索模式
+// co.jp、com.hk 这类二级后缀的第一段
+const SECOND_LEVEL = new Set(['co', 'com', 'net', 'org', 'ac', 'or', 'ne', 'gov', 'edu'])
+
+// 返回 hostname 中与模式匹配的部分长度，不匹配时返回 0
+export function matchDomain(hostname: string, pattern: string): number {
+    const host = hostname.toLowerCase().replace(/\.$/, '')
+    if (pattern.endsWith('.*')) {
+        // 不限顶级域名：模式后面只能跟一到两段（com、co.jp、com.hk）
+        const base = pattern.slice(0, -2)
+        const labels = host.split('.')
+        const baseLabels = base.split('.')
+        for (let start = 0; start + baseLabels.length < labels.length; start++) {
+            const rest = labels.length - start - baseLabels.length
+            if (rest > 2) continue
+            const suffix = labels.slice(start + baseLabels.length)
+            if (!isKnownTld(suffix[suffix.length - 1])) continue
+            if (suffix.length === 2 && !SECOND_LEVEL.has(suffix[0])) continue
+            if (labels.slice(start, start + baseLabels.length).join('.') === base) {
+                return labels.slice(start).join('.').length
+            }
+        }
+        return 0
+    }
+    if (host === pattern || host.endsWith('.' + pattern)) return pattern.length
+    return 0
+}
+
+// 根据 URL 查找匹配的站内搜索模式，多个模式命中时取最长的那个
 export function findSiteSearchPattern(url: string): SiteSearchPattern | null {
+    let hostname: string
     try {
-        const hostname = new URL(url).hostname
-        return SITE_SEARCH_PATTERNS.find(p => hostname.includes(p.pattern)) ?? null
+        hostname = new URL(url).hostname
     } catch {
         return null
     }
+    let best: SiteSearchPattern | null = null
+    let bestLength = 0
+    for (const p of SITE_SEARCH_PATTERNS) {
+        const length = matchDomain(hostname, p.pattern)
+        if (length > bestLength) {
+            best = p
+            bestLength = length
+        }
+    }
+    return best
 }

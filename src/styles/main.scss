@@ -2,7 +2,7 @@
 @use 'mixins' as *;
 @use 'base';
 
-// 全局字体设置，确保 SF Pro 作为首选字体
+// 全局字体设置
 body,
 button,
 input,
@@ -11,7 +11,7 @@ textarea {
   font-family: $font-primary;
 }
 
-// 新增：用于 SF Symbols 图标的通用类
+// 图标字体（Segoe Fluent Icons）的通用类
 .font-icon {
   font-family: $font-icon;
   font-size: 15px;

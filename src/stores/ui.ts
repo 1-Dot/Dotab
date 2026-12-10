@@ -13,6 +13,7 @@ interface UiState {
   editingShortcut: Shortcut | null // 用于编辑模式
   activeShortcutId: string | null // 新增：用于追踪活动的快捷方式
   siteSearchContext: SiteSearchContext | null // 临时站内搜索上下文
+  shortcutDragOverSearch: boolean // 正在把快捷方式拖到搜索框上
 }
 
 export const useUiStore = defineStore('ui', {
@@ -23,6 +24,7 @@ export const useUiStore = defineStore('ui', {
     editingShortcut: null,
     activeShortcutId: null, // 初始化
     siteSearchContext: null,
+    shortcutDragOverSearch: false,
   }),
   actions: {
     openAddShortcutModal() {
@@ -57,6 +59,9 @@ export const useUiStore = defineStore('ui', {
     },
     clearSiteSearch() {
       this.siteSearchContext = null
+    },
+    setShortcutDragOverSearch(value: boolean) {
+      this.shortcutDragOverSearch = value
     },
   },
 })

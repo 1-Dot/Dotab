@@ -1,6 +1,6 @@
 <template>
   <div class="search-box-wrapper" @dragover.prevent="handleDragOver" @dragleave="handleDragLeave" @drop="handleDrop"
-    :class="{ 'drag-over': isDragOver }">
+    :class="{ 'drag-over': isDragOver || uiStore.shortcutDragOverSearch }">
     <Transition name="chip-pop">
       <div v-if="uiStore.siteSearchContext" ref="chipRef" class="site-search-chip" @click="uiStore.clearSiteSearch()">
         <span class="chip-label">{{ uiStore.siteSearchContext.name }}</span>
@@ -42,6 +42,7 @@ import { ref, watch, nextTick } from 'vue'
 import { useUiStore } from '../stores/ui'
 import { useShortcutsStore } from '../stores/shortcuts'
 import { findSiteSearchPattern } from '../data/siteSearch'
+import { resolveInput } from '../utils/url'
 
 const GOOGLE_SEARCH_URL = 'https://www.google.com/search?q='
 
@@ -112,35 +113,9 @@ const performSearch = () => {
     return
   }
 
-  let url: string
-  try {
-    // Attempt to construct a URL, prepending http if not present for URL constructor
-    const tempUrl = new URL(
-      searchQuery.value.startsWith('http://') || searchQuery.value.startsWith('https://')
-        ? searchQuery.value
-        : 'http://' + searchQuery.value,
-    )
-    // Check if it looks like a valid domain or path after protocol (e.g. not just 'http://text')
-    if (
-      tempUrl.hostname &&
-      (tempUrl.pathname !== '/' ||
-        tempUrl.search ||
-        tempUrl.hash ||
-        searchQuery.value.includes('.'))
-    ) {
-      // If original query didn't have a protocol, and it's a valid-looking domain, prepend https
-      if (!searchQuery.value.startsWith('http://') && !searchQuery.value.startsWith('https://')) {
-        url = 'https://' + searchQuery.value.trim()
-      } else {
-        url = searchQuery.value.trim()
-      }
-    } else {
-      throw new Error('Not a full URL, treating as search query')
-    }
-  } catch {
-    // 默认使用 Google 搜索
-    url = GOOGLE_SEARCH_URL + encodeURIComponent(searchQuery.value.trim())
-  }
+  const resolved = resolveInput(searchQuery.value)
+  const url =
+    resolved.kind === 'url' ? resolved.url : GOOGLE_SEARCH_URL + encodeURIComponent(resolved.query)
   searchQuery.value = ''
   window.location.href = url
 }
