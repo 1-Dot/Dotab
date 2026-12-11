@@ -74,11 +74,13 @@
 
 <script setup lang="ts">
 import { ref, onMounted, onUnmounted } from 'vue'
+import { useUiStore } from '../stores/ui'
 
 const GOOGLE_LENS_UPLOAD_URL = 'https://lens.google.com/uploadbyurl?url='
 const GOOGLE_LENS_SEARCH_URL = 'https://lens.google.com/v3/upload'
 
 const emit = defineEmits(['close'])
+const uiStore = useUiStore()
 
 const urlInputRef = ref<HTMLInputElement | null>(null)
 const fileInputRef = ref<HTMLInputElement | null>(null)
@@ -88,9 +90,15 @@ const previewUrl = ref<string | null>(null)
 const previewFile = ref<File | null>(null)
 
 onMounted(() => {
+    window.addEventListener('paste', onGlobalPaste)
+    // 在页面上粘贴或拖进来的图片：直接预览并搜索
+    const pending = uiStore.takePendingLensImage()
+    if (pending) {
+        handleImageFile(pending)
+        return
+    }
     // 自动聚焦到URL输入框
     setTimeout(() => urlInputRef.value?.focus(), 100)
-    window.addEventListener('paste', onGlobalPaste)
 })
 
 onUnmounted(() => {

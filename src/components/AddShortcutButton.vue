@@ -3,11 +3,12 @@
     <div class="shortcut-icon-container add-icon-bg">
       <div class="add-icon-symbol font-icon"></div>
     </div>
-    <span class="shortcut-name add-text">Add</span>
+    <span class="shortcut-name add-text">{{ label ?? 'Add' }}</span>
   </button>
 </template>
 
 <script setup lang="ts">
+defineProps<{ label?: string }>()
 defineEmits(['click'])
 </script>
 
@@ -46,6 +47,36 @@ defineEmits(['click'])
     transform: scale(0.97);
     filter: brightness(0.95);
     transition-duration: 0.05s;
+  }
+
+  // 键盘移到这里
+  &:focus-visible {
+    background-color: var(--shortcut-item-hover-bg-color);
+    border-radius: 37.5px;
+    corner-shape: superellipse(1.5);
+
+    .shortcut-icon-container.add-icon-bg {
+      outline: 2px solid var(--accent-color);
+      outline-offset: 3px;
+    }
+  }
+}
+
+// 拖着链接经过页面时变成落点
+.shortcuts-grid.is-link-over .add-shortcut-button {
+  .shortcut-icon-container.add-icon-bg {
+    border: 2px dashed var(--accent-color);
+    box-shadow: none;
+    background-color: rgba(var(--accent-color-rgb), 0.08);
+  }
+
+  .add-icon-symbol {
+    color: var(--accent-color);
+  }
+
+  .shortcut-name.add-text {
+    color: var(--accent-color);
+    font-weight: 600;
   }
 }
 

@@ -1,0 +1,42 @@
+// 强调色。默认蓝就是原来的配色，选它时不覆盖任何 CSS 变量，页面和以前完全一样。
+// 浅色下配白字，深色下配 #202124 深字，对比度都在 4.5:1 以上。
+export interface Accent {
+  id: string
+  name: string
+  light: string
+  dark: string
+}
+
+export const ACCENTS: Accent[] = [
+  { id: 'default', name: '默认蓝', light: '#0067c0', dark: '#4cc2ff' },
+  { id: 'ice', name: '冰蓝', light: '#2a78a8', dark: '#9ed8f5' },
+  { id: 'graphite', name: '石墨', light: '#303236', dark: '#e3e5e8' },
+  { id: 'teal', name: '青', light: '#00796b', dark: '#5fd3c4' },
+  { id: 'sakura', name: '樱', light: '#b83a72', dark: '#f4a6c6' },
+]
+
+export const DEFAULT_ACCENT = 'default'
+
+export const isAccentId = (id: unknown): id is string =>
+  typeof id === 'string' && ACCENTS.some((a) => a.id === id)
+
+const hexToRgb = (hex: string) =>
+  [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16)).join(', ')
+
+// 非默认强调色要覆盖的 CSS 变量；默认色返回空对象
+export function accentVariables(id: string, dark: boolean): Record<string, string> {
+  const accent = ACCENTS.find((a) => a.id === id)
+  if (!accent || accent.id === DEFAULT_ACCENT) return {}
+  const color = dark ? accent.dark : accent.light
+  return {
+    '--accent-color': color,
+    '--accent-color-rgb': hexToRgb(color),
+    '--button-primary-bg-color': color,
+    '--button-primary-hover-bg-color': `color-mix(in srgb, ${color}, #fff ${dark ? 15 : 10}%)`,
+    '--button-primary-active-bg-color': `color-mix(in srgb, ${color}, #000 ${dark ? 10 : 8}%)`,
+    '--button-primary-under': `color-mix(in srgb, ${color}, #000 40%)`,
+    '--button-primary-text-color': dark ? '#202124' : '#ffffff',
+  }
+}
+
+export const ACCENT_VARIABLE_NAMES = Object.keys(accentVariables('ice', false))

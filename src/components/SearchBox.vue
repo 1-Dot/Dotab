@@ -7,9 +7,25 @@
         <span class="chip-close font-icon">&#xE711;</span>
       </div>
     </Transition>
-    <input ref="searchInputRef" type="text" class="search-input" :style="{ paddingLeft: chipPadding + 'px' }"
+    <!-- 补全的灰字：和输入框同样的字体和内边距，叠在输入框下面 -->
+    <div v-if="ghostRest" class="search-ghost" :style="{ paddingLeft: chipPadding + 'px' }" aria-hidden="true">
+      <span class="ghost-typed">{{ searchQuery }}</span><span class="ghost-rest">{{ ghostRest }}</span>
+    </div>
+    <input ref="searchInputRef" type="text" class="search-input"
+      :style="{ paddingLeft: chipPadding + 'px', paddingRight: inputPaddingRight + 'px' }"
       :placeholder="uiStore.siteSearchContext ? '搜索...' : 'What are you looking for today?'" v-model="searchQuery"
-      @keyup.enter="performSearch" @keyup.escape="handleEscape" @keydown.backspace="handleBackspace" />
+      @keydown="handleKeydown" @input="handleInput" @keyup="updateCaret" @click="updateCaret" @focus="onFocus"
+      @blur="onBlur" @compositionstart="composing = true" @compositionend="onCompositionEnd" />
+    <div ref="hintRef" class="search-hint" :class="{ 'is-visible': hintVisible }" aria-live="polite">
+      <template v-if="calcResult !== null">
+        <span class="hint-calc">= {{ calcResult }}</span>
+        <span class="hint-item"><kbd>↵</kbd>复制</span>
+      </template>
+      <template v-else>
+        <span v-if="completion?.site" class="hint-item"><kbd>Tab</kbd>在 {{ completion.site.name }} 中搜索</span>
+        <span v-if="activeShortcut" class="hint-item"><kbd>↵</kbd>打开</span>
+      </template>
+    </div>
     <div class="search-icons">
       <button class="btn btn--icon lens-action-icon" title="Search with Google Lens" @click="uiStore.openLensModal()">
         <svg xmlns="http://www.w3.org/2000/svg" width="26" height="26" viewBox="0 0 26 26" fill="none">
@@ -38,21 +54,92 @@
 </template>
 
 <script setup lang="ts">
-import { ref, watch, nextTick } from 'vue'
+import { ref, watch, nextTick, computed } from 'vue'
 import { useUiStore } from '../stores/ui'
 import { useShortcutsStore } from '../stores/shortcuts'
+import { useToastStore } from '../stores/toast'
 import { findSiteSearchPattern } from '../data/siteSearch'
 import { resolveInput } from '../utils/url'
+import { searchWeb } from '../utils/search'
+import { findCompletion } from '../utils/completion'
+import { evaluateExpression } from '../utils/calc'
 
-const GOOGLE_SEARCH_URL = 'https://www.google.com/search?q='
+const emit = defineEmits<{ 'focus-grid': [] }>()
 
 const uiStore = useUiStore()
 const shortcutsStore = useShortcutsStore()
+const toastStore = useToastStore()
 const searchQuery = ref('')
 const isDragOver = ref(false)
 const searchInputRef = ref<HTMLInputElement | null>(null)
 const chipRef = ref<HTMLElement | null>(null)
+const hintRef = ref<HTMLElement | null>(null)
 const chipPadding = ref(22)
+const hintWidth = ref(0)
+
+// --- 补全和算式 ---
+const focused = ref(false)
+const composing = ref(false) // 输入法组字中不补全
+const dismissed = ref(false) // 按了 Esc、退格或 Delete，这次不再补全
+const caretAtEnd = ref(true)
+
+const completion = computed(() => {
+  if (uiStore.siteSearchContext || composing.value) return null
+  return findCompletion(searchQuery.value, shortcutsStore.shortcuts)
+})
+const activeShortcut = computed(() => (!dismissed.value && completion.value?.shortcut) || null)
+const ghostRest = computed(() => {
+  if (!focused.value || dismissed.value || !caretAtEnd.value || !completion.value) return ''
+  return completion.value.rest
+})
+const calcResult = computed(() => (uiStore.siteSearchContext ? null : evaluateExpression(searchQuery.value)))
+const hintVisible = computed(
+  () => focused.value && (calcResult.value !== null || !!completion.value?.site || !!activeShortcut.value),
+)
+// 右边提示出现时，输入框的文字区域给它让位
+const inputPaddingRight = computed(() => (hintVisible.value ? Math.max(hintWidth.value + 125, 115) : 115))
+
+watch(
+  [hintVisible, calcResult, completion, activeShortcut],
+  async () => {
+    await nextTick()
+    hintWidth.value = hintRef.value?.offsetWidth ?? 0
+  },
+  { flush: 'post' },
+)
+
+// 补全命中的快捷方式，图标下亮一个小点
+watch(
+  () => (focused.value && activeShortcut.value ? activeShortcut.value.id : null),
+  (id) => uiStore.setMatchedShortcut(id),
+)
+
+const updateCaret = () => {
+  const input = searchInputRef.value
+  if (!input) return
+  caretAtEnd.value = input.selectionStart === input.value.length && input.selectionEnd === input.value.length
+}
+
+const handleInput = (event: Event) => {
+  const inputType = (event as InputEvent).inputType ?? ''
+  // 删除时不重新补全，免得删一个字又补回来
+  dismissed.value = inputType.startsWith('delete')
+  updateCaret()
+}
+
+const onCompositionEnd = () => {
+  composing.value = false
+  updateCaret()
+}
+
+const onFocus = () => {
+  focused.value = true
+  updateCaret()
+}
+
+const onBlur = () => {
+  focused.value = false
+}
 
 // 当站内搜索模式激活时，自动聚焦输入框并计算 chip 宽度
 watch(() => uiStore.siteSearchContext, async (ctx) => {
@@ -64,6 +151,7 @@ watch(() => uiStore.siteSearchContext, async (ctx) => {
   } else {
     chipPadding.value = 22
   }
+  dismissed.value = false
 })
 
 // --- 拖放搜索 ---
@@ -89,16 +177,68 @@ const handleDrop = (event: DragEvent) => {
   }
 }
 
-const handleEscape = () => {
-  if (uiStore.siteSearchContext) {
-    uiStore.clearSiteSearch()
+const handleKeydown = (event: KeyboardEvent) => {
+  // 输入法组字中的按键交给输入法
+  if (event.isComposing || composing.value || event.keyCode === 229) return
+  const plain = !event.ctrlKey && !event.metaKey && !event.altKey
+
+  switch (event.key) {
+    case 'Enter':
+      event.preventDefault()
+      performSearch()
+      return
+    case 'Tab':
+      if (!plain || event.shiftKey) return
+      if (calcResult.value !== null) {
+        // 把结果填回去接着算
+        event.preventDefault()
+        searchQuery.value = calcResult.value
+        return
+      }
+      if (completion.value?.site) {
+        event.preventDefault()
+        const site = completion.value.site
+        uiStore.activateSiteSearch({ name: site.name, urlTemplate: site.urlTemplate })
+      }
+      return
+    case 'ArrowRight':
+      if (ghostRest.value && activeShortcut.value && plain && !event.shiftKey) {
+        event.preventDefault()
+        searchQuery.value = activeShortcut.value.name
+      }
+      return
+    case 'Backspace':
+    case 'Delete':
+      if (ghostRest.value) {
+        // 第一下只收起补全
+        event.preventDefault()
+        dismissed.value = true
+        return
+      }
+      if (event.key === 'Backspace' && searchQuery.value === '' && uiStore.siteSearchContext) {
+        uiStore.clearSiteSearch()
+      }
+      return
+    case 'Escape':
+      if (ghostRest.value) dismissed.value = true
+      else if (uiStore.siteSearchContext) uiStore.clearSiteSearch()
+      else if (searchQuery.value) searchQuery.value = ''
+      else searchInputRef.value?.blur()
+      return
+    case 'ArrowDown':
+      if (!searchQuery.value && !uiStore.siteSearchContext) {
+        event.preventDefault()
+        emit('focus-grid')
+      }
+      return
   }
 }
 
-const handleBackspace = () => {
-  if (searchQuery.value === '' && uiStore.siteSearchContext) {
-    uiStore.clearSiteSearch()
-  }
+const copyResult = (value: string) => {
+  navigator.clipboard
+    ?.writeText(value)
+    .then(() => toastStore.show(`已复制 ${value}`, { duration: 2500 }))
+    .catch(() => toastStore.show(`结果是 ${value}，没能写入剪贴板`))
 }
 
 const performSearch = () => {
@@ -113,12 +253,30 @@ const performSearch = () => {
     return
   }
 
+  // 算式：复制结果，输入框保持不变
+  if (calcResult.value !== null) {
+    copyResult(calcResult.value)
+    return
+  }
+
+  // 补全命中了快捷方式：直接打开
+  if (activeShortcut.value) {
+    const shortcut = activeShortcut.value
+    uiStore.setActiveShortcut(shortcut.id)
+    searchQuery.value = ''
+    window.location.href = shortcut.url
+    return
+  }
+
   const resolved = resolveInput(searchQuery.value)
-  const url =
-    resolved.kind === 'url' ? resolved.url : GOOGLE_SEARCH_URL + encodeURIComponent(resolved.query)
   searchQuery.value = ''
-  window.location.href = url
+  if (resolved.kind === 'url') window.location.href = resolved.url
+  else searchWeb(resolved.query)
 }
+
+defineExpose({
+  focus: () => searchInputRef.value?.focus(),
+})
 </script>
 
 <style lang="scss" scoped>
@@ -170,12 +328,90 @@ const performSearch = () => {
     font-weight: 400;
   }
 
+  // 光标也用强调色，和“点”呼应
+  caret-color: var(--accent-color);
+
   &:focus {
     border: 2px solid var(--accent-color);
 
     &::placeholder {
       color: transparent;
     }
+  }
+}
+
+// 补全的灰字，盒模型和输入框一致才能对齐
+.search-ghost {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  padding-right: 115px;
+  border: 2px solid transparent;
+  border-radius: inherit;
+  font-family: var(--font-primary);
+  font-size: 17px;
+  font-weight: 500;
+  white-space: pre;
+  overflow: hidden;
+  pointer-events: none;
+
+  .ghost-typed {
+    color: transparent;
+  }
+
+  .ghost-rest {
+    color: var(--search-placeholder-color);
+  }
+}
+
+// 输入框右侧的按键提示
+.search-hint {
+  position: absolute;
+  right: 112px;
+  top: 50%;
+  transform: translateY(-50%);
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 12.5px;
+  font-weight: 500;
+  color: var(--text-secondary-color);
+  white-space: nowrap;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 0.15s ease;
+
+  &.is-visible {
+    opacity: 1;
+  }
+
+  .hint-item {
+    display: flex;
+    align-items: center;
+    gap: 5px;
+  }
+
+  .hint-calc {
+    font-size: 16px;
+    font-weight: 600;
+    color: var(--text-primary-color);
+  }
+
+  kbd {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 22px;
+    height: 20px;
+    padding: 0 6px;
+    border-radius: 6px;
+    border: 0.5px solid var(--search-border-color);
+    background: var(--search-suggestion-hover-bg-color);
+    font-family: var(--font-primary);
+    font-size: 11px;
+    font-weight: 600;
+    color: var(--text-primary-color);
   }
 }
 

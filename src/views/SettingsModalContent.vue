@@ -25,6 +25,22 @@
           <span class="input-icon font-icon"></span>
         </div>
       </div>
+      <!-- 外观：深浅色和强调色 -->
+      <div class="settings-section">
+        <span class="section-label">外观</span>
+        <div class="bg-type-switcher theme-mode-switcher">
+          <button v-for="mode in THEME_MODES" :key="mode.value" type="button" class="bg-type-option"
+            :class="{ active: themeMode === mode.value }" @click="themeMode = mode.value">{{ mode.label }}</button>
+        </div>
+        <div class="accent-swatches" role="radiogroup" aria-label="强调色">
+          <button v-for="item in ACCENTS" :key="item.id" type="button" class="accent-swatch" role="radio"
+            :aria-checked="accent === item.id" :class="{ active: accent === item.id }" :title="item.name"
+            :style="{ '--swatch-color': previewDark ? item.dark : item.light }" @click="accent = item.id">
+            <i></i>
+          </button>
+        </div>
+      </div>
+
       <!-- 自定义背景 -->
       <div class="settings-section">
         <span class="section-label">自定义背景</span>
@@ -105,6 +121,21 @@
           <span class="font-icon"></span> 重置背景
         </button>
       </div>
+
+      <!-- 数据：备份和恢复 -->
+      <div class="settings-section">
+        <span class="section-label">数据</span>
+        <div class="data-actions">
+          <button type="button" class="btn btn--secondary" @click="exportBackup">
+            <span class="font-icon">&#xE896;</span> 导出备份
+          </button>
+          <label class="btn btn--secondary data-import-btn">
+            <span class="font-icon">&#xE898;</span> 从文件导入
+            <input type="file" accept="application/json,.json" @change="importBackup" class="visually-hidden-input" />
+          </label>
+        </div>
+        <p class="data-note">备份是一个 JSON 文件，包含全部快捷方式、自定义图标、头像、背景和外观设置。导入会替换现在的内容，导入后可以撤销。</p>
+      </div>
     </div>
 
     <div class="modal-actions">
@@ -117,12 +148,33 @@
 </template>
 
 <script setup lang="ts">
-import { ref, reactive, watch } from 'vue'
+import { ref, reactive, watch, computed } from 'vue'
 import { useUiStore } from '../stores/ui'
-import { useSettingsStore, DEFAULT_GREETING, type BackgroundSetting } from '../stores/settings'
+import { useSettingsStore, DEFAULT_GREETING, type BackgroundSetting, type ThemeMode } from '../stores/settings'
+import { useShortcutsStore } from '../stores/shortcuts'
+import { useToastStore } from '../stores/toast'
+import { ACCENTS } from '../data/accents'
+import { backupFileName, createBackup, parseBackup, type BackupFile } from '../utils/backup'
 
 const uiStore = useUiStore()
 const settingsStore = useSettingsStore()
+const shortcutsStore = useShortcutsStore()
+const toastStore = useToastStore()
+
+// --- 外观：改了立刻预览，取消就恢复 ---
+const THEME_MODES: { value: ThemeMode; label: string }[] = [
+  { value: 'system', label: '跟随系统' },
+  { value: 'light', label: '浅色' },
+  { value: 'dark', label: '深色' },
+]
+const themeMode = ref<ThemeMode>(settingsStore.themeMode)
+const accent = ref(settingsStore.accent)
+const systemDark = window.matchMedia('(prefers-color-scheme: dark)').matches
+const previewDark = computed(() => (themeMode.value === 'system' ? systemDark : themeMode.value === 'dark'))
+
+watch([themeMode, accent], () => {
+  uiStore.setThemePreview({ themeMode: themeMode.value, accent: accent.value })
+})
 
 const greetingMessageInput = ref(settingsStore.greetingMessage)
 const avatarPreview = ref(settingsStore.avatarUrl)
@@ -201,15 +253,60 @@ const resetBg = () => {
   bgDark.value = ''
 }
 
-const handleSave = () => {
+const handleSave = async () => {
   // 一次保存全部设置；存不下时保持对话框打开，用户可以换一张小一点的图片
-  const saved = settingsStore.applySettings({
+  const saved = await settingsStore.applySettings({
     greetingMessage: greetingMessageInput.value.trim() || DEFAULT_GREETING,
     avatarUrl: avatarPreview.value,
     backgroundLight: { ...bgLight },
     backgroundDark: { ...bgDark },
+    themeMode: themeMode.value,
+    accent: accent.value,
   })
   if (saved) uiStore.closeSettingsModal()
+}
+
+// --- 备份 ---
+// 让浏览器下载这个备份
+function downloadBackup(backup: BackupFile) {
+  const blob = new Blob([JSON.stringify(backup, null, 2)], { type: 'application/json' })
+  const url = URL.createObjectURL(blob)
+  const a = document.createElement('a')
+  a.href = url
+  a.download = backupFileName()
+  document.body.appendChild(a)
+  a.click()
+  a.remove()
+  setTimeout(() => URL.revokeObjectURL(url), 1000)
+}
+
+const exportBackup = () => {
+  downloadBackup(createBackup(settingsStore.$state, shortcutsStore.shortcuts))
+}
+
+const importBackup = async (event: Event) => {
+  const input = event.target as HTMLInputElement
+  const file = input.files?.[0]
+  input.value = ''
+  if (!file) return
+  const parsed = parseBackup(await file.text())
+  if (!parsed.ok) {
+    toastStore.show(parsed.error)
+    return
+  }
+  const previousSettings = JSON.parse(JSON.stringify(settingsStore.$state))
+  const previousShortcuts = shortcutsStore.shortcuts.slice()
+  uiStore.closeSettingsModal()
+  const ok = (await settingsStore.applySettings(parsed.settings)) && (await shortcutsStore.replaceAll(parsed.shortcuts))
+  if (!ok) return
+  toastStore.show(`已导入备份，共 ${parsed.shortcuts.length} 个快捷方式`, {
+    actionLabel: '撤销',
+    duration: 8000,
+    action: () => {
+      void settingsStore.applySettings(previousSettings)
+      void shortcutsStore.replaceAll(previousShortcuts)
+    },
+  })
 }
 </script>
 
@@ -445,6 +542,74 @@ const handleSave = () => {
       corner-shape: superellipse(1.5);
       object-fit: cover;
     }
+  }
+
+  // 外观
+  .theme-mode-switcher {
+    margin-bottom: 0;
+  }
+
+  .accent-swatches {
+    display: flex;
+    gap: 12px;
+    margin-top: 14px;
+  }
+
+  .accent-swatch {
+    position: relative;
+    width: 44px;
+    height: 44px;
+    border: none;
+    border-radius: 50%;
+    background: transparent;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 0;
+    cursor: pointer;
+
+    i {
+      width: 30px;
+      height: 30px;
+      border-radius: 50%;
+      background: var(--swatch-color);
+      box-shadow: inset 0 0 0 0.5px rgba(0, 0, 0, 0.15);
+      transition: transform 0.2s cubic-bezier(0.34, 1.56, 0.64, 1);
+    }
+
+    &:hover i {
+      transform: scale(1.08);
+    }
+
+    &.active::before {
+      content: '';
+      position: absolute;
+      inset: 3px;
+      border-radius: 50%;
+      border: 2px solid var(--swatch-color);
+    }
+
+    &:focus-visible {
+      outline: 2px solid var(--accent-color);
+      outline-offset: 1px;
+    }
+  }
+
+  // 数据
+  .data-actions {
+    display: flex;
+    gap: 8px;
+  }
+
+  .data-import-btn {
+    cursor: pointer;
+  }
+
+  .data-note {
+    margin-top: 10px;
+    font-size: 12px;
+    line-height: 1.6;
+    color: var(--text-secondary-color);
   }
 
   .bg-reset-btn {

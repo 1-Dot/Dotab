@@ -39,10 +39,15 @@
   --border-radius-round: #{$border-radius-round};
 }
 
+// 深色：跟随系统，或者在设置里手动选（html 上的 data-theme）
 @media (prefers-color-scheme: dark) {
-  :root {
+  :root:not([data-theme='light']) {
     @include declare-theme-variables(dark);
   }
+}
+
+:root[data-theme='dark'] {
+  @include declare-theme-variables(dark);
 }
 
 body {

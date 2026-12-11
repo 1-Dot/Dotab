@@ -22,7 +22,16 @@ describe('loading saved settings', () => {
       avatarUrl: '/images/avatar.png',
       backgroundLight: { type: 'default', value: '' },
       backgroundDark: { type: 'default', value: '' },
+      themeMode: 'system',
+      accent: 'default',
     })
+  })
+
+  it('drops unknown theme modes and accents', () => {
+    const s = parseSettings({ themeMode: 'sepia', accent: 'neon' })
+    expect(s.themeMode).toBe('system')
+    expect(s.accent).toBe('default')
+    expect(parseSettings({ themeMode: 'dark', accent: 'teal' })).toMatchObject({ themeMode: 'dark', accent: 'teal' })
   })
 
   it('keeps valid fields from older saves and fills in missing ones', () => {
@@ -61,33 +70,33 @@ describe('loading saved shortcuts', () => {
 })
 
 describe('when storage is full', () => {
-  it('keeps the previous settings and tells the user', () => {
+  it('keeps the previous settings and tells the user', async () => {
     const settings = useSettingsStore()
     vi.spyOn(console, 'error').mockImplementation(() => {})
     quotaExceeded()
-    expect(settings.applySettings({ greetingMessage: 'New' })).toBe(false)
+    expect(await settings.applySettings({ greetingMessage: 'New' })).toBe(false)
     expect(settings.greetingMessage).toBe('Hello, User')
     expect(useToastStore().current?.message).toContain('设置没能保存')
   })
 
-  it('keeps the previous shortcuts and tells the user', () => {
+  it('keeps the previous shortcuts and tells the user', async () => {
     const shortcuts = useShortcutsStore()
-    shortcuts.addShortcut({ name: 'A', url: 'https://a.com' })
+    await shortcuts.addShortcut({ name: 'A', url: 'https://a.com' })
     vi.spyOn(console, 'error').mockImplementation(() => {})
     quotaExceeded()
-    expect(shortcuts.addShortcut({ name: 'B', url: 'https://b.com', customFavicon: 'data:big' })).toBe(false)
+    expect(await shortcuts.addShortcut({ name: 'B', url: 'https://b.com', customFavicon: 'data:big' })).toBe(false)
     expect(shortcuts.shortcuts.map((s) => s.name)).toEqual(['A'])
     expect(useToastStore().current?.message).toContain('快捷方式没能保存')
   })
 })
 
 describe('shortcuts store', () => {
-  it('restores a deleted shortcut at its old position', () => {
+  it('restores a deleted shortcut at its old position', async () => {
     const store = useShortcutsStore()
-    for (const name of ['A', 'B', 'C']) store.addShortcut({ name, url: `https://${name}.com` })
+    for (const name of ['A', 'B', 'C']) await store.addShortcut({ name, url: `https://${name}.com` })
     const removed = store.deleteShortcut(store.shortcuts[1].id)
     expect(store.shortcuts.map((s) => s.name)).toEqual(['A', 'C'])
-    store.restoreShortcut(removed!.shortcut, removed!.index)
+    await store.restoreShortcut(removed!.shortcut, removed!.index)
     expect(store.shortcuts.map((s) => s.name)).toEqual(['A', 'B', 'C'])
     expect(JSON.parse(localStorage.getItem(SHORTCUTS_KEY)!).map((s: { name: string }) => s.name)).toEqual([
       'A',
@@ -96,11 +105,11 @@ describe('shortcuts store', () => {
     ])
   })
 
-  it('reorders by id and saves the new order', () => {
+  it('reorders by id and saves the new order', async () => {
     const store = useShortcutsStore()
-    for (const name of ['A', 'B', 'C']) store.addShortcut({ name, url: `https://${name}.com` })
+    await store.addShortcuts(['A', 'B', 'C'].map((name) => ({ name, url: `https://${name}.com` })))
     const [a, b, c] = store.shortcuts.map((s) => s.id)
-    store.reorderShortcuts([c, a, b])
+    await store.reorderShortcuts([c, a, b])
     expect(store.shortcuts.map((s) => s.name)).toEqual(['C', 'A', 'B'])
     expect(JSON.parse(localStorage.getItem(SHORTCUTS_KEY)!)[0].name).toBe('C')
   })

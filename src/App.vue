@@ -2,13 +2,15 @@
   <div class="new-tab-page">
     <div class="content-container">
       <UserGreeting />
-      <SearchBox />
+      <SearchBox ref="searchBoxRef" @focus-grid="focusGridItem(0)" />
       <TransitionGroup ref="gridRef" tag="div" name="shortcut" class="shortcuts-grid"
-        :class="{ 'is-reordering': drag.active }">
+        :class="{ 'is-reordering': drag.active, 'is-link-over': linkOver }" @keydown="onGridKeydown">
         <ShortcutItem v-for="shortcut in displayShortcuts" :key="shortcut.id" :shortcut="shortcut"
-          :data-shortcut-id="shortcut.id" :class="{ 'is-drag-placeholder': drag.active && drag.id === shortcut.id }"
-          @pointerdown="onPointerDown" @contextmenu="(event: MouseEvent) => openContextMenu(event, shortcut)" />
-        <AddShortcutButton key="add" @click="uiStore.openAddShortcutModal()" />
+          :data-shortcut-id="shortcut.id" :class="{
+            'is-drag-placeholder': drag.active && drag.id === shortcut.id,
+            'is-match': uiStore.matchedShortcutId === shortcut.id,
+          }" @pointerdown="onPointerDown" @contextmenu="(event: MouseEvent) => openContextMenu(event, shortcut)" />
+        <AddShortcutButton key="add" :label="linkOver ? '松开添加' : 'Add'" @click="uiStore.openAddShortcutModal()" />
       </TransitionGroup>
     </div>
     <button class="settings-button btn btn--icon" @click="uiStore.openSettingsModal()"></button>
@@ -46,7 +48,7 @@
 </template>
 
 <script setup lang="ts">
-import { ref, watchEffect, onMounted, onUnmounted } from 'vue'
+import { ref, watchEffect, onMounted, onUnmounted, nextTick } from 'vue'
 import UserGreeting from './components/UserGreeting.vue'
 import SearchBox from './components/SearchBox.vue'
 import ShortcutItem from './components/ShortcutItem.vue'
@@ -59,25 +61,34 @@ import ContextMenu from './components/ContextMenu.vue'
 import ToastHost from './components/ToastHost.vue'
 
 import { useUiStore } from './stores/ui'
-import { useSettingsStore, type BackgroundSetting } from './stores/settings'
-import { useShortcutsStore, type Shortcut } from './stores/shortcuts'
+import {
+  parseSettings,
+  STORAGE_KEY as SETTINGS_KEY,
+  useSettingsStore,
+  type BackgroundSetting,
+} from './stores/settings'
+import {
+  parseShortcuts,
+  STORAGE_KEY as SHORTCUTS_KEY,
+  useShortcutsStore,
+  type Shortcut,
+} from './stores/shortcuts'
 import { useToastStore } from './stores/toast'
 import { findSiteSearchPattern } from './data/siteSearch'
 import { useContextMenu } from './composables/useContextMenu'
 import { useShortcutReorder } from './composables/useShortcutReorder'
+import { useTheme } from './composables/useTheme'
 import { DEFAULT_SHORTCUTS } from './data/defaultShortcuts'
+import { onExternalChange } from './utils/storage'
+import { nameFromUrl } from './utils/shortcutName'
 
 const uiStore = useUiStore()
 const settingsStore = useSettingsStore()
 const shortcutsStore = useShortcutsStore()
 const toastStore = useToastStore()
 
-// --- 自定义背景 ---
-const isDark = ref(window.matchMedia('(prefers-color-scheme: dark)').matches)
-const mql = window.matchMedia('(prefers-color-scheme: dark)')
-const onColorSchemeChange = (e: MediaQueryListEvent) => { isDark.value = e.matches }
-onMounted(() => mql.addEventListener('change', onColorSchemeChange))
-onUnmounted(() => mql.removeEventListener('change', onColorSchemeChange))
+// --- 深浅色、强调色和自定义背景 ---
+const { isDark } = useTheme()
 
 const applyBackground = (bg: BackgroundSetting) => {
   const body = document.body
@@ -107,8 +118,15 @@ watchEffect(() => {
 })
 
 if (shortcutsStore.shortcuts.length === 0) {
-  for (const shortcut of DEFAULT_SHORTCUTS) shortcutsStore.addShortcut(shortcut)
+  void shortcutsStore.addShortcuts(DEFAULT_SHORTCUTS)
 }
+
+// 别的新标签页改了数据，这里跟着更新
+const stopSync = onExternalChange((key, value) => {
+  if (key === SHORTCUTS_KEY) void shortcutsStore.replaceAll(parseShortcuts(value), false)
+  if (key === SETTINGS_KEY) settingsStore.replaceAll(parseSettings(value))
+})
+onUnmounted(stopSync)
 
 const { contextMenu, openContextMenu, closeContextMenu } = useContextMenu<Shortcut>()
 
@@ -139,6 +157,244 @@ const handleSearchShortcut = (shortcut: Shortcut) => {
   }
   closeContextMenu()
 }
+
+// --- 键盘操作 ---
+const searchBoxRef = ref<InstanceType<typeof SearchBox> | null>(null)
+
+const gridElement = (): HTMLElement | null => {
+  const value = gridRef.value as unknown
+  if (value instanceof HTMLElement) return value
+  const el = (value as { $el?: unknown } | null)?.$el
+  return el instanceof HTMLElement ? el : null
+}
+
+// 网格里能聚焦的格子：快捷方式加最后的“添加”按钮（不算正在移除的）
+const gridItems = (): HTMLElement[] =>
+  Array.from(
+    gridElement()?.querySelectorAll<HTMLElement>(':scope > .shortcut-item-wrapper:not(.shortcut-leave-active)') ?? [],
+  )
+
+const focusGridItem = (index: number) => {
+  const items = gridItems()
+  if (items.length === 0) return
+  items[Math.min(Math.max(index, 0), items.length - 1)].focus()
+}
+
+// 一行有几格，按实际布局算
+const columnCount = (items: HTMLElement[]) => {
+  if (items.length === 0) return 1
+  const top = items[0].offsetTop
+  const count = items.findIndex((el) => el.offsetTop !== top)
+  return count === -1 ? items.length : count
+}
+
+const isModalOpen = () =>
+  uiStore.isAddShortcutModalOpen || uiStore.isSettingsModalOpen || uiStore.isLensModalOpen
+
+const onGridKeydown = (event: KeyboardEvent) => {
+  if (event.ctrlKey || event.metaKey || event.altKey) return
+  const items = gridItems()
+  const index = items.indexOf(document.activeElement as HTMLElement)
+  if (index === -1) return
+  const cols = columnCount(items)
+  let next: number | null = null
+
+  switch (event.key) {
+    case 'ArrowRight':
+      next = Math.min(index + 1, items.length - 1)
+      break
+    case 'ArrowLeft':
+      next = Math.max(index - 1, 0)
+      break
+    case 'ArrowDown':
+      next = index + cols < items.length ? index + cols : index
+      break
+    case 'ArrowUp':
+      if (index < cols) {
+        event.preventDefault()
+        searchBoxRef.value?.focus()
+        return
+      }
+      next = index - cols
+      break
+    case 'Home':
+      next = 0
+      break
+    case 'End':
+      next = items.length - 1
+      break
+    case 'Escape':
+      event.preventDefault()
+      searchBoxRef.value?.focus()
+      return
+    case 'Delete':
+    case 'Backspace': {
+      const shortcut = shortcutsStore.shortcuts.find((s) => s.id === items[index].dataset.shortcutId)
+      if (!shortcut) return
+      event.preventDefault()
+      handleDeleteShortcut(shortcut)
+      void nextTick(() => focusGridItem(index))
+      return
+    }
+  }
+  if (next !== null) {
+    event.preventDefault()
+    items[next].focus()
+  }
+}
+
+const isTextField = (el: Element | null) =>
+  !!el && (el instanceof HTMLInputElement || el instanceof HTMLTextAreaElement || (el as HTMLElement).isContentEditable)
+
+const onWindowKeydown = (event: KeyboardEvent) => {
+  if (isModalOpen() || contextMenu.visible || drag.active) return
+  const active = document.activeElement
+
+  // Alt+1…9 打开第几个快捷方式
+  if (event.altKey && !event.ctrlKey && !event.metaKey && /^Digit[1-9]$/.test(event.code)) {
+    const shortcut = shortcutsStore.shortcuts[Number(event.code.slice(5)) - 1]
+    if (shortcut) {
+      event.preventDefault()
+      uiStore.setActiveShortcut(shortcut.id)
+      window.location.href = shortcut.url
+    }
+    return
+  }
+
+  if (isTextField(active)) return
+  if (event.ctrlKey || event.metaKey || event.altKey) return
+
+  if (event.key === '/') {
+    event.preventDefault()
+    searchBoxRef.value?.focus()
+    return
+  }
+  // 在空白处直接打字：把焦点交给搜索框，这个字会落进去
+  if ((event.key.length === 1 && event.key !== ' ') || event.key === 'Process' || event.isComposing) {
+    searchBoxRef.value?.focus()
+  }
+}
+
+// --- 粘贴图片直接识图 ---
+const imageFromClipboard = (event: ClipboardEvent): File | null => {
+  const items = Array.from(event.clipboardData?.items ?? [])
+  const image = items.find((item) => item.kind === 'file' && item.type.startsWith('image/'))
+  return image?.getAsFile() ?? null
+}
+
+const onWindowPaste = (event: ClipboardEvent) => {
+  // 打开的对话框自己处理粘贴（识图面板、添加快捷方式的图标）
+  if (isModalOpen()) return
+  const types = Array.from(event.clipboardData?.types ?? [])
+  // 在输入框里粘贴时，剪贴板有文字就当普通粘贴
+  if (isTextField(document.activeElement) && types.includes('text/plain')) return
+  const file = imageFromClipboard(event)
+  if (!file) return
+  event.preventDefault()
+  uiStore.openLensWithImage(file)
+}
+
+// --- 拖进图片识图、拖进链接加快捷方式 ---
+const linkOver = ref(false)
+let dragDepth = 0
+
+const dragKind = (event: DragEvent): 'image' | 'link' | null => {
+  const dt = event.dataTransfer
+  if (!dt) return null
+  const types = Array.from(dt.types)
+  if (types.includes('Files')) {
+    const items = Array.from(dt.items ?? [])
+    // 拖动中能看到文件类型时只接图片；看不到时先接，松手再判断
+    if (items.length === 0 || items.some((item) => item.kind === 'file' && item.type.startsWith('image/'))) {
+      return 'image'
+    }
+    return null
+  }
+  if (types.includes('text/uri-list')) return 'link'
+  return null
+}
+
+const onWindowDragEnter = () => {
+  dragDepth++
+}
+
+const onWindowDragLeave = () => {
+  dragDepth = Math.max(dragDepth - 1, 0)
+  if (dragDepth === 0) linkOver.value = false
+}
+
+const onWindowDragOver = (event: DragEvent) => {
+  if (isModalOpen()) return
+  const kind = dragKind(event)
+  if (!kind) return
+  event.preventDefault()
+  linkOver.value = kind === 'link'
+}
+
+const addLink = (raw: string) => {
+  let url: URL
+  try {
+    url = new URL(raw.trim())
+  } catch {
+    toastStore.show('这个链接认不出来')
+    return
+  }
+  if (url.protocol !== 'http:' && url.protocol !== 'https:') {
+    toastStore.show('只能添加网页链接')
+    return
+  }
+  const existing = shortcutsStore.shortcuts.find((s) => s.url === url.href || s.url === raw.trim())
+  if (existing) {
+    toastStore.show(`“${existing.name}”已经在这里了`)
+    return
+  }
+  const shortcut: Shortcut = { id: crypto.randomUUID(), name: nameFromUrl(url.href) ?? url.hostname, url: url.href }
+  void shortcutsStore.restoreShortcut(shortcut, shortcutsStore.shortcuts.length)
+  toastStore.show(`已添加“${shortcut.name}”`, {
+    actionLabel: '撤销',
+    action: () => shortcutsStore.deleteShortcut(shortcut.id),
+  })
+}
+
+const onWindowDrop = (event: DragEvent) => {
+  dragDepth = 0
+  const wasLink = linkOver.value
+  linkOver.value = false
+  if (isModalOpen()) return
+  const dt = event.dataTransfer
+  if (!dt) return
+  const kind = dragKind(event)
+  if (kind === 'image') {
+    event.preventDefault()
+    const file = Array.from(dt.files).find((f) => f.type.startsWith('image/'))
+    if (file) uiStore.openLensWithImage(file)
+    else toastStore.show('只能拖入图片文件')
+    return
+  }
+  if (kind === 'link' || wasLink) {
+    event.preventDefault()
+    const url = (dt.getData('text/uri-list') || '').split(/\r?\n/).find((line) => line && !line.startsWith('#'))
+    if (url) addLink(url)
+  }
+}
+
+onMounted(() => {
+  window.addEventListener('keydown', onWindowKeydown)
+  window.addEventListener('paste', onWindowPaste)
+  window.addEventListener('dragenter', onWindowDragEnter)
+  window.addEventListener('dragleave', onWindowDragLeave)
+  window.addEventListener('dragover', onWindowDragOver)
+  window.addEventListener('drop', onWindowDrop)
+})
+
+onUnmounted(() => {
+  window.removeEventListener('keydown', onWindowKeydown)
+  window.removeEventListener('paste', onWindowPaste)
+  window.removeEventListener('dragenter', onWindowDragEnter)
+  window.removeEventListener('dragleave', onWindowDragLeave)
+  window.removeEventListener('dragover', onWindowDragOver)
+  window.removeEventListener('drop', onWindowDrop)
+})
 </script>
 
 <style lang="scss" scoped>
@@ -179,6 +435,10 @@ const handleSearchShortcut = (shortcut: Shortcut) => {
 }
 
 .shortcuts-grid {
+  // 拖着链接经过页面时，“添加”变成落点
+  border-radius: 30px;
+  transition: background-color 0.2s ease;
+
   // 拖动时其他图标不响应悬停
   &.is-reordering > * {
     pointer-events: none;
@@ -192,6 +452,22 @@ const handleSearchShortcut = (shortcut: Shortcut) => {
   // 其余图标让位的 FLIP 动画
   > .shortcut-move {
     transition: transform 0.32s cubic-bezier(0.2, 0.8, 0.2, 1);
+  }
+
+  // 新加入（拖进链接、撤销删除）的图标弹出来
+  > .shortcut-enter-active {
+    animation: shortcut-born 0.45s cubic-bezier(0.34, 1.56, 0.64, 1);
+  }
+
+  &.is-link-over {
+    background-color: rgba(var(--accent-color-rgb), 0.06);
+  }
+}
+
+@keyframes shortcut-born {
+  from {
+    transform: scale(0.4);
+    opacity: 0;
   }
 }
 

@@ -1,5 +1,6 @@
 import { defineStore } from 'pinia'
-import { readJson, trySetItem } from '../utils/storage'
+import { readJson, writeJson } from '../utils/storage'
+import { DEFAULT_ACCENT, isAccentId } from '../data/accents'
 import { useToastStore } from './toast'
 
 export interface BackgroundSetting {
@@ -7,12 +8,19 @@ export interface BackgroundSetting {
   value: string
 }
 
+export type ThemeMode = 'system' | 'light' | 'dark'
+
 export interface SettingsState {
   greetingMessage: string
   avatarUrl: string
   backgroundLight: BackgroundSetting
   backgroundDark: BackgroundSetting
+  themeMode: ThemeMode
+  accent: string
 }
+
+const isThemeMode = (value: unknown): value is ThemeMode =>
+  value === 'system' || value === 'light' || value === 'dark'
 
 export const STORAGE_KEY = 'dotab-settings'
 export const DEFAULT_GREETING = 'Hello, User'
@@ -36,7 +44,7 @@ export const parseBackground = (raw: unknown): BackgroundSetting | undefined => 
   return undefined
 }
 
-// 把 localStorage 里存的内容整理成完整的设置，缺失或无效的字段用默认值
+// 把存储里的内容整理成完整的设置，缺失或无效的字段用默认值
 export const parseSettings = (raw: unknown): SettingsState => {
   const parsed = raw && typeof raw === 'object' ? (raw as Partial<Record<keyof SettingsState, unknown>>) : {}
   return {
@@ -45,6 +53,8 @@ export const parseSettings = (raw: unknown): SettingsState => {
     avatarUrl: typeof parsed.avatarUrl === 'string' ? parsed.avatarUrl : DEFAULT_AVATAR,
     backgroundLight: parseBackground(parsed.backgroundLight) ?? defaultBackground(),
     backgroundDark: parseBackground(parsed.backgroundDark) ?? defaultBackground(),
+    themeMode: isThemeMode(parsed.themeMode) ? parsed.themeMode : 'system',
+    accent: isAccentId(parsed.accent) ? parsed.accent : DEFAULT_ACCENT,
   }
 }
 
@@ -56,15 +66,21 @@ export const useSettingsStore = defineStore('settings', {
   state: (): SettingsState => loadSettings(),
   actions: {
     // 一次写入多个设置。存不下时恢复到修改前，提示用户，并返回 false
-    applySettings(patch: Partial<SettingsState>): boolean {
+    async applySettings(patch: Partial<SettingsState>): Promise<boolean> {
       const previous = snapshot(this.$state)
       this.$patch(patch)
-      if (trySetItem(STORAGE_KEY, JSON.stringify(this.$state))) return true
-      this.$patch(previous)
+      const next = snapshot(this.$state)
+      if (await writeJson(STORAGE_KEY, next)) return true
+      // 等待期间没有新的修改才回滚，避免把后来的修改也撤掉
+      if (JSON.stringify(this.$state) === JSON.stringify(next)) this.$patch(previous)
       useToastStore().show('存储空间不够，设置没能保存。背景或头像图片可能太大了，换一张小一点的再试。', {
         duration: 8000,
       })
       return false
+    },
+    // 整体替换，用于导入备份和其他标签页同步过来的数据
+    replaceAll(next: SettingsState) {
+      this.$patch(snapshot(next))
     },
     updateGreetingMessage(message: string) {
       return this.applySettings({ greetingMessage: message })

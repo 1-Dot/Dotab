@@ -99,22 +99,13 @@ const handleFaviconUpload = (event: Event) => {
   }
 }
 
-import { NAME_CORRECTIONS } from '../data/nameCorrections'
+import { nameFromUrl } from '../utils/shortcutName'
 
 const autoFillLabel = () => {
   if (!formData.url) return
-  try {
-    const urlStr = formData.url.startsWith('http') ? formData.url : 'https://' + formData.url
-    const url = new URL(urlStr)
-    // 提取域名并清理: www.google.com -> Google
-    const hostname = url.hostname.replace(/^www\./, '')
-    const parts = hostname.split('.')
-    const key = parts[0].toLowerCase()
-    // 优先使用更正表，否则首字母大写
-    formData.name = NAME_CORRECTIONS[key] ?? (key.charAt(0).toUpperCase() + key.slice(1))
-  } catch {
-    // URL 无效，不做处理
-  }
+  // 提取域名并清理: www.google.com -> Google；优先使用更正表，否则首字母大写。URL 无效时不做处理
+  const name = nameFromUrl(formData.url)
+  if (name) formData.name = name
 }
 
 const pasteIconFromClipboard = async () => {
@@ -174,10 +165,10 @@ const handleSubmit = async () => {
   }
 
   // 存不下时保持对话框打开
-  const saved =
+  const saved = await (
     isEditing.value && uiStore.editingShortcut
       ? shortcutsStore.updateShortcut({ ...uiStore.editingShortcut, ...shortcutData })
-      : shortcutsStore.addShortcut(shortcutData)
+      : shortcutsStore.addShortcut(shortcutData))
   if (saved) emit('close')
 }
 </script>

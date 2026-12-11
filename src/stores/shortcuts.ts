@@ -1,5 +1,6 @@
 import { defineStore } from 'pinia'
-import { readJson, trySetItem } from '../utils/storage'
+import { toRaw } from 'vue'
+import { readJson, writeJson } from '../utils/storage'
 import { useToastStore } from './toast'
 
 export interface Shortcut {
@@ -45,12 +46,14 @@ export const useShortcutsStore = defineStore('shortcuts', {
     shortcuts: loadShortcuts(),
   }),
   actions: {
-    // 写入列表。存不下时恢复到修改前，提示用户，并返回 false
-    commit(next: Shortcut[]): boolean {
+    // 写入列表。界面立刻更新；存不下时恢复到修改前，提示用户，并返回 false
+    async commit(next: Shortcut[]): Promise<boolean> {
       const previous = this.shortcuts
       this.shortcuts = next
-      if (trySetItem(STORAGE_KEY, JSON.stringify(next))) return true
-      this.shortcuts = previous
+      const stored = next.map(({ faviconFile: _file, ...rest }) => rest)
+      if (await writeJson(STORAGE_KEY, stored)) return true
+      // 等待期间没有新的修改才回滚，避免把后来的修改也撤掉
+      if (toRaw(this.shortcuts) === next) this.shortcuts = previous
       useToastStore().show('存储空间不够，快捷方式没能保存。图标图片可能太大了，换一张小一点的再试。', {
         duration: 8000,
       })
@@ -59,9 +62,21 @@ export const useShortcutsStore = defineStore('shortcuts', {
     addShortcut(shortcutData: Omit<Shortcut, 'id' | 'faviconFile'> & { faviconFile?: File }) {
       return this.commit([...this.shortcuts, { ...shortcutData, id: crypto.randomUUID() }])
     },
+    // 一次加多个，只写一次
+    addShortcuts(list: Omit<Shortcut, 'id'>[]) {
+      return this.commit([...this.shortcuts, ...list.map((s) => ({ ...s, id: crypto.randomUUID() }))])
+    },
+    // 整体替换，用于导入备份和其他标签页同步过来的数据
+    replaceAll(list: Shortcut[], persist = true) {
+      if (!persist) {
+        this.shortcuts = list
+        return Promise.resolve(true)
+      }
+      return this.commit(list)
+    },
     updateShortcut(updatedShortcut: Shortcut) {
       const index = this.shortcuts.findIndex((s) => s.id === updatedShortcut.id)
-      if (index === -1) return false
+      if (index === -1) return Promise.resolve(false)
       const next = this.shortcuts.slice()
       next[index] = { ...updatedShortcut }
       return this.commit(next)
@@ -71,11 +86,12 @@ export const useShortcutsStore = defineStore('shortcuts', {
       const index = this.shortcuts.findIndex((s) => s.id === id)
       if (index === -1) return null
       const shortcut = this.shortcuts[index]
-      if (!this.commit(this.shortcuts.filter((s) => s.id !== id))) return null
+      // 界面立刻删掉；万一存不下，commit 会自己恢复并提示
+      void this.commit(this.shortcuts.filter((s) => s.id !== id))
       return { shortcut, index }
     },
     restoreShortcut(shortcut: Shortcut, index: number) {
-      if (this.shortcuts.some((s) => s.id === shortcut.id)) return false
+      if (this.shortcuts.some((s) => s.id === shortcut.id)) return Promise.resolve(false)
       const next = this.shortcuts.slice()
       next.splice(Math.min(Math.max(index, 0), next.length), 0, shortcut)
       return this.commit(next)
@@ -87,7 +103,7 @@ export const useShortcutsStore = defineStore('shortcuts', {
       // 防止 id 列表和现有数据对不上时丢项
       for (const s of this.shortcuts) if (!orderedIds.includes(s.id)) next.push(s)
       const unchanged = next.every((s, i) => s === this.shortcuts[i])
-      if (unchanged) return true
+      if (unchanged) return Promise.resolve(true)
       return this.commit(next)
     },
   },

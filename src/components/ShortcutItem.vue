@@ -80,10 +80,18 @@ const onFaviconError = (event: Event) => {
 </script>
 
 <style lang="scss" scoped>
+
 @use '../styles/variables' as *;
 @use '../styles/mixins' as *;
 
+@keyframes match-dot-in {
+  from {
+    transform: scale(0);
+  }
+}
+
 .shortcut-item-wrapper {
+  position: relative;
   outline: none;
   display: flex;
   flex-direction: column;
@@ -120,6 +128,30 @@ const onFaviconError = (event: Event) => {
     .shortcut-icon-container {
       border: 2px solid var(--accent-color); // 使用 CSS 变量
     }
+  }
+
+  // 键盘移到这里
+  &:focus-visible {
+    background-color: var(--shortcut-item-hover-bg-color);
+
+    .shortcut-icon-container {
+      outline: 2px solid var(--accent-color);
+      outline-offset: 3px;
+    }
+  }
+
+  // 搜索框补全命中这一项：图标下亮一个小点
+  &.is-match::after {
+    content: '';
+    position: absolute;
+    left: 50%;
+    bottom: 5px;
+    width: 5px;
+    height: 5px;
+    margin-left: -2.5px;
+    border-radius: 50%;
+    background-color: var(--accent-color);
+    animation: match-dot-in 0.25s cubic-bezier(0.34, 1.56, 0.64, 1);
   }
 
   &.persist-active {
