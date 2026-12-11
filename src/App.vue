@@ -13,7 +13,6 @@
         <AddShortcutButton key="add" :label="linkOver ? '松开添加' : 'Add'" @click="uiStore.openAddShortcutModal()" />
       </TransitionGroup>
     </div>
-    <button class="settings-button btn btn--icon" @click="uiStore.openSettingsModal()"></button>
 
     <ModalDialog :is-open="uiStore.isAddShortcutModalOpen" @close="uiStore.closeAddShortcutModal()">
       <AddShortcutModal @close="uiStore.closeAddShortcutModal()" />
@@ -437,6 +436,28 @@ onUnmounted(() => {
   position: relative;
 }
 
+// 入场：问候、搜索框、图标依次淡入并上升 8px，前后差 0.05 秒
+@media (prefers-reduced-motion: no-preference) {
+  .content-container > * {
+    animation: page-rise 0.48s cubic-bezier(0.17, 0.84, 0.44, 1) backwards;
+  }
+
+  .content-container > :nth-child(2) {
+    animation-delay: 0.05s;
+  }
+
+  .content-container > :nth-child(3) {
+    animation-delay: 0.1s;
+  }
+}
+
+@keyframes page-rise {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+}
+
 .content-container {
   display: flex;
   flex-direction: column;
@@ -526,39 +547,6 @@ onUnmounted(() => {
     box-shadow:
       0px 2px 6px 0px rgba(0, 0, 0, 0.12),
       0px 14px 32px 0px rgba(39, 49, 74, 0.22);
-  }
-}
-
-.settings-button {
-  position: fixed;
-  right: 20px;
-  bottom: 20px;
-  z-index: 2;
-  color: var(--text-secondary-color);
-  font-size: 22px;
-  font-weight: 590;
-  width: 44px;
-  height: 44px;
-  border-radius: 50%;
-  corner-shape: round;
-  background-color: var(--search-bg-color);
-  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.1);
-  border: 0.5px solid var(--search-border-color);
-  transition:
-    background-color 0.15s ease,
-    box-shadow 0.15s ease,
-    transform 0.15s ease,
-    color 0.15s ease;
-
-  &:hover {
-    background-color: var(--shortcut-item-hover-bg-color);
-    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.15);
-    color: var(--text-primary-color);
-  }
-
-  &:active {
-    transform: scale(0.92);
-    box-shadow: 0 1px 2px rgba(0, 0, 0, 0.1);
   }
 }
 </style>
