@@ -29,7 +29,8 @@
 
     <ContextMenu v-if="contextMenu.visible" :visible="contextMenu.visible" :x="contextMenu.x" :y="contextMenu.y"
       :shortcut="contextMenu.shortcut" @close="closeContextMenu" @edit="handleEditShortcut"
-      @delete="handleDeleteShortcut" @search="handleSearchShortcut" />
+      @delete="handleDeleteShortcut" @search="handleSearchShortcut" @add="handleBlankAdd"
+      @settings="handleBlankSettings" />
 
     <!-- 拖拽排序时跟随指针的浮起副本 -->
     <Teleport to="body">
@@ -128,7 +129,29 @@ const stopSync = onExternalChange((key, value) => {
 })
 onUnmounted(stopSync)
 
-const { contextMenu, openContextMenu, closeContextMenu } = useContextMenu<Shortcut>()
+const { contextMenu, openContextMenu, closeContextMenu } = useContextMenu<Shortcut | null>()
+
+// 在图标以外的空白处右键：同一种菜单，放“添加快捷方式”和“设置”
+const onPageContextMenu = (event: MouseEvent) => {
+  if (event.defaultPrevented || isModalOpen()) return
+  const target = event.target as HTMLElement
+  if (target.closest('input, textarea, a, button, dialog, [popover], .context-menu, .search-box-wrapper, .shortcut-item-wrapper')) return
+  event.preventDefault()
+  openContextMenu(event, null)
+}
+// 页面内容不一定占满整个窗口，所以监听在 window 上
+onMounted(() => window.addEventListener('contextmenu', onPageContextMenu))
+onUnmounted(() => window.removeEventListener('contextmenu', onPageContextMenu))
+
+const handleBlankAdd = () => {
+  closeContextMenu()
+  uiStore.openAddShortcutModal()
+}
+
+const handleBlankSettings = () => {
+  closeContextMenu()
+  uiStore.openSettingsModal()
+}
 
 const gridRef = ref<HTMLElement | null>(null)
 const { drag, displayShortcuts, draggedShortcut, onPointerDown, onGhostTransitionEnd } =

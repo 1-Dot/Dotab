@@ -5,7 +5,7 @@
         aria-live="polite" @mouseenter="pauseTimer" @mouseleave="resumeTimer">
         <span class="toast-message">{{ toast.message }}</span>
         <button v-if="toast.actionLabel" type="button" class="toast-action" @click="runAction">
-          {{ toast.actionLabel }}
+          <span v-if="toast.actionLabel === '撤销'" class="font-icon toast-action-icon" aria-hidden="true"></span>{{ toast.actionLabel }}
         </button>
       </div>
     </Transition>
@@ -73,6 +73,9 @@ onUnmounted(clearTimer)
 </script>
 
 <style lang="scss" scoped>
+@use '@/styles/variables' as *;
+
+// 和右键菜单同一种材质：半透明加模糊、细描边、圆角 20
 .toast {
   // 覆盖 popover 的默认样式
   position: fixed;
@@ -86,54 +89,62 @@ onUnmounted(clearTimer)
   display: flex;
   align-items: center;
   gap: 6px;
-  min-height: 48px;
-  padding: 6px 6px 6px 20px;
-  background-color: var(--search-bg-color);
+  min-height: 44px;
+  padding: 4px 4px 4px 18px;
+  background-color: var(--context-menu-bg-color);
+  backdrop-filter: blur(10px);
   border: 0.5px solid var(--search-border-color);
-  border-radius: 24px;
+  border-radius: 20px;
   corner-shape: superellipse(1.5);
-  box-shadow:
-    0px 1px 4px 0px rgba(0, 0, 0, 0.12),
-    0px 4px 16px 0px rgba(39, 49, 74, 0.1);
+  box-shadow: $contextMenu-shadow;
   font-family: var(--font-primary);
   font-size: 14px;
-  font-weight: 500;
+  font-weight: 600;
   line-height: 1.4;
 }
 
 .toast-message {
-  padding: 6px 14px 6px 0;
+  padding: 6px 12px 6px 0;
 }
 
 .toast-action {
+  // 和右键菜单里的一项一样
   flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  gap: 8px;
   height: 36px;
-  padding: 0 14px;
+  padding: 0 16px;
   border: none;
-  border-radius: 18px;
+  border-radius: 15px;
   corner-shape: superellipse(1.5);
   background: none;
-  color: var(--accent-color);
+  color: var(--text-primary-color);
   font-family: inherit;
   font-size: 14px;
   font-weight: 600;
   cursor: default;
   transition:
-    background-color 0.15s ease-out,
-    transform 0.05s ease;
+    background-color 0.08s ease,
+    transform 0.08s ease;
 
-  &:hover {
-    background-color: var(--search-suggestion-hover-bg-color);
+  &:hover,
+  &:focus-visible {
+    background-color: var(--context-menu-hover-bg-color);
   }
 
   &:active {
-    background-color: var(--search-suggestion-active-bg-color);
-    transform: scale(0.96);
+    background-color: var(--context-menu-hover-bg-color);
+    transform: scale(0.94);
   }
 
   &:focus {
     outline: none;
   }
+}
+
+.toast-action-icon {
+  font-size: 13px;
 }
 
 .toast-enter-active {

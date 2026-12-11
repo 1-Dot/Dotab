@@ -1,10 +1,16 @@
 <template>
   <div v-if="visible" class="context-menu context-menu-content" :style="{ top: `${y}px`, left: `${x}px` }" @click.stop>
-    <ul>
+    <ul v-if="shortcut">
       <li v-if="isSearchable" @click="emit('search', shortcut)"><span class="font-icon"></span>搜索</li>
       <hr v-if="isSearchable">
       <li @click="emit('edit', shortcut)"><span class="font-icon"></span>编辑</li>
       <li @click="emit('delete', shortcut)"><span class="font-icon"></span>删除</li>
+    </ul>
+    <!-- 在空白处右键 -->
+    <ul v-else>
+      <li @click="emit('add')"><span class="font-icon"></span>添加快捷方式</li>
+      <hr>
+      <li @click="emit('settings')"><span class="font-icon"></span>设置</li>
     </ul>
   </div>
 </template>
@@ -21,7 +27,7 @@ const props = defineProps<{
   shortcut: Shortcut | null
 }>()
 
-const emit = defineEmits(['close', 'edit', 'delete', 'search'])
+const emit = defineEmits(['close', 'edit', 'delete', 'search', 'add', 'settings'])
 
 const isSearchable = computed(() => {
   if (!props.shortcut) return false
