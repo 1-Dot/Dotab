@@ -40,9 +40,15 @@
                   </div>
                   <div class="settings-section">
                     <div class="form-group">
-                      <input v-model="form.greeting" type="text" class="input-field" placeholder="欢迎消息"
-                        aria-label="欢迎消息" />
+                      <input ref="greetingInputRef" v-model="form.greeting" type="text" class="input-field"
+                        placeholder="欢迎消息" aria-label="欢迎消息" />
                       <span class="input-icon font-icon">&#xE8BD;</span>
+                    </div>
+                    <!-- 问候语可以按时段变：点一下把占位符插到光标处 -->
+                    <div class="greeting-tokens">
+                      <button v-for="item in GREETING_TOKENS" :key="item.token" type="button" class="token-chip"
+                        :title="'插入 ' + item.token" @click="insertToken(item.token)">{{ item.label }}</button>
+                      <span v-if="greetingPreview" class="token-preview">现在显示：{{ greetingPreview }}</span>
                     </div>
                   </div>
                 </section>
@@ -64,6 +70,13 @@
                         :aria-checked="form.accent === item.id" :class="{ active: form.accent === item.id }"
                         :title="item.name" :aria-label="item.name"
                         :style="{ '--swatch-color': isDark ? item.dark : item.light }" @click="form.accent = item.id">
+                        <i></i>
+                      </button>
+                      <!-- 跟随背景：颜色从当前背景里取，色块里的小圆点表示“自动” -->
+                      <button type="button" class="accent-swatch is-auto" role="radio"
+                        :aria-checked="form.accent === AUTO_ACCENT" :class="{ active: form.accent === AUTO_ACCENT }"
+                        title="跟随背景" aria-label="跟随背景" :style="{ '--swatch-color': autoSwatch }"
+                        @click="form.accent = AUTO_ACCENT">
                         <i></i>
                       </button>
                     </div>
@@ -139,14 +152,15 @@
                         @change="importBackup" />
                     </label>
                   </div>
+                  <div class="settings-section">
+                    <span class="section-label">同步</span>
+                    <SyncSetting />
+                  </div>
                 </section>
 
                 <section v-else key="about">
                   <h3>关于</h3>
-                  <div class="about-row">
-                    <img src="/images/icon48.png" alt="" class="about-logo" />
-                    <span>Dotab</span>
-                  </div>
+                  <AboutSection />
                 </section>
               </Transition>
             </div>
@@ -170,7 +184,11 @@ import {
 } from '../stores/settings'
 import { useShortcutsStore } from '../stores/shortcuts'
 import { useToastStore } from '../stores/toast'
-import { ACCENTS } from '../data/accents'
+import { ACCENTS, AUTO_ACCENT } from '../data/accents'
+import AboutSection from '../components/settings/AboutSection.vue'
+import SyncSetting from '../components/settings/SyncSetting.vue'
+import { autoAccent } from '../composables/useAutoAccent'
+import { GREETING_TOKENS, hasGreetingTokens, renderGreeting } from '../utils/greeting'
 import { backupFileName, createBackup, parseBackup, type BackupFile } from '../utils/backup'
 
 const uiStore = useUiStore()
@@ -213,6 +231,29 @@ const systemDark = window.matchMedia('(prefers-color-scheme: dark)')
 const isDark = computed(() =>
   form.themeMode === 'system' ? systemDark.matches : form.themeMode === 'dark',
 )
+
+// --- 问候语占位符 ---
+const greetingInputRef = ref<HTMLInputElement | null>(null)
+const insertToken = (token: string) => {
+  const input = greetingInputRef.value
+  const start = input?.selectionStart ?? form.greeting.length
+  const end = input?.selectionEnd ?? start
+  form.greeting = form.greeting.slice(0, start) + token + form.greeting.slice(end)
+  void nextTick(() => {
+    input?.focus()
+    input?.setSelectionRange(start + token.length, start + token.length)
+  })
+}
+const greetingPreview = computed(() =>
+  hasGreetingTokens(form.greeting) ? renderGreeting(form.greeting.trim()) : '',
+)
+
+// 跟随背景的色块：还没算出来或没有背景时显示默认蓝
+const autoSwatch = computed(() => {
+  const pair = autoAccent.value
+  const fallback = ACCENTS[0]
+  return isDark.value ? (pair?.dark ?? fallback.dark) : (pair?.light ?? fallback.light)
+})
 
 // --- 表单：改了马上生效，关掉时可以在通知里撤销 ---
 const isColor = (v: string) => /^#[0-9a-f]{6}$/i.test(v)
@@ -904,6 +945,17 @@ label.btn {
     transform: scale(1.08);
   }
 
+  // 跟随背景：色块中间一个背景色的小点
+  &.is-auto i::after {
+    content: '';
+    display: block;
+    width: 10px;
+    height: 10px;
+    margin: 10px;
+    border-radius: 50%;
+    background: var(--modal-bg-color, #fff);
+  }
+
   &.active::before {
     content: '';
     position: absolute;
@@ -915,6 +967,47 @@ label.btn {
   &:focus-visible {
     outline: 2px solid var(--accent-color);
     outline-offset: 1px;
+  }
+}
+
+.greeting-tokens {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-top: 10px;
+
+  .token-chip {
+    height: 28px;
+    padding: 0 12px;
+    border: 1px solid var(--button-secondary-under);
+    border-radius: 14px;
+    corner-shape: superellipse(1.5);
+    background: var(--button-secondary-bg-color);
+    color: var(--text-primary-color);
+    font-family: inherit;
+    font-size: 12.5px;
+    cursor: default;
+    transition: background-color 0.12s ease, transform 0.08s ease;
+
+    &::before {
+      content: '+ ';
+      color: var(--text-secondary-color);
+    }
+
+    &:hover {
+      background: var(--button-secondary-hover-bg-color);
+    }
+
+    &:active {
+      transform: scale(0.96);
+    }
+  }
+
+  .token-preview {
+    font-size: 12.5px;
+    color: var(--text-secondary-color);
+    margin-left: 4px;
   }
 }
 
@@ -1031,19 +1124,6 @@ label.btn {
   gap: 8px;
 }
 
-.about-row {
-  display: flex;
-  align-items: center;
-  gap: 14px;
-  font-size: 15px;
-  font-weight: 600;
-  color: var(--text-primary-color);
-
-  .about-logo {
-    width: 44px;
-    height: 44px;
-  }
-}
 </style>
 
 <style lang="scss">

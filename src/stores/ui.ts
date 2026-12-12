@@ -10,6 +10,7 @@ interface UiState {
   isAddShortcutModalOpen: boolean
   isSettingsModalOpen: boolean
   isLensModalOpen: boolean
+  subLinksShortcutId: string | null // 正在编辑子页面的快捷方式
   editingShortcut: Shortcut | null // 用于编辑模式
   activeShortcutId: string | null // 新增：用于追踪活动的快捷方式
   siteSearchContext: SiteSearchContext | null // 临时站内搜索上下文
@@ -23,6 +24,7 @@ export const useUiStore = defineStore('ui', {
     isAddShortcutModalOpen: false,
     isSettingsModalOpen: false,
     isLensModalOpen: false,
+    subLinksShortcutId: null,
     editingShortcut: null,
     activeShortcutId: null, // 初始化
     siteSearchContext: null,
@@ -48,6 +50,12 @@ export const useUiStore = defineStore('ui', {
     },
     closeSettingsModal() {
       this.isSettingsModalOpen = false
+    },
+    openSubLinksModal(shortcutId: string) {
+      this.subLinksShortcutId = shortcutId
+    },
+    closeSubLinksModal() {
+      this.subLinksShortcutId = null
     },
     openLensModal() {
       this.isLensModalOpen = true

@@ -1,0 +1,47 @@
+import { describe, expect, it } from 'vitest'
+import { buildPayload, mergePayload, splitChunks } from '../syncPayload'
+import { parseSettings } from '../../stores/settings'
+
+const settings = parseSettings({
+  greetingMessage: '{time}好，1Dot',
+  avatarUrl: 'data:image/png;base64,AAA',
+  backgroundLight: { type: 'image', value: 'data:image/jpeg;base64,BBB' },
+  backgroundDark: { type: 'color', value: '#202124' },
+  accent: 'teal',
+})
+
+describe('sync payload', () => {
+  it('leaves local images out', () => {
+    const payload = buildPayload(settings, [
+      { id: 'a', name: 'GitHub', url: 'https://github.com', customFavicon: 'data:image/png;base64,CCC' },
+      { id: 'b', name: 'X', url: 'https://x.com', customFavicon: 'https://x.com/icon.png' },
+    ])
+    expect(payload.settings.avatarUrl).toBeUndefined()
+    expect(payload.settings.backgroundLight).toBeUndefined()
+    expect(payload.settings.backgroundDark).toEqual({ type: 'color', value: '#202124' })
+    expect(payload.shortcuts[0].customFavicon).toBeUndefined()
+    expect(payload.shortcuts[1].customFavicon).toBe('https://x.com/icon.png')
+  })
+
+  it('keeps this computer images when merging', () => {
+    const remote = buildPayload({ ...settings, accent: 'sakura' }, [
+      { id: 'a', name: 'GitHub', url: 'https://github.com' },
+      { id: 'c', name: 'New', url: 'https://example.com' },
+    ])
+    const merged = mergePayload(remote, settings, [
+      { id: 'a', name: 'GitHub', url: 'https://github.com', customFavicon: 'data:image/png;base64,CCC' },
+    ])
+    expect(merged.settings.accent).toBe('sakura')
+    expect(merged.settings.avatarUrl).toBe('data:image/png;base64,AAA')
+    expect(merged.settings.backgroundLight.value).toBe('data:image/jpeg;base64,BBB')
+    expect(merged.shortcuts.map((s) => s.id)).toEqual(['a', 'c'])
+    expect(merged.shortcuts[0].customFavicon).toBe('data:image/png;base64,CCC')
+  })
+
+  it('splits and joins chunks', () => {
+    const text = 'x'.repeat(5000)
+    const chunks = splitChunks(text, 2400)
+    expect(chunks.length).toBe(3)
+    expect(chunks.join('')).toBe(text)
+  })
+})

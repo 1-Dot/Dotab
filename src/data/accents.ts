@@ -16,18 +16,28 @@ export const ACCENTS: Accent[] = [
 ]
 
 export const DEFAULT_ACCENT = 'default'
+// 跟随背景：颜色从背景里取，没有背景图或纯色时和默认蓝一样
+export const AUTO_ACCENT = 'auto'
 
 export const isAccentId = (id: unknown): id is string =>
-  typeof id === 'string' && ACCENTS.some((a) => a.id === id)
+  typeof id === 'string' && (id === AUTO_ACCENT || ACCENTS.some((a) => a.id === id))
 
 const hexToRgb = (hex: string) =>
   [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16)).join(', ')
 
-// 非默认强调色要覆盖的 CSS 变量；默认色返回空对象
-export function accentVariables(id: string, dark: boolean): Record<string, string> {
+// 非默认强调色要覆盖的 CSS 变量；默认色返回空对象。auto 时传入从背景算出来的一对颜色
+export function accentVariables(
+  id: string,
+  dark: boolean,
+  auto?: { light: string; dark: string } | null,
+): Record<string, string> {
+  if (id === AUTO_ACCENT) return auto ? colorVariables(dark ? auto.dark : auto.light, dark) : {}
   const accent = ACCENTS.find((a) => a.id === id)
   if (!accent || accent.id === DEFAULT_ACCENT) return {}
-  const color = dark ? accent.dark : accent.light
+  return colorVariables(dark ? accent.dark : accent.light, dark)
+}
+
+function colorVariables(color: string, dark: boolean): Record<string, string> {
   return {
     '--accent-color': color,
     '--accent-color-rgb': hexToRgb(color),

@@ -2,6 +2,7 @@ import { defineStore } from 'pinia'
 import { toRaw } from 'vue'
 import { readJson, writeJson } from '../utils/storage'
 import { useToastStore } from './toast'
+import { parseSubLinks, type SubLink } from '../data/subLinks'
 
 export interface Shortcut {
   id: string
@@ -9,6 +10,7 @@ export interface Shortcut {
   url: string
   customFavicon?: string // 在线URL或本地上传的DataURL
   faviconFile?: File // 暂存本地上传的文件
+  subLinks?: SubLink[] // 右键菜单里的子页面；没有这个字段时用预设，空数组表示不要
 }
 
 interface ShortcutsState {
@@ -20,14 +22,20 @@ export const STORAGE_KEY = 'dotab-shortcuts'
 // 只保留结构完整的快捷方式，损坏的数据当作空列表
 export const parseShortcuts = (raw: unknown): Shortcut[] => {
   if (!Array.isArray(raw)) return []
-  return raw.filter(
-    (item): item is Shortcut =>
-      !!item &&
-      typeof item === 'object' &&
-      typeof item.id === 'string' &&
-      typeof item.name === 'string' &&
-      typeof item.url === 'string',
-  )
+  return raw
+    .filter(
+      (item): item is Shortcut =>
+        !!item &&
+        typeof item === 'object' &&
+        typeof item.id === 'string' &&
+        typeof item.name === 'string' &&
+        typeof item.url === 'string',
+    )
+    .map((item) => {
+      const subLinks = parseSubLinks(item.subLinks)
+      const { subLinks: _raw, ...rest } = item
+      return subLinks ? { ...rest, subLinks } : rest
+    })
 }
 
 export const loadShortcuts = (): Shortcut[] => parseShortcuts(readJson(STORAGE_KEY))
@@ -79,6 +87,14 @@ export const useShortcutsStore = defineStore('shortcuts', {
       if (index === -1) return Promise.resolve(false)
       const next = this.shortcuts.slice()
       next[index] = { ...updatedShortcut }
+      return this.commit(next)
+    },
+    setSubLinks(id: string, subLinks: SubLink[] | undefined) {
+      const index = this.shortcuts.findIndex((s) => s.id === id)
+      if (index === -1) return Promise.resolve(false)
+      const next = this.shortcuts.slice()
+      const { subLinks: _old, ...rest } = next[index]
+      next[index] = subLinks ? { ...rest, subLinks: subLinks.map((l) => ({ ...l })) } : rest
       return this.commit(next)
     },
     // 删除并返回被删的项和它原来的位置，用于撤销

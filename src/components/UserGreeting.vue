@@ -5,21 +5,50 @@
       <img :src="settingsStore.avatarUrl" alt="" class="avatar-img" draggable="false" />
       <span class="avatar-badge font-icon" aria-hidden="true">&#xE713;</span>
     </button>
-    <h1>{{ settingsStore.greetingMessage }}<span v-if="showDot" class="greeting-dot" aria-hidden="true"></span></h1>
+    <h1>{{ greeting }}<span v-if="showDot" class="greeting-dot" aria-hidden="true"></span></h1>
   </div>
 </template>
 
 <script setup lang="ts">
-import { computed } from 'vue'
+import { computed, onMounted, onUnmounted, ref } from 'vue'
 import { useSettingsStore } from '../stores/settings'
 import { useUiStore } from '../stores/ui'
+import { nextPeriodChange, renderGreeting } from '../utils/greeting'
 
 const settingsStore = useSettingsStore()
 const uiStore = useUiStore()
 
+// 问候语可以写 {greeting}、{time} 这类占位符，按时段替换；到了下一个时段自动换
+const now = ref(new Date())
+let timer: ReturnType<typeof setTimeout> | null = null
+const schedule = () => {
+  const delay = Math.max(nextPeriodChange(now.value).getTime() - Date.now(), 1000) + 500
+  timer = setTimeout(() => {
+    now.value = new Date()
+    schedule()
+  }, delay)
+}
+// 电脑睡眠醒来或切回这个标签页时，时间可能早就过了
+const refresh = () => {
+  if (document.visibilityState !== 'visible') return
+  now.value = new Date()
+  if (timer) clearTimeout(timer)
+  schedule()
+}
+onMounted(() => {
+  schedule()
+  document.addEventListener('visibilitychange', refresh)
+})
+onUnmounted(() => {
+  if (timer) clearTimeout(timer)
+  document.removeEventListener('visibilitychange', refresh)
+})
+
+const greeting = computed(() => renderGreeting(settingsStore.greetingMessage, now.value))
+
 // 问候语末尾的强调色小点，就是 Dotab 的“点”。本身以标点或表情结尾时不加
 const showDot = computed(() => {
-  const text = settingsStore.greetingMessage.trim()
+  const text = greeting.value.trim()
   return text !== '' && /[\p{L}\p{N}]$/u.test(text)
 })
 </script>

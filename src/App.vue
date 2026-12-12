@@ -18,6 +18,10 @@
       <AddShortcutModal @close="uiStore.closeAddShortcutModal()" />
     </ModalDialog>
 
+    <ModalDialog :is-open="!!uiStore.subLinksShortcutId" @close="uiStore.closeSubLinksModal()">
+      <SubLinksModal @close="uiStore.closeSubLinksModal()" />
+    </ModalDialog>
+
     <SettingsPane />
 
     <ModalDialog :is-open="uiStore.isLensModalOpen" @close="uiStore.closeLensModal()">
@@ -26,7 +30,8 @@
 
     <ContextMenu v-if="contextMenu.visible" :visible="contextMenu.visible" :x="contextMenu.x" :y="contextMenu.y"
       :shortcut="contextMenu.shortcut" @close="closeContextMenu" @edit="handleEditShortcut"
-      @delete="handleDeleteShortcut" @search="handleSearchShortcut" @add="handleBlankAdd"
+      @delete="handleDeleteShortcut" @search="handleSearchShortcut" @sub-links="handleSubLinks"
+      @open="handleOpenSubLink" @add="handleBlankAdd"
       @settings="handleBlankSettings" />
 
     <!-- 拖拽排序时跟随指针的浮起副本 -->
@@ -46,7 +51,7 @@
 </template>
 
 <script setup lang="ts">
-import { ref, watchEffect, onMounted, onUnmounted, nextTick } from 'vue'
+import { ref, watchEffect, onMounted, onUnmounted, nextTick, defineAsyncComponent } from 'vue'
 import UserGreeting from './components/UserGreeting.vue'
 import SearchBox from './components/SearchBox.vue'
 import ShortcutItem from './components/ShortcutItem.vue'
@@ -54,6 +59,7 @@ import AddShortcutButton from './components/AddShortcutButton.vue'
 import ModalDialog from './components/ModalDialog.vue'
 import AddShortcutModal from './views/AddShortcutModal.vue'
 import SettingsPane from './views/SettingsPane.vue'
+
 import LensSearchPanel from './views/LensSearchPanel.vue'
 import ContextMenu from './components/ContextMenu.vue'
 import ToastHost from './components/ToastHost.vue'
@@ -78,7 +84,11 @@ import { useShortcutReorder } from './composables/useShortcutReorder'
 import { useTheme } from './composables/useTheme'
 import { DEFAULT_SHORTCUTS } from './data/defaultShortcuts'
 import { onExternalChange } from './utils/storage'
+import { useSync } from './composables/useSync'
 import { nameFromUrl } from './utils/shortcutName'
+
+// 子页面编辑框用到时再加载
+const SubLinksModal = defineAsyncComponent(() => import('./views/SubLinksModal.vue'))
 
 const uiStore = useUiStore()
 const settingsStore = useSettingsStore()
@@ -118,6 +128,9 @@ watchEffect(() => {
 if (shortcutsStore.shortcuts.length === 0) {
   void shortcutsStore.addShortcuts(DEFAULT_SHORTCUTS)
 }
+
+// 登录同一个 Google 账号的电脑之间同步（设置里打开）
+useSync()
 
 // 别的新标签页改了数据，这里跟着更新
 const stopSync = onExternalChange((key, value) => {
@@ -170,6 +183,17 @@ const handleDeleteShortcut = (shortcut: Shortcut) => {
   })
 }
 
+const handleSubLinks = (shortcut: Shortcut) => {
+  closeContextMenu()
+  uiStore.openSubLinksModal(shortcut.id)
+}
+
+const handleOpenSubLink = (url: string, newTab: boolean) => {
+  closeContextMenu()
+  if (newTab) window.open(url, '_blank', 'noopener')
+  else window.location.href = url
+}
+
 const handleSearchShortcut = (shortcut: Shortcut) => {
   const matched = findSiteSearchPattern(shortcut.url)
   if (matched) {
@@ -209,7 +233,10 @@ const columnCount = (items: HTMLElement[]) => {
 }
 
 const isModalOpen = () =>
-  uiStore.isAddShortcutModalOpen || uiStore.isSettingsModalOpen || uiStore.isLensModalOpen
+  uiStore.isAddShortcutModalOpen ||
+  uiStore.isSettingsModalOpen ||
+  uiStore.isLensModalOpen ||
+  !!uiStore.subLinksShortcutId
 
 const onGridKeydown = (event: KeyboardEvent) => {
   if (event.ctrlKey || event.metaKey || event.altKey) return

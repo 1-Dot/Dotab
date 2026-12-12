@@ -1,9 +1,16 @@
 <template>
   <div v-if="visible" class="context-menu context-menu-content" :style="{ top: `${y}px`, left: `${x}px` }" @click.stop>
     <ul v-if="shortcut">
+      <!-- 副链接：直接去这个网站的子页面。Ctrl 或中键点击在新标签页打开 -->
+      <li v-for="link in subLinks" :key="link.url" class="sub-link" :title="link.url"
+        @click="(e: MouseEvent) => emit('open', link.url, e.ctrlKey || e.metaKey || e.shiftKey)"
+        @auxclick="(e: MouseEvent) => e.button === 1 && emit('open', link.url, true)"><span
+          class="font-icon">&#xE8A7;</span><span class="sub-link-name">{{ link.name }}</span></li>
+      <hr v-if="subLinks.length">
       <li v-if="isSearchable" @click="emit('search', shortcut)"><span class="font-icon"></span>搜索</li>
       <hr v-if="isSearchable">
       <li @click="emit('edit', shortcut)"><span class="font-icon"></span>编辑</li>
+      <li @click="emit('subLinks', shortcut)"><span class="font-icon">&#xE71B;</span>子页面</li>
       <li @click="emit('delete', shortcut)"><span class="font-icon"></span>删除</li>
     </ul>
     <!-- 在空白处右键 -->
@@ -19,6 +26,7 @@
 import { computed } from 'vue'
 import type { Shortcut } from '../stores/shortcuts'
 import { findSiteSearchPattern } from '../data/siteSearch'
+import { subLinksOf } from '../data/subLinks'
 
 const props = defineProps<{
   visible: boolean
@@ -27,7 +35,19 @@ const props = defineProps<{
   shortcut: Shortcut | null
 }>()
 
-const emit = defineEmits(['close', 'edit', 'delete', 'search', 'add', 'settings'])
+const emit = defineEmits<{
+  close: []
+  edit: [shortcut: Shortcut]
+  delete: [shortcut: Shortcut]
+  search: [shortcut: Shortcut]
+  subLinks: [shortcut: Shortcut]
+  open: [url: string, newTab: boolean]
+  add: []
+  settings: []
+}>()
+
+// 菜单不要太长，多了只显示前 6 个
+const subLinks = computed(() => (props.shortcut ? subLinksOf(props.shortcut).slice(0, 6) : []))
 
 const isSearchable = computed(() => {
   if (!props.shortcut) return false
@@ -92,6 +112,18 @@ const isSearchable = computed(() => {
 
     &::before {
       margin-right: 8px;
+    }
+  }
+
+  // 副链接的名字可能比较长，不让菜单被撑得太宽
+  .sub-link {
+    max-width: 240px;
+
+    .sub-link-name {
+      min-width: 0;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
     }
   }
 

@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Dotab",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "description": "A minimalist new tab page, infused with a touch of 1Dot’s personal flair",
   "icons": {
     "16": "images/icon16.png",
@@ -12,5 +12,24 @@
   "chrome_url_overrides": {
     "newtab": "index.html"
   },
-  "permissions": ["storage", "unlimitedStorage", "favicon", "search"]
+  "permissions": [
+    "storage",
+    "unlimitedStorage",
+    "favicon",
+    "search",
+    "clipboardRead",
+    "contextMenus",
+    "activeTab"
+  ],
+  "background": {
+    "service_worker": "background.js",
+    "type": "module"
+  },
+  "action": {
+    "default_title": "添加到 Dotab",
+    "default_icon": {
+      "16": "images/icon16.png",
+      "32": "images/icon32.png"
+    }
+  }
 }

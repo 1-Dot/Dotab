@@ -1,6 +1,7 @@
 import { computed, onMounted, onUnmounted, ref, watchEffect } from 'vue'
 import { useSettingsStore } from '../stores/settings'
-import { ACCENT_VARIABLE_NAMES, accentVariables } from '../data/accents'
+import { ACCENT_VARIABLE_NAMES, AUTO_ACCENT, accentVariables } from '../data/accents'
+import { autoAccent, useAutoAccent } from './useAutoAccent'
 
 // 下次打开时在数据读出来之前就用上，避免先闪一下系统配色
 export const THEME_HINT_KEY = 'dotab-theme-mode'
@@ -32,13 +33,19 @@ export function useTheme() {
     themeMode.value === 'system' ? systemDark.value : themeMode.value === 'dark',
   )
 
+  // 跟随背景：用当前深浅色对应的那张背景取色
+  useAutoAccent(
+    computed(() => accent.value === AUTO_ACCENT),
+    computed(() => (isDark.value ? settingsStore.backgroundDark : settingsStore.backgroundLight)),
+  )
+
   watchEffect(() => {
     const root = document.documentElement
     if (themeMode.value === 'system') delete root.dataset.theme
     else root.dataset.theme = themeMode.value
 
     for (const name of ACCENT_VARIABLE_NAMES) root.style.removeProperty(name)
-    for (const [name, value] of Object.entries(accentVariables(accent.value, isDark.value))) {
+    for (const [name, value] of Object.entries(accentVariables(accent.value, isDark.value, autoAccent.value))) {
       root.style.setProperty(name, value)
     }
   })
