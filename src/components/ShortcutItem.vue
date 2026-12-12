@@ -17,6 +17,8 @@
 import { computed, ref } from 'vue'
 import type { Shortcut } from '../stores/shortcuts'
 import { useUiStore } from '../stores/ui' // 导入 UI store
+import { useSettingsStore } from '../stores/settings'
+import { playOpenAnimation } from '../utils/openAnimation'
 
 const props = defineProps<{
   shortcut: Shortcut
@@ -25,6 +27,7 @@ const props = defineProps<{
 defineEmits(['contextmenu'])
 
 const uiStore = useUiStore() // 使用 UI store
+const settingsStore = useSettingsStore()
 const faviconLoadFailed = ref(false)
 // const isClicked = ref(false) // 移除本地 isClicked状态
 
@@ -37,9 +40,22 @@ const handleMouseDown = () => {
   }
 }
 
-const handleClick = () => {
+const handleClick = (event: MouseEvent) => {
   // isClicked.value = true // 移除旧逻辑
   uiStore.setActiveShortcut(props.shortcut.id) // 设置当前快捷方式为活动状态
+  // 实验功能：打开动画。关闭时、按着修饰键或不是普通点击时，保持原来的打开方式
+  if (
+    settingsStore.openAnimation !== 'off' &&
+    !event.defaultPrevented &&
+    event.button === 0 &&
+    !event.ctrlKey && !event.metaKey && !event.shiftKey && !event.altKey &&
+    event.currentTarget instanceof HTMLElement
+  ) {
+    const url = props.shortcut.url
+    if (playOpenAnimation(settingsStore.openAnimation, event.currentTarget, () => { window.location.href = url })) {
+      event.preventDefault()
+    }
+  }
   // Optional: if you want the link to still navigate,
   // you might need to manually trigger navigation if event.preventDefault() was used elsewhere
   // or ensure this click handler doesn't prevent default navigation.

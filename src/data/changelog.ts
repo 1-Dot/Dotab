@@ -20,6 +20,7 @@ export const CHANGELOG: ChangelogEntry[] = [
       '在网页上把当前页加到 Dotab',
       '登录同一 Google 账号的电脑之间同步',
       '关于页',
+      '实验：点快捷方式时的打开动画（默认关闭）',
     ],
   },
   {

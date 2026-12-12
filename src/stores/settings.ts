@@ -10,6 +10,11 @@ export interface BackgroundSetting {
 
 export type ThemeMode = 'system' | 'light' | 'dark'
 
+// 实验选项：点快捷方式时的打开动画，默认关闭
+export type OpenAnimation = 'off' | 'fade' | 'grow'
+export const isOpenAnimation = (value: unknown): value is OpenAnimation =>
+  value === 'off' || value === 'fade' || value === 'grow'
+
 export interface SettingsState {
   greetingMessage: string
   avatarUrl: string
@@ -18,6 +23,7 @@ export interface SettingsState {
   themeMode: ThemeMode
   accent: string
   entranceAnimation: boolean
+  openAnimation: OpenAnimation
 }
 
 const isThemeMode = (value: unknown): value is ThemeMode =>
@@ -57,6 +63,7 @@ export const parseSettings = (raw: unknown): SettingsState => {
     themeMode: isThemeMode(parsed.themeMode) ? parsed.themeMode : 'system',
     accent: isAccentId(parsed.accent) ? parsed.accent : DEFAULT_ACCENT,
     entranceAnimation: typeof parsed.entranceAnimation === 'boolean' ? parsed.entranceAnimation : true,
+    openAnimation: isOpenAnimation(parsed.openAnimation) ? parsed.openAnimation : 'off',
   }
 }
 

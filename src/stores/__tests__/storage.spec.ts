@@ -25,6 +25,7 @@ describe('loading saved settings', () => {
       themeMode: 'system',
       accent: 'default',
       entranceAnimation: true,
+      openAnimation: 'off',
     })
   })
 

@@ -87,6 +87,16 @@
                       <span>入场动画</span>
                     </label>
                   </div>
+                  <div class="settings-section">
+                    <span class="section-label">打开动画 <span class="experimental">实验</span></span>
+                    <div class="segmented" role="radiogroup" aria-label="打开动画">
+                      <button v-for="opt in OPEN_ANIMATIONS" :key="opt.value" type="button" role="radio"
+                        :aria-checked="form.openAnimation === opt.value"
+                        :class="{ active: form.openAnimation === opt.value }"
+                        @click="form.openAnimation = opt.value">{{ opt.label }}</button>
+                    </div>
+                    <p v-if="form.openAnimation !== 'off'" class="section-note">点快捷方式时播放，跳转会晚大约 0.2 秒。按住 Ctrl 或中键打开新标签页时不播。</p>
+                  </div>
                 </section>
 
                 <section v-else-if="section === 'bg'" key="bg">
@@ -180,6 +190,7 @@ import {
   DEFAULT_GREETING,
   type BackgroundSetting,
   type SettingsState,
+  type OpenAnimation,
   type ThemeMode,
 } from '../stores/settings'
 import { useShortcutsStore } from '../stores/shortcuts'
@@ -208,6 +219,11 @@ const THEME_MODES: { value: ThemeMode; label: string }[] = [
   { value: 'system', label: '跟随系统' },
   { value: 'light', label: '浅色' },
   { value: 'dark', label: '深色' },
+]
+const OPEN_ANIMATIONS: { value: OpenAnimation; label: string }[] = [
+  { value: 'off', label: '关' },
+  { value: 'fade', label: '放大淡出' },
+  { value: 'grow', label: '展开成页面' },
 ]
 const BG_TYPES: { value: BackgroundSetting['type']; label: string }[] = [
   { value: 'default', label: '默认' },
@@ -265,6 +281,7 @@ const form = reactive({
   themeMode: 'system' as ThemeMode,
   accent: 'default',
   entranceAnimation: true,
+  openAnimation: 'off' as OpenAnimation,
   bgType: 'default' as BackgroundSetting['type'],
   bgLight: DEFAULT_LIGHT_COLOR,
   bgDark: DEFAULT_DARK_COLOR,
@@ -287,6 +304,7 @@ const fillForm = () => {
     themeMode: s.themeMode,
     accent: s.accent,
     entranceAnimation: s.entranceAnimation,
+    openAnimation: s.openAnimation,
     bgType: type,
     bgLight: type === 'color' && isColor(s.backgroundLight.value) ? s.backgroundLight.value : DEFAULT_LIGHT_COLOR,
     bgDark: type === 'color' && isColor(s.backgroundDark.value) ? s.backgroundDark.value : DEFAULT_DARK_COLOR,
@@ -328,6 +346,7 @@ const buildPatch = (): Partial<SettingsState> => {
     themeMode: form.themeMode,
     accent: form.accent,
     entranceAnimation: form.entranceAnimation,
+    openAnimation: form.openAnimation,
     ...backgrounds(),
   }
 }
@@ -1009,6 +1028,24 @@ label.btn {
     color: var(--text-secondary-color);
     margin-left: 4px;
   }
+}
+
+// 实验选项的小标记，和设置里其他标签同一套颜色
+.experimental {
+  margin-left: 6px;
+  padding: 1px 7px;
+  border-radius: 8px;
+  font-size: 10.5px;
+  font-weight: 700;
+  color: var(--accent-color);
+  background: color-mix(in srgb, var(--accent-color) 12%, transparent);
+}
+
+.section-note {
+  margin: 8px 0 0;
+  font-size: 12.5px;
+  line-height: 1.6;
+  color: var(--text-secondary-color);
 }
 
 .check-row {
