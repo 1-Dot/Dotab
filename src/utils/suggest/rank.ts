@@ -1,0 +1,274 @@
+// 把各处找到的网页合在一起、打分、排出推荐列表。纯函数，方便测试。
+//
+// 排法参考 Chrome 地址栏：
+// - 同一个网页（忽略 http/https、www 和末尾的 /）只出现一次，来源合并
+// - 每个词都要在标题或网址里出现；网址开头、域名开头匹配的分最高，其次是词的开头
+// - 常去、亲手输入过、最近去过、收藏过、Dotab 里有快捷方式的加分
+// - 很有把握的网页排在搜索联想前面，其余排在后面
+import type { EngineSuggestion } from './engine'
+
+export type UrlSource = 'shortcut' | 'tab' | 'bookmark' | 'history' | 'engine'
+
+export interface UrlCandidate {
+  url: string
+  title: string
+  source: UrlSource
+  visitCount?: number
+  typedCount?: number
+  lastVisit?: number
+  tabId?: number
+  windowId?: number
+}
+
+export interface UrlRow {
+  kind: 'url'
+  key: string
+  url: string
+  title: string
+  // 显示的图标和右侧标签按这个来：打开的标签页 > 快捷方式 > 收藏夹 > 浏览记录 > 引擎推荐
+  source: UrlSource
+  tabId?: number
+  windowId?: number
+  inHistory: boolean // 能从浏览记录里删掉
+  score: number
+}
+
+export interface SearchRow {
+  kind: 'search'
+  key: string
+  text: string
+  detail?: string
+  image?: string
+}
+
+// 编号直达（BV 号、owner/repo 等），排在最前面
+export interface JumpRow {
+  kind: 'jump'
+  key: string
+  url: string
+  label: string
+  target: string
+}
+
+export type SuggestionRow = UrlRow | SearchRow | JumpRow
+
+export interface Autofill {
+  // 补全后的完整文字，例如 github.com
+  text: string
+  url: string
+}
+
+const SOURCE_ORDER: UrlSource[] = ['tab', 'shortcut', 'bookmark', 'history', 'engine']
+
+const CJK = /[㐀-鿿豈-﫿぀-ヿ가-힯]/
+
+export const urlKey = (url: string): string =>
+  url
+    .replace(/^https?:\/\//i, '')
+    .replace(/^www\./i, '')
+    .replace(/#.*$/, '')
+    .replace(/\/$/, '')
+    .toLowerCase()
+
+export const displayUrl = (url: string): string => {
+  let text = url.replace(/^https?:\/\//i, '').replace(/^www\./i, '')
+  try {
+    text = decodeURI(text)
+  } catch {
+    // 保持原样
+  }
+  return text.replace(/\/$/, '')
+}
+
+const hostOf = (url: string): string => {
+  try {
+    return new URL(url).hostname.replace(/^www\./, '').toLowerCase()
+  } catch {
+    return ''
+  }
+}
+
+export const queryTerms = (query: string): string[] => query.toLowerCase().split(/\s+/).filter(Boolean)
+
+const WORD_START = /[^\p{L}\p{N}]/u
+
+// 这个词是不是从某个“词”的开头开始出现
+const atWordStart = (hay: string, term: string): boolean => {
+  let from = 0
+  for (;;) {
+    const i = hay.indexOf(term, from)
+    if (i < 0) return false
+    if (i === 0 || WORD_START.test(hay[i - 1]) || CJK.test(term)) return true
+    from = i + 1
+  }
+}
+
+// 匹配得多好；不匹配时返回 0
+export function matchQuality(query: string, url: string, title: string): number {
+  const terms = queryTerms(query)
+  if (!terms.length) return 0
+  const t = title.toLowerCase()
+  const u = displayUrl(url).toLowerCase()
+  for (const term of terms) {
+    if (!t.includes(term) && !u.includes(term)) return 0
+  }
+  const q = terms.join(' ')
+  if (terms.length === 1 && hostOf(url).startsWith(q)) return 100
+  if (u.startsWith(q)) return 90
+  if (t.startsWith(q)) return 70
+  if (terms.every((term) => atWordStart(t, term) || atWordStart(u, term))) return 60
+  // 词中间匹配只认长一点的词，免得一个字母到处都中
+  if (terms.every((term) => term.length >= 3 || CJK.test(term))) return 30
+  return 0
+}
+
+const DAY = 24 * 3600 * 1000
+
+function frecency(c: Merged, now: number): number {
+  let score = Math.log2(1 + c.visitCount) * 8 + Math.min(c.typedCount, 5) * 12
+  if (c.lastVisit) {
+    const age = now - c.lastVisit
+    if (age < DAY) score += 15
+    else if (age < 7 * DAY) score += 8
+    else if (age < 30 * DAY) score += 3
+  }
+  if (c.sources.has('shortcut')) score += 25
+  if (c.sources.has('bookmark')) score += 20
+  if (c.sources.has('tab')) score += 10
+  return score
+}
+
+interface Merged {
+  url: string
+  title: string
+  sources: Set<UrlSource>
+  visitCount: number
+  typedCount: number
+  lastVisit: number
+  tabId?: number
+  windowId?: number
+}
+
+export function mergeCandidates(list: UrlCandidate[]): Merged[] {
+  const byKey = new Map<string, Merged>()
+  for (const c of list) {
+    const key = urlKey(c.url)
+    let m = byKey.get(key)
+    if (!m) {
+      m = { url: c.url, title: c.title, sources: new Set(), visitCount: 0, typedCount: 0, lastVisit: 0 }
+      byKey.set(key, m)
+    }
+    m.sources.add(c.source)
+    if (!m.title && c.title) m.title = c.title
+    // 快捷方式和收藏夹的名字是你自己起的，优先用
+    if ((c.source === 'shortcut' || c.source === 'bookmark') && c.title) m.title = c.title
+    m.visitCount = Math.max(m.visitCount, c.visitCount ?? 0)
+    m.typedCount = Math.max(m.typedCount, c.typedCount ?? 0)
+    m.lastVisit = Math.max(m.lastVisit, c.lastVisit ?? 0)
+    if (c.tabId !== undefined) {
+      m.tabId = c.tabId
+      m.windowId = c.windowId
+      m.url = c.url // 切换标签页时以标签页的地址为准
+    }
+  }
+  return [...byKey.values()]
+}
+
+export function rankUrls(query: string, list: UrlCandidate[], now = Date.now()): UrlRow[] {
+  const rows: UrlRow[] = []
+  for (const m of mergeCandidates(list)) {
+    const quality = matchQuality(query, m.url, m.title)
+    if (!quality) continue
+    // 只来自引擎的网址没有访问数据，给个中间分
+    const base = m.sources.size === 1 && m.sources.has('engine') ? 20 : frecency(m, now)
+    rows.push({
+      kind: 'url',
+      key: 'u:' + urlKey(m.url),
+      url: m.url,
+      title: m.title,
+      source: SOURCE_ORDER.find((s) => m.sources.has(s))!,
+      tabId: m.tabId,
+      windowId: m.windowId,
+      inHistory: m.sources.has('history'),
+      score: quality + base,
+    })
+  }
+  return rows.sort((a, b) => b.score - a.score)
+}
+
+// 像地址栏一样把域名补全成灰字：只补亲手输入过或常去的网站
+export function findAutofill(query: string, list: UrlCandidate[]): Autofill | null {
+  const q = query.toLowerCase()
+  if (!q || /\s/.test(q) || /^https?:/.test(q)) return null
+  let best: { m: Merged; text: string; url: string; weight: number } | null = null
+  for (const m of mergeCandidates(list)) {
+    const trusted = m.typedCount >= 1 || m.visitCount >= 5 || m.sources.has('bookmark')
+    if (!trusted || !/^https?:/i.test(m.url)) continue
+    let text: string
+    let url: string
+    const bare = displayUrl(m.url)
+    if (q.includes('/')) {
+      // 输到路径了，补全整个网址
+      if (!bare.toLowerCase().startsWith(q)) continue
+      text = bare
+      url = m.url
+    } else {
+      const host = hostOf(m.url)
+      if (!host.startsWith(q)) continue
+      text = host
+      try {
+        url = new URL(m.url).origin + '/'
+      } catch {
+        continue
+      }
+    }
+    const weight = m.typedCount * 10 + m.visitCount + (m.sources.has('bookmark') ? 5 : 0)
+    // 同分时选短的（更像你要去的首页）
+    if (!best || weight > best.weight || (weight === best.weight && text.length < best.text.length)) {
+      best = { m, text, url, weight }
+    }
+  }
+  if (!best || best.text.length <= q.length) return null
+  return { text: best.text, url: best.url }
+}
+
+export interface BuildOptions {
+  maxRows?: number
+  maxUrls?: number
+  autofill?: Autofill | null
+}
+
+// 把网页和搜索联想排成最终的列表
+export function buildRows(
+  query: string,
+  urls: UrlRow[],
+  searches: EngineSuggestion[],
+  { maxRows = 8, maxUrls = 4, autofill = null }: BuildOptions = {},
+): SuggestionRow[] {
+  const searchRows: SearchRow[] = searches
+    .filter((s) => s.kind === 'search' && s.text.trim().toLowerCase() !== query.trim().toLowerCase())
+    .map((s) => ({ kind: 'search', key: 's:' + s.text.toLowerCase(), text: s.text, detail: s.detail, image: s.image }))
+  const urlLimit = searchRows.length ? maxUrls : maxRows
+  let urlRows = urls.slice(0, urlLimit)
+
+  // 补全的那个网页放第一行（回车就是打开它）
+  if (autofill) {
+    const key = 'u:' + urlKey(autofill.url)
+    const i = urlRows.findIndex((r) => r.key === key)
+    if (i > 0) urlRows = [urlRows[i], ...urlRows.slice(0, i), ...urlRows.slice(i + 1)]
+  }
+
+  // 很有把握的（域名开头匹配又常去，或补全的那个）排在搜索联想前面，最多两个
+  const strong: UrlRow[] = []
+  const rest: UrlRow[] = []
+  urlRows.forEach((row, i) => {
+    const isAutofill = !!autofill && i === 0 && row.key === 'u:' + urlKey(autofill.url)
+    if ((isAutofill || row.score >= 130) && strong.length < 2) strong.push(row)
+    else rest.push(row)
+  })
+
+  const room = maxRows - strong.length
+  const searchCount = Math.min(searchRows.length, Math.max(room - rest.length, Math.min(5, room)))
+  const rows: SuggestionRow[] = [...strong, ...searchRows.slice(0, searchCount), ...rest]
+  return rows.slice(0, maxRows)
+}

@@ -1,0 +1,359 @@
+<template>
+  <!-- 挂到 body 上：页面容器会裁掉超出的部分 -->
+  <Teleport to="body">
+  <Transition name="suggest-pop">
+    <ul v-if="visible" :id="listId" class="suggest-list" role="listbox" aria-label="推荐" :style="popupStyle"
+      @mousedown.prevent>
+      <li v-for="(row, i) in rows" :id="`${listId}-${i}`" :key="row.key" class="suggest-row"
+        :class="{ 'is-selected': i === selected, 'is-url': row.kind === 'url' }" role="option"
+        :aria-selected="i === selected" :title="row.kind === 'url' ? row.url : undefined"
+        @click="(e: MouseEvent) => emit('pick', row, e.ctrlKey || e.metaKey || e.shiftKey)"
+        @auxclick="(e: MouseEvent) => e.button === 1 && emit('pick', row, true)">
+        <!-- 图标：搜索联想是放大镜（人物、地点等有小图），网页是网站图标 -->
+        <span class="row-icon" aria-hidden="true">
+          <img v-if="row.kind === 'search' && row.image" class="row-thumb" :src="row.image" alt="" loading="lazy"
+            referrerpolicy="no-referrer" />
+          <span v-else-if="row.kind === 'search'" class="font-icon">&#xE721;</span>
+          <span v-else-if="row.kind === 'jump'" class="font-icon is-accent">&#xE8A7;</span>
+          <img v-else-if="!failed.has(row.key)" class="row-favicon" :src="faviconOf(row.url)" alt="" loading="lazy"
+            @error="failed.add(row.key)" />
+          <span v-else class="font-icon">&#xE774;</span>
+        </span>
+        <span class="row-text">
+          <template v-if="row.kind === 'search'">
+            <span class="row-main"><span v-for="(seg, j) in searchSegments(row.text)" :key="j"
+                :class="{ em: seg.hit }">{{ seg.text }}</span></span>
+            <span v-if="row.detail" class="row-sub">{{ row.detail }}</span>
+          </template>
+          <template v-else-if="row.kind === 'jump'">
+            <span class="row-main">打开{{ row.label }} <span class="em">{{ row.target }}</span></span>
+            <span class="row-sub">{{ displayUrl(row.url) }}</span>
+          </template>
+          <template v-else>
+            <span v-if="row.title" class="row-main"><span v-for="(seg, j) in segments(row.title)" :key="j"
+                :class="{ em: seg.hit }">{{ seg.text }}</span></span>
+            <span class="row-sub" :class="{ 'is-only': !row.title }"><span v-for="(seg, j) in segments(displayUrl(row.url))"
+                :key="j" :class="{ em: seg.hit }">{{ seg.text }}</span></span>
+          </template>
+        </span>
+        <span v-if="row.kind === 'url' && row.source === 'tab'" class="row-tag">
+          <span class="font-icon" aria-hidden="true">&#xE8A7;</span>切换到此标签页
+        </span>
+        <span v-else-if="row.kind === 'url' && row.source === 'bookmark'" class="row-mark font-icon" title="收藏夹"
+          aria-label="收藏夹">&#xE735;</span>
+        <button v-if="row.kind === 'url' && row.source === 'history'" type="button"
+          class="row-remove font-icon" title="从浏览记录中删除（Shift+Delete）" aria-label="从浏览记录中删除"
+          tabindex="-1" @click.stop="emit('remove', row)">&#xE711;</button>
+      </li>
+    </ul>
+  </Transition>
+  </Teleport>
+</template>
+
+<script setup lang="ts">
+import { computed, nextTick, reactive, watch } from 'vue'
+import { displayUrl, queryTerms, type SuggestionRow, type UrlRow } from '../utils/suggest/rank'
+
+const props = defineProps<{
+  rows: SuggestionRow[]
+  selected: number
+  query: string
+  visible: boolean
+  listId: string
+  popupStyle: Record<string, string>
+}>()
+
+const emit = defineEmits<{
+  pick: [row: SuggestionRow, newTab: boolean]
+  remove: [row: UrlRow]
+}>()
+
+// 窗口矮、列表要滚动时，让选中的一行露出来
+watch(
+  () => props.selected,
+  (i) => {
+    if (i < 0) return
+    void nextTick(() => document.getElementById(`${props.listId}-${i}`)?.scrollIntoView({ block: 'nearest' }))
+  },
+)
+
+const failed = reactive(new Set<string>())
+
+// 扩展里用 Chrome 自己缓存的网站图标（不联网）；开发模式里借用 Google 的图标服务
+const faviconOf = (url: string): string => {
+  const runtime = (globalThis as { chrome?: { runtime?: { id?: string; getURL(path: string): string } } }).chrome
+    ?.runtime
+  if (runtime?.id) return runtime.getURL(`/_favicon/?pageUrl=${encodeURIComponent(url)}&size=32`)
+  try {
+    return `https://www.google.com/s2/favicons?domain=${new URL(url).hostname}&sz=32`
+  } catch {
+    return ''
+  }
+}
+
+const terms = computed(() => queryTerms(props.query))
+
+interface Segment {
+  text: string
+  hit: boolean
+}
+
+// 把打过的词标出来
+const segments = (text: string): Segment[] => {
+  const lower = text.toLowerCase()
+  const marks: boolean[] = Array.from({ length: text.length }, () => false)
+  for (const term of terms.value) {
+    let from = 0
+    for (;;) {
+      const i = lower.indexOf(term, from)
+      if (i < 0) break
+      for (let k = i; k < i + term.length; k++) marks[k] = true
+      from = i + term.length
+    }
+  }
+  const result: Segment[] = []
+  for (let i = 0; i < text.length; i++) {
+    const last = result[result.length - 1]
+    if (last && last.hit === marks[i]) last.text += text[i]
+    else result.push({ text: text[i], hit: marks[i] })
+  }
+  return result
+}
+
+// 搜索联想像地址栏一样反过来：打过的部分正常，联想出来的部分加粗
+const searchSegments = (text: string): Segment[] => {
+  const typed = props.query.trim()
+  if (typed && text.toLowerCase().startsWith(typed.toLowerCase())) {
+    return [
+      { text: text.slice(0, typed.length), hit: false },
+      { text: text.slice(typed.length), hit: true },
+    ].filter((s) => s.text)
+  }
+  return [{ text, hit: false }]
+}
+</script>
+
+<style lang="scss" scoped>
+@use '@/styles/variables' as *;
+
+// 和右键菜单同一种材质：半透明底、模糊、细边、同样的圆角和阴影
+.suggest-list {
+  position: fixed; // top、left、width 由搜索框给出
+  z-index: 40;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: none;
+  list-style: none;
+  margin: 0;
+  padding: 2px 0;
+  background-color: var(--context-menu-bg-color);
+  border-radius: 20px;
+  corner-shape: superellipse(1.5);
+  border: 0.5px solid var(--search-border-color);
+  box-shadow: $contextMenu-shadow;
+  backdrop-filter: blur(10px);
+  font-family: var(--font-primary);
+  cursor: default;
+  user-select: none;
+}
+
+.suggest-row {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 40px;
+  margin: 2px 4px;
+  padding: 0 10px 0 14px;
+  border-radius: 15px;
+  corner-shape: superellipse(1.5);
+  color: var(--text-primary-color);
+  font-size: 14px;
+  transition:
+    background-color 0.08s ease,
+    transform 0.08s ease;
+
+  &:hover,
+  &.is-selected {
+    background-color: var(--context-menu-hover-bg-color);
+  }
+
+  &:active {
+    transform: scale(0.985);
+  }
+
+  // 键盘选中时左边亮一小条强调色，和设置侧栏一样
+  &::before {
+    content: '';
+    position: absolute;
+    left: 3px;
+    top: 50%;
+    width: 3px;
+    height: 16px;
+    border-radius: 2px;
+    background: var(--accent-color);
+    transform: translateY(-50%) scaleY(0);
+    transition: transform 0.16s cubic-bezier(0.17, 0.84, 0.44, 1);
+  }
+
+  &.is-selected::before {
+    transform: translateY(-50%) scaleY(1);
+  }
+
+  &:first-child {
+    margin-top: 4px;
+  }
+
+  &:last-child {
+    margin-bottom: 4px;
+  }
+}
+
+.row-icon {
+  flex: none;
+  width: 20px;
+  height: 20px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--text-secondary-color);
+
+  .font-icon {
+    font-size: 14px;
+  }
+
+  .is-accent {
+    color: var(--accent-color);
+  }
+}
+
+.row-favicon {
+  width: 16px;
+  height: 16px;
+}
+
+.row-thumb {
+  width: 24px;
+  height: 24px;
+  border-radius: 6px;
+  object-fit: cover;
+}
+
+.row-text {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  white-space: nowrap;
+  overflow: hidden;
+}
+
+.row-main {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-weight: 500;
+
+  .em {
+    font-weight: 700;
+  }
+}
+
+.row-sub {
+  flex: 0 10000 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-size: 13px;
+  font-weight: 400;
+  color: var(--text-secondary-color);
+
+  .em {
+    color: var(--text-primary-color);
+    font-weight: 600;
+  }
+
+  &.is-only {
+    font-size: 14px;
+    flex-shrink: 1;
+  }
+}
+
+.row-tag {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--accent-color);
+
+  .font-icon {
+    font-size: 12px;
+  }
+}
+
+.row-mark {
+  flex: none;
+  font-size: 12px;
+  color: var(--text-secondary-color);
+}
+
+.row-remove {
+  flex: none;
+  width: 26px;
+  height: 26px;
+  margin-right: -4px;
+  border: none;
+  border-radius: 50%;
+  background: transparent;
+  font-size: 9px;
+  color: var(--text-secondary-color);
+  opacity: 0;
+  transition:
+    opacity 0.1s ease,
+    background-color 0.1s ease;
+
+  &:hover {
+    background-color: var(--context-menu-hover-bg-color);
+    color: var(--text-primary-color);
+  }
+}
+
+.suggest-row:hover .row-remove,
+.suggest-row.is-selected .row-remove {
+  opacity: 1;
+}
+
+.suggest-pop-enter-active {
+  transition:
+    opacity 0.14s ease-out,
+    transform 0.18s cubic-bezier(0.17, 0.84, 0.44, 1);
+}
+
+.suggest-pop-leave-active {
+  transition: opacity 0.1s ease-in;
+}
+
+.suggest-pop-enter-from {
+  opacity: 0;
+  transform: translateY(-4px);
+}
+
+.suggest-pop-leave-to {
+  opacity: 0;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .suggest-pop-enter-active,
+  .suggest-row::before {
+    transition: opacity 0.1s ease;
+  }
+
+  .suggest-pop-enter-from {
+    transform: none;
+  }
+}
+</style>

@@ -1,0 +1,102 @@
+// 搜索引擎的联想词。
+//
+// 大多数引擎用 OpenSearch 格式：[输入, [联想词...], [说明...], [网址...]]。
+// Google 的 client=chrome 多一项附加信息：每条是普通搜索、网址还是人物地点等，以及简介和小图。
+// 请求不带 Cookie（credentials: 'omit'），引擎拿不到你的账号，也就不会把你以前搜过的词混进来；
+// 万一还是有，标成“个人搜索记录”的那几条也会去掉。
+import { suggestUrl, type EngineId } from '../../data/searchEngines'
+
+export interface EngineSuggestion {
+  kind: 'search' | 'url'
+  text: string // 搜索词，或网址
+  title?: string // 网址的标题
+  detail?: string // 人物、地点等的一句话简介
+  image?: string // 人物、地点等的小图
+}
+
+interface GoogleExtras {
+  'google:suggesttype'?: string[]
+  'google:suggestdetail'?: Array<Record<string, unknown>>
+}
+
+const MAX = 8
+
+const str = (value: unknown): string | undefined =>
+  typeof value === 'string' && value.trim() !== '' ? value.trim() : undefined
+
+// 解析接口返回的 JSON；格式不对时返回空数组
+export function parseSuggestions(data: unknown, query: string): EngineSuggestion[] {
+  if (!Array.isArray(data) || !Array.isArray(data[1])) return []
+  const words = data[1] as unknown[]
+  const descriptions = Array.isArray(data[2]) ? (data[2] as unknown[]) : []
+  const extras = (data[4] && typeof data[4] === 'object' ? data[4] : {}) as GoogleExtras
+  const types = Array.isArray(extras['google:suggesttype']) ? extras['google:suggesttype'] : []
+  const details = Array.isArray(extras['google:suggestdetail']) ? extras['google:suggestdetail'] : []
+
+  const typed = query.trim().toLowerCase()
+  const seen = new Set<string>()
+  const result: EngineSuggestion[] = []
+  words.forEach((raw, i) => {
+    // 少数接口每条是 [词, ...]
+    const text = str(Array.isArray(raw) ? raw[0] : raw)
+    if (!text) return
+    const type = String(types[i] ?? 'QUERY').toUpperCase()
+    if (type.startsWith('PERSONALIZED')) return
+    const key = text.toLowerCase()
+    if (seen.has(key)) return
+    seen.add(key)
+    if (type === 'NAVIGATION') {
+      if (!/^https?:\/\//i.test(text)) return
+      result.push({ kind: 'url', text, title: str(descriptions[i]) })
+      return
+    }
+    // 和输入一模一样的不用再列，回车就是搜它
+    if (key === typed) return
+    const detail = details[i] && typeof details[i] === 'object' ? details[i] : {}
+    const image = str(detail.i)
+    result.push({
+      kind: 'search',
+      text,
+      detail: str(detail.a),
+      image: image?.startsWith('https://') ? image : undefined,
+    })
+  })
+  return result.slice(0, MAX)
+}
+
+// 按返回头里的字符集解码（百度等可能不是 UTF-8）
+const decode = async (response: Response): Promise<unknown> => {
+  const buffer = await response.arrayBuffer()
+  const charset = /charset=([\w-]+)/i.exec(response.headers.get('content-type') ?? '')?.[1] ?? 'utf-8'
+  let text: string
+  try {
+    text = new TextDecoder(charset).decode(buffer)
+  } catch {
+    text = new TextDecoder().decode(buffer)
+  }
+  // 去掉防 XSSI 的前缀，例如 )]}'
+  return JSON.parse(text.replace(/^\)\]\}'?\s*/, ''))
+}
+
+const cache = new Map<string, EngineSuggestion[]>()
+
+export async function fetchSuggestions(
+  engine: EngineId,
+  query: string,
+  signal?: AbortSignal,
+  dataset?: 'yt',
+): Promise<EngineSuggestion[]> {
+  const lang = (globalThis as { navigator?: { language?: string } }).navigator?.language || 'en'
+  const target = suggestUrl(engine, query, lang)
+  const url = dataset && target.engine === 'google' ? target.url + '&ds=' + dataset : target.url
+  const hit = cache.get(url)
+  if (hit) return hit
+  // 不带 cookie：联想不会按账号个性化，也就不会出现自己搜过的词
+  const init = { credentials: 'omit', signal, cache: 'no-store' } as RequestInit
+  const response = await fetch(url, init)
+  if (!response.ok) throw new Error(`suggest ${response.status}`)
+  const list = parseSuggestions(await decode(response), query)
+  cache.set(url, list)
+  if (cache.size > 80) cache.delete(cache.keys().next().value!)
+  return list
+}

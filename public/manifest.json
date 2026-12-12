@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Dotab",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "description": "A minimalist new tab page, infused with a touch of 1Dot’s personal flair",
   "icons": {
     "16": "images/icon16.png",
@@ -19,7 +19,10 @@
     "search",
     "clipboardRead",
     "contextMenus",
-    "activeTab"
+    "activeTab",
+    "history",
+    "bookmarks",
+    "tabs"
   ],
   "background": {
     "service_worker": "background.js",
@@ -31,5 +34,16 @@
       "16": "images/icon16.png",
       "32": "images/icon32.png"
     }
-  }
+  },
+  "host_permissions": [
+    "https://suggestqueries.google.com/*",
+    "https://www.bing.com/*",
+    "https://www.baidu.com/*",
+    "https://duckduckgo.com/*",
+    "https://search.yahoo.com/*",
+    "https://suggest.yandex.com/*",
+    "https://ac.ecosia.org/*",
+    "https://search.brave.com/*",
+    "https://ac.search.naver.com/*"
+  ]
 }

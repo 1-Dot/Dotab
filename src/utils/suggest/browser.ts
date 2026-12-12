@@ -1,0 +1,175 @@
+// 读浏览器里的东西：浏览记录、收藏夹、打开的标签页。不在扩展里（开发模式）时都返回空。
+import { isSearchResultsUrl, isEngineId, engineOfResultsUrl, type EngineId } from '../../data/searchEngines'
+
+export interface HistoryEntry {
+  url: string
+  title: string
+  visitCount: number
+  typedCount: number
+  lastVisit: number
+}
+
+export interface BookmarkEntry {
+  url: string
+  title: string
+}
+
+export interface TabEntry {
+  url: string
+  title: string
+  tabId: number
+  windowId: number
+}
+
+interface ChromeLike {
+  history?: {
+    search(q: { text: string; startTime?: number; maxResults?: number }): Promise<
+      { url?: string; title?: string; visitCount?: number; typedCount?: number; lastVisitTime?: number }[]
+    >
+    deleteUrl(details: { url: string }): Promise<void>
+  }
+  bookmarks?: {
+    search(query: string): Promise<{ url?: string; title: string }[]>
+  }
+  tabs?: {
+    query(info: Record<string, unknown>): Promise<{ id?: number; windowId: number; url?: string; title?: string }[]>
+    getCurrent(): Promise<{ id?: number } | undefined>
+    update(id: number, props: { active: boolean }): Promise<unknown>
+    remove(id: number): Promise<void>
+    create(props: { url: string; active: boolean }): Promise<unknown>
+  }
+  windows?: { update(id: number, props: { focused: boolean }): Promise<unknown> }
+  storage?: { local: { get(keys: string[]): Promise<Record<string, unknown>> } }
+}
+
+const api = (): ChromeLike => (globalThis as { chrome?: ChromeLike }).chrome ?? {}
+
+// 只推荐普通网页和本地文件
+const openable = (url: string | undefined): url is string => !!url && /^(https?|file):\/\//i.test(url)
+
+export async function searchHistory(text: string): Promise<HistoryEntry[]> {
+  const history = api().history
+  if (!history) return []
+  try {
+    const items = await history.search({ text, startTime: 0, maxResults: 150 })
+    return items
+      .filter((item) => openable(item.url) && !isSearchResultsUrl(item.url))
+      .map((item) => ({
+        url: item.url!,
+        title: item.title ?? '',
+        visitCount: item.visitCount ?? 0,
+        typedCount: item.typedCount ?? 0,
+        lastVisit: item.lastVisitTime ?? 0,
+      }))
+  } catch {
+    return []
+  }
+}
+
+export async function deleteHistoryUrl(url: string): Promise<boolean> {
+  try {
+    await api().history?.deleteUrl({ url })
+    return true
+  } catch {
+    return false
+  }
+}
+
+export async function searchBookmarks(text: string): Promise<BookmarkEntry[]> {
+  const bookmarks = api().bookmarks
+  if (!bookmarks) return []
+  try {
+    const items = await bookmarks.search(text)
+    return items
+      .filter((item) => openable(item.url))
+      .slice(0, 80)
+      .map((item) => ({ url: item.url!, title: item.title }))
+  } catch {
+    return []
+  }
+}
+
+let currentTabId: number | null | undefined
+
+const ownTabId = async (): Promise<number | null> => {
+  if (currentTabId !== undefined) return currentTabId
+  try {
+    currentTabId = (await api().tabs?.getCurrent())?.id ?? null
+  } catch {
+    currentTabId = null
+  }
+  return currentTabId
+}
+
+export async function listTabs(): Promise<TabEntry[]> {
+  const tabs = api().tabs
+  if (!tabs) return []
+  try {
+    const [all, own] = await Promise.all([tabs.query({}), ownTabId()])
+    return all
+      .filter((tab) => tab.id !== undefined && tab.id !== own && openable(tab.url))
+      .map((tab) => ({ url: tab.url!, title: tab.title ?? '', tabId: tab.id!, windowId: tab.windowId }))
+  } catch {
+    return []
+  }
+}
+
+// 切到那个标签页。这个新标签页还什么都没打开过时顺手关掉，和地址栏一样
+export async function switchToTab(tab: TabEntry): Promise<boolean> {
+  const chrome = api()
+  if (!chrome.tabs) return false
+  try {
+    await chrome.tabs.update(tab.tabId, { active: true })
+    await chrome.windows?.update(tab.windowId, { focused: true })
+  } catch {
+    return false
+  }
+  const own = await ownTabId()
+  if (own !== null && window.history.length <= 1) void chrome.tabs.remove(own).catch(() => {})
+  return true
+}
+
+// Ctrl 或中键点：在后台新标签页打开，和浏览器里点链接一样
+export function openInNewTab(url: string) {
+  const tabs = api().tabs
+  if (tabs) void tabs.create({ url, active: false }).catch(() => window.open(url, '_blank', 'noopener'))
+  else window.open(url, '_blank', 'noopener')
+}
+
+// --- 默认搜索引擎是哪个 ---
+// 后台在你搜索后记下的（最准）；没有时按最近一个月浏览记录里最常出现的搜索引擎猜
+export const LEARNED_ENGINE_KEY = 'dotab-search-engine'
+
+let guessed: Promise<EngineId | null> | null = null
+
+export function guessDefaultEngine(): Promise<EngineId | null> {
+  guessed ??= (async () => {
+    const chrome = api()
+    try {
+      const stored = await chrome.storage?.local.get([LEARNED_ENGINE_KEY])
+      const learned = (stored?.[LEARNED_ENGINE_KEY] as { id?: unknown } | undefined)?.id
+      if (isEngineId(learned)) return learned
+    } catch {
+      // 读不到就往下猜
+    }
+    if (!chrome.history) return null
+    try {
+      const items = await chrome.history.search({
+        text: '',
+        startTime: Date.now() - 30 * 24 * 3600 * 1000,
+        maxResults: 3000,
+      })
+      const counts = new Map<EngineId, number>()
+      for (const item of items) {
+        const id = item.url ? engineOfResultsUrl(item.url) : null
+        if (id) counts.set(id, (counts.get(id) ?? 0) + (item.visitCount ?? 1))
+      }
+      let best: EngineId | null = null
+      for (const [id, count] of counts) if (!best || count > counts.get(best)!) best = id
+      return best
+    } catch {
+      return null
+    }
+  })()
+  return guessed
+}

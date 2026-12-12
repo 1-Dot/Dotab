@@ -26,7 +26,14 @@ describe('loading saved settings', () => {
       accent: 'default',
       entranceAnimation: true,
       openAnimation: 'off',
+      suggest: { engine: true, source: 'auto', tabs: true, bookmarks: true, history: true, autofill: true },
     })
+  })
+
+  it('keeps valid suggestion switches and drops unknown engines', () => {
+    const s = parseSettings({ suggest: { history: false, source: 'altavista', tabs: 'yes' } })
+    expect(s.suggest).toEqual({ engine: true, source: 'auto', tabs: true, bookmarks: true, history: false, autofill: true })
+    expect(parseSettings({ suggest: { source: 'bing' } }).suggest.source).toBe('bing')
   })
 
   it('drops unknown theme modes and accents', () => {

@@ -49,3 +49,15 @@ export function clipboardLink(text: string): string | null {
   if (!url.hostname.includes('.') && url.hostname !== 'localhost') return null
   return url.href
 }
+
+/** 二维码内容是不是可以直接打开的网页链接（只认 http 和 https） */
+export function qrWebLink(text: string): URL | null {
+  const trimmed = text.trim()
+  if (/\s/.test(trimmed)) return null
+  try {
+    const url = new URL(trimmed)
+    return url.protocol === 'http:' || url.protocol === 'https:' ? url : null
+  } catch {
+    return null
+  }
+}

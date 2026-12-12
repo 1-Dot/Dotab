@@ -1,6 +1,6 @@
 <template>
   <div ref="wrapperRef" class="search-box-wrapper" @dragover.prevent="handleDragOver" @dragleave="handleDragLeave" @drop="handleDrop"
-    :class="{ 'drag-over': isDragOver || uiStore.shortcutDragOverSearch }">
+    :class="{ 'drag-over': isDragOver || uiStore.shortcutDragOverSearch, 'has-popup': listVisible || jsonVisible }">
     <Transition name="chip-pop">
       <div v-if="uiStore.siteSearchContext" ref="chipRef" class="site-search-chip" @click="uiStore.clearSiteSearch()">
         <span class="chip-label">{{ uiStore.siteSearchContext.name }}</span>
@@ -11,7 +11,9 @@
     <div v-if="ghostRest" class="search-ghost" :style="{ paddingLeft: chipPadding + 'px' }" aria-hidden="true">
       <span class="ghost-typed">{{ searchQuery }}</span><span class="ghost-rest">{{ ghostRest }}</span>
     </div>
-    <input ref="searchInputRef" type="text" class="search-input"
+    <input ref="searchInputRef" type="text" class="search-input" role="combobox" aria-autocomplete="list"
+      :aria-expanded="listVisible" :aria-controls="LIST_ID"
+      :aria-activedescendant="listVisible && selected >= 0 ? `${LIST_ID}-${selected}` : undefined"
       :style="{ paddingLeft: chipPadding + 'px', paddingRight: inputPaddingRight + 'px' }"
       :placeholder="placeholderText" v-model="searchQuery"
       @keydown="handleKeydown" @input="handleInput" @keyup="updateCaret" @click="updateCaret" @focus="onFocus"
@@ -23,6 +25,22 @@
           :class="{ 'is-selected': i === colorIndex }" :title="'复制 ' + item.text" @mousedown.prevent
           @click="copyText(item.text)">{{ item.text }}</span>
         <span class="hint-item"><kbd>↵</kbd>复制</span>
+      </template>
+      <template v-else-if="smart?.kind === 'char'">
+        <span v-for="(item, i) in smart.items" :key="item.label" class="hint-color-item"
+          :class="{ 'is-selected': smart.explicit && i === charIndex, 'hint-char-glyph': item.label === '字符', 'hint-char-name': item.label === '名称' }"
+          :title="'复制' + item.label + '：' + item.text" @mousedown.prevent
+          @click="copyText(item.text, '已复制' + item.label + (item.label === '字符' ? '' : ' ' + clip40(item.text)))">{{ item.display }}</span>
+        <span v-if="smart.pendingName" class="hint-zone-detail">…</span>
+        <span class="hint-item"><kbd>{{ smart.explicit ? '↵' : 'Tab' }}</kbd>{{ smart.explicit ? '复制' : '复制码点' }}</span>
+      </template>
+      <template v-else-if="smart?.kind === 'json'">
+        <span v-if="smart.result.ok" class="hint-zone">JSON <b>{{ smart.result.summary }}</b></span>
+        <span v-else class="hint-zone">{{ smart.result.error }}</span>
+        <template v-if="smart.result.ok">
+          <span class="hint-item"><kbd>↵</kbd>复制格式化</span>
+          <span class="hint-item"><kbd>Tab</kbd>复制压缩</span>
+        </template>
       </template>
       <template v-else-if="smart?.kind === 'calc'">
         <span class="hint-calc">= {{ smart.value }}</span>
@@ -45,7 +63,7 @@
       <template v-else>
         <span v-if="keywordSite" class="hint-item"><kbd>空格</kbd>在 {{ keywordSite.name }} 中搜索</span>
         <span v-else-if="completion?.site" class="hint-item"><kbd>Tab</kbd>在 {{ completion.site.name }} 中搜索</span>
-        <span v-if="activeShortcut" class="hint-item"><kbd>↵</kbd>打开</span>
+        <span v-if="activeShortcut || activeAutofill || sureJump" class="hint-item"><kbd>↵</kbd>打开</span>
         <span v-else-if="qrTarget && !keywordSite && !completion?.site" class="hint-item"><kbd>Tab</kbd>二维码</span>
       </template>
     </div>
@@ -61,6 +79,22 @@
       </div>
     </Transition>
     <QrPopover v-if="qrOpen && qrTarget" :href="qrTarget" :anchor="wrapperRef" />
+    <!-- 地址栏式推荐 -->
+    <SuggestionList :rows="allRows" :selected="selected" :query="typedQuery" :visible="listVisible" :list-id="LIST_ID"
+      :popup-style="popupStyle" @pick="(row, newTab) => activateRow(row, newTab)" @remove="removeRow" />
+    <!-- 粘贴的 JSON 就地格式化（挂到 body 上，页面容器会裁掉超出的部分） -->
+    <Teleport to="body">
+    <Transition name="suggest-pop">
+      <div v-if="jsonVisible && smart?.kind === 'json' && smart.result.ok" class="json-preview" :style="popupStyle"
+        @mousedown.prevent>
+        <pre>{{ smart.result.pretty }}</pre>
+        <div class="json-actions">
+          <button type="button" class="btn btn--secondary" @click="copyText(smart.result.minified, '已复制压缩的 JSON')">复制压缩</button>
+          <button type="button" class="btn btn--primary" @click="copyText(smart.result.pretty, '已复制格式化的 JSON')">复制格式化</button>
+        </div>
+      </div>
+    </Transition>
+    </Teleport>
     <div class="search-icons">
       <button class="btn btn--icon lens-action-icon" title="Search with Google Lens" @click="uiStore.openLensModal()">
         <svg xmlns="http://www.w3.org/2000/svg" width="26" height="26" viewBox="0 0 26 26" fill="none">
@@ -105,6 +139,14 @@ import { cachedRates, convertCurrency, loadRates, type RateTable } from '../util
 import { findPlace, glance, type ZoneGlance } from '../utils/timezone'
 import { findLinkInText, shortLink } from '../utils/linkText'
 import { useClipboardLink } from '../composables/useClipboardLink'
+import { useSuggestions } from '../composables/useSuggestions'
+import { useAnchoredPopup } from '../composables/useAnchoredPopup'
+import SuggestionList from './SuggestionList.vue'
+import type { SuggestionRow, UrlRow } from '../utils/suggest/rank'
+import { deleteHistoryUrl, openInNewTab, switchToTab } from '../utils/suggest/browser'
+import { findDirectJump } from '../utils/directJump'
+import { findCodec, parseJsonInput, parseTimestamp, type JsonResult } from '../utils/devTools'
+import { describeChars, describeName, isAscii, isInvisible, loadCharNames, parseCharQuery } from '../utils/charInfo'
 // 二维码库只在按 Tab 时才加载，不拖慢新标签页打开
 const QrPopover = defineAsyncComponent(() => import('./QrPopover.vue'))
 
@@ -128,21 +170,33 @@ const composing = ref(false) // 输入法组字中不补全
 const dismissed = ref(false) // 按了 Esc、退格或 Delete，这次不再补全
 const caretAtEnd = ref(true)
 
+// --- 推荐列表：方向键选中一行时输入框先显示那一行（预览），你打的字另外记着 ---
+const LIST_ID = 'dotab-suggestions'
+const typedQuery = ref('')
+const selected = ref(-1)
+const previewing = computed(() => selected.value >= 0)
+const listDismissed = ref(false) // 按了 Esc，这次不再显示列表
+watch(searchQuery, (value) => {
+  if (selected.value < 0) typedQuery.value = value
+})
+
 const completion = computed(() => {
-  if (uiStore.siteSearchContext || composing.value) return null
+  if (uiStore.siteSearchContext || composing.value || previewing.value) return null
   return findCompletion(searchQuery.value, shortcutsStore.shortcuts)
 })
 const activeShortcut = computed(() => (!dismissed.value && completion.value?.shortcut) || null)
 const ghostRest = computed(() => {
-  if (!focused.value || dismissed.value || !caretAtEnd.value || !completion.value) return ''
-  return completion.value.rest
+  if (!focused.value || dismissed.value || !caretAtEnd.value || previewing.value) return ''
+  if (completion.value?.rest) return completion.value.rest
+  const fill = activeAutofill.value
+  return fill ? fill.text.slice(searchQuery.value.length) : ''
 })
 
 // --- 前缀关键词：yt、b 后面按空格直接进站内搜索 ---
 // 通过关键词进入时记下它，退格退出时还原成原来的字
 const keywordOrigin = ref<string | null>(null)
 const keywordSite = computed(() => {
-  if (uiStore.siteSearchContext || composing.value) return null
+  if (uiStore.siteSearchContext || composing.value || previewing.value) return null
   const text = searchQuery.value.trim()
   // 单字母的 b 也能用，只是不提示，免得打字时一闪一闪
   if (text.length < 2 || text !== searchQuery.value) return null
@@ -183,12 +237,64 @@ type Smart =
   | { kind: 'convert'; text: string; copy: string | null; explicit: boolean; source: string }
   | { kind: 'link'; href: string; short: string; onlyLink: boolean }
   | { kind: 'zone'; glance: ZoneGlance }
+  | { kind: 'json'; result: JsonResult }
+  | {
+      kind: 'char'
+      items: { label: string; text: string; display: string }[]
+      // 回车复制选中的一项；否则回车照常搜索，Tab 复制码点
+      explicit: boolean
+      pendingName: boolean
+    }
+
+// --- 字符查找：名称表第一次用到时才读，读好后让提示刷新 ---
+const charIndex = ref(0)
+const charNamesVersion = ref(0)
+const pastedInput = ref(false)
+let charNamesRequested = false
+
+const charSmart = (text: string, fromCode: boolean): Smart => {
+  void charNamesVersion.value
+  const details = describeChars(text)
+  const name = describeName(details.codePoints)
+  if (name === null && !charNamesRequested) {
+    charNamesRequested = true
+    void loadCharNames().then((table) => {
+      if (!table) charNamesRequested = false
+      charNamesVersion.value++
+    })
+  }
+  const glyph = isInvisible(text) ? '看不见的字符' : text
+  const items = [
+    { label: '字符', text, display: glyph },
+    { label: '码点', text: details.code, display: details.code },
+    { label: 'UTF-8', text: details.utf8, display: details.utf8 },
+  ]
+  if (name) items.push({ label: '名称', text: name, display: name })
+  // 粘贴进来的字母、数字（比如“猫”）回车还是搜索
+  const explicit = fromCode || !(/[\p{L}\p{N}]/u.test(text) || isAscii(text))
+  return { kind: 'char', items, explicit, pendingName: name === null && charNamesRequested }
+}
 
 // 输入框右边的“智能”提示，按优先级只显示一种
 const smart = computed<Smart | null>(() => {
-  if (uiStore.siteSearchContext || composing.value) return null
+  if (uiStore.siteSearchContext || composing.value || previewing.value) return null
+  if (!searchQuery.value) return null
+
+  // 字符查找：u+2764，或者单个符号、emoji、粘贴进来的单个字
+  const charQuery = parseCharQuery(searchQuery.value, pastedInput.value)
+  if (charQuery) return charSmart(charQuery.text, charQuery.fromCode)
+
   const text = searchQuery.value.trim()
   if (!text) return null
+
+  const json = parseJsonInput(text)
+  if (json) return { kind: 'json', result: json }
+
+  // 写明了 base64、url 的转换：回车复制
+  const codec = findCodec(text)
+  if (codec?.explicit) {
+    return { kind: 'convert', text: '= ' + clip40(codec.value), copy: codec.value, explicit: true, source: codec.label }
+  }
 
   const color = parseColor(text)
   if (color) {
@@ -240,9 +346,25 @@ const smart = computed<Smart | null>(() => {
     }
   }
 
+  const stamp = parseTimestamp(text, now.value.getTime())
+  if (stamp) {
+    return {
+      kind: 'convert',
+      text: `= ${stamp.text} ${stamp.weekday}`,
+      copy: stamp.text,
+      explicit: false,
+      source: `按${stamp.unit}算，${stamp.relative}`,
+    }
+  }
+
   if (pastedLink.value) {
     const onlyLink = resolveInput(text).kind === 'url'
     return { kind: 'link', href: pastedLink.value, short: shortLink(pastedLink.value), onlyLink }
+  }
+
+  // 认出来的网址编码、base64：显示解码结果，Tab 复制
+  if (codec) {
+    return { kind: 'convert', text: '= ' + clip40(codec.value), copy: codec.value, explicit: false, source: codec.label }
   }
 
   // 有补全或关键词时让给它们
@@ -256,6 +378,7 @@ watch(
   () => searchQuery.value,
   () => {
     colorIndex.value = 0
+    charIndex.value = /^\s*(?:[uU]\+|\\u|&#)/.test(searchQuery.value) ? 0 : 1
   },
 )
 
@@ -292,10 +415,151 @@ watch(
 )
 onUnmounted(() => clock && clearInterval(clock))
 
+// --- 地址栏式推荐 ---
+const clip40 = (value: string) => (value.length > 40 ? value.slice(0, 39) + '…' : value)
+
+// JSON、要编码解码的文字可能有密钥之类的，不发给搜索引擎
+const sensitive = computed(() => {
+  const text = typedQuery.value.trim()
+  return text.length > 200 || !!parseJsonInput(text) || !!findCodec(text)
+})
+const suggestions = useSuggestions({
+  query: computed(() => (sensitive.value ? '' : typedQuery.value)),
+  active: focused,
+  site: computed(() => uiStore.siteSearchContext),
+})
+
+// 编号直达：BV 号、av 号、owner/repo、npm 包
+const jump = computed(() => {
+  if (composing.value) return null
+  const found = findDirectJump(typedQuery.value, uiStore.siteSearchContext?.urlTemplate)
+  if (!found || found.sure) return found
+  // 去过这个仓库就算有把握
+  const key = found.url.replace(/^https:\/\//, '').toLowerCase()
+  const visited = suggestions.rows.value.some((r) => r.kind === 'url' && r.key === 'u:' + key)
+  return visited ? { ...found, sure: true } : found
+})
+const sureJump = computed(() => (!previewing.value && jump.value?.sure ? jump.value : null))
+
+// 灰字补全常去的网址（快捷方式的补全、关键词、算式等优先）
+const activeAutofill = computed(() => {
+  if (dismissed.value || previewing.value || composing.value || uiStore.siteSearchContext) return null
+  if (completion.value?.shortcut || keywordSite.value || smart.value || jump.value) return null
+  const fill = suggestions.autofill.value
+  return fill && fill.text.toLowerCase().startsWith(searchQuery.value.toLowerCase()) ? fill : null
+})
+
+const allRows = computed<SuggestionRow[]>(() => {
+  const rows = suggestions.rows.value
+  const j = jump.value
+  if (!j) return rows
+  return [{ kind: 'jump', key: 'j:' + j.url, url: j.url, label: j.label, target: j.target }, ...rows.filter((r) => r.kind !== 'url' || r.url.replace(/\/$/, '') !== j.url)]
+})
+
+const listVisible = computed(
+  () =>
+    focused.value &&
+    !listDismissed.value &&
+    !qrOpen.value &&
+    !!typedQuery.value.trim() &&
+    smart.value?.kind !== 'json' &&
+    allRows.value.length > 0,
+)
+const jsonVisible = computed(
+  () => focused.value && !listDismissed.value && smart.value?.kind === 'json' && smart.value.result.ok,
+)
+const popupStyle = useAnchoredPopup(
+  wrapperRef,
+  computed(() => listVisible.value || jsonVisible.value),
+)
+
+// 列表变了，选中的那行不在了就回到你打的字
+watch(allRows, (rows) => {
+  if (selected.value >= rows.length) restoreTyped()
+})
+
+const rowText = (row: SuggestionRow) => (row.kind === 'search' ? row.text : row.kind === 'jump' ? row.target : row.url)
+
+const select = (index: number) => {
+  const rows = allRows.value
+  if (index < 0 || index >= rows.length) {
+    restoreTyped()
+    return
+  }
+  selected.value = index
+  searchQuery.value = rowText(rows[index])
+  void nextTick(() => {
+    const input = searchInputRef.value
+    input?.setSelectionRange(input.value.length, input.value.length)
+  })
+}
+
+const restoreTyped = () => {
+  if (selected.value < 0) return
+  selected.value = -1
+  searchQuery.value = typedQuery.value
+}
+
+// 预览的文字当成你打的，接着编辑
+const commitPreview = () => {
+  if (selected.value < 0) return
+  selected.value = -1
+  typedQuery.value = searchQuery.value
+}
+
+const leavePage = () => {
+  selected.value = -1
+  searchQuery.value = ''
+  pastedLink.value = null
+}
+
+const activateRow = (row: SuggestionRow, newTab = false) => {
+  if (row.kind === 'search') {
+    const site = uiStore.siteSearchContext
+    if (site) {
+      const url = site.urlTemplate.replace('{query}', encodeURIComponent(row.text))
+      if (newTab) return openInNewTab(url)
+      leavePage()
+      uiStore.clearSiteSearch()
+      window.location.href = url
+      return
+    }
+    if (!newTab) leavePage()
+    searchWeb(row.text, newTab)
+    return
+  }
+  if (newTab) {
+    openInNewTab(row.url)
+    return
+  }
+  if (row.kind === 'url' && row.source === 'tab' && row.tabId !== undefined && row.windowId !== undefined) {
+    const tab = { url: row.url, title: row.title, tabId: row.tabId, windowId: row.windowId }
+    void switchToTab(tab).then((ok) => {
+      if (ok) leavePage()
+      else window.location.href = row.url
+    })
+    return
+  }
+  leavePage()
+  if (uiStore.siteSearchContext) uiStore.clearSiteSearch()
+  window.location.href = row.url
+}
+
+// 从浏览记录里删掉这一条（地址栏里的 Shift+Delete）
+const removeRow = (row: UrlRow) => {
+  if (row.source !== 'history') return
+  const index = allRows.value.findIndex((r) => r.key === row.key)
+  if (index === selected.value) restoreTyped()
+  void deleteHistoryUrl(row.url).then((ok) => {
+    if (ok) suggestions.forget(row.url)
+    else toastStore.show('没能从浏览记录中删除')
+  })
+}
+
 // --- 链接二维码：输入框里是网址时按 Tab，手机扫码打开 ---
 const qrOpen = ref(false)
 const qrTarget = computed(() => {
-  if (uiStore.siteSearchContext || composing.value) return null
+  if (uiStore.siteSearchContext || composing.value || previewing.value) return null
   const current = smart.value
   if (current?.kind === 'link') return current.href
   if (current) return null
@@ -326,6 +590,8 @@ const hintVisible = computed(
       !!keywordSite.value ||
       !!completion.value?.site ||
       !!activeShortcut.value ||
+      !!activeAutofill.value ||
+      !!sureJump.value ||
       !!qrTarget.value),
 )
 // 右边提示出现时，输入框的文字区域给它让位
@@ -337,7 +603,7 @@ const placeholderText = computed(() => {
 })
 
 watch(
-  [hintVisible, smart, completion, activeShortcut, keywordSite],
+  [hintVisible, smart, completion, activeShortcut, keywordSite, activeAutofill, sureJump],
   async () => {
     await nextTick()
     hintWidth.value = hintRef.value?.offsetWidth ?? 0
@@ -362,9 +628,13 @@ const handleInput = (event: Event) => {
   const inputType = inputEvent.inputType ?? ''
   // 删除时不重新补全，免得删一个字又补回来
   dismissed.value = inputType.startsWith('delete')
+  selected.value = -1
+  typedQuery.value = searchQuery.value
+  listDismissed.value = false
   updateCaret()
 
   // 粘贴进来的文字里有链接就记下；之后再打字就不算了
+  pastedInput.value = inputType === 'insertFromPaste' || inputType === 'insertFromDrop'
   if (inputType === 'insertFromPaste' || inputType === 'insertFromDrop') {
     pastedLink.value = findLinkInText(searchQuery.value)
   } else if (pastedLink.value && !findLinkInText(searchQuery.value)) {
@@ -391,10 +661,12 @@ const onCompositionEnd = () => {
 
 const onFocus = () => {
   focused.value = true
+  listDismissed.value = false
   updateCaret()
 }
 
 const onBlur = () => {
+  commitPreview()
   focused.value = false
   qrOpen.value = false
 }
@@ -442,10 +714,48 @@ const handleKeydown = (event: KeyboardEvent) => {
   if (event.isComposing || composing.value || event.keyCode === 229) return
   const plain = !event.ctrlKey && !event.metaKey && !event.altKey
   const current = smart.value
+  const rows = allRows.value
+
+  // 推荐列表的方向键、Tab、Shift+Delete
+  if (listVisible.value && plain) {
+    if (event.key === 'ArrowDown' || (event.key === 'Tab' && !event.shiftKey && previewing.value)) {
+      event.preventDefault()
+      select(selected.value + 1 >= rows.length ? -1 : selected.value + 1)
+      return
+    }
+    if (event.key === 'ArrowUp' || (event.key === 'Tab' && event.shiftKey && previewing.value)) {
+      event.preventDefault()
+      select(selected.value < 0 ? rows.length - 1 : selected.value - 1)
+      return
+    }
+    if (event.key === 'Delete' && event.shiftKey && previewing.value) {
+      const row = rows[selected.value]
+      if (row?.kind === 'url' && row.source === 'history') {
+        event.preventDefault()
+        removeRow(row)
+      }
+      return
+    }
+  }
+  if (previewing.value && ['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) commitPreview()
 
   switch (event.key) {
     case 'Enter':
       event.preventDefault()
+      if (previewing.value) {
+        const row = rows[selected.value]
+        if (row) activateRow(row, !plain || event.shiftKey)
+        return
+      }
+      // 编号直达；Shift+回车照常搜索
+      if (sureJump.value && !event.shiftKey) {
+        activateRow({ kind: 'jump', key: '', url: sureJump.value.url, label: '', target: '' }, !plain)
+        return
+      }
+      if (event.shiftKey && plain && jump.value) {
+        performSearch({ ignoreLink: true })
+        return
+      }
       // 输入框空着时回车打开刚复制的链接
       if (plain && !event.shiftKey && clipVisible.value) {
         openClipLink()
@@ -459,10 +769,22 @@ const handleKeydown = (event: KeyboardEvent) => {
       return
     case 'Tab':
       if (!plain || event.shiftKey) return
+      if (current?.kind === 'json') {
+        event.preventDefault()
+        if (current.result.ok) copyText(current.result.minified, '已复制压缩的 JSON')
+        return
+      }
       if (current?.kind === 'color') {
         // 在几种写法间切换
         event.preventDefault()
         colorIndex.value = (colorIndex.value + 1) % current.items.length
+        return
+      }
+      if (current?.kind === 'char') {
+        event.preventDefault()
+        // 回车复制的：Tab 在字符、码点、UTF-8、名称间切换；否则 Tab 直接复制码点
+        if (current.explicit) charIndex.value = (charIndex.value + 1) % current.items.length
+        else copyText(current.items[1].text, '已复制码点 ' + current.items[1].text)
         return
       }
       if (current?.kind === 'calc') {
@@ -494,9 +816,14 @@ const handleKeydown = (event: KeyboardEvent) => {
       }
       return
     case 'ArrowRight':
-      if (ghostRest.value && activeShortcut.value && plain && !event.shiftKey) {
-        event.preventDefault()
-        searchQuery.value = activeShortcut.value.name
+      if (ghostRest.value && plain && !event.shiftKey) {
+        if (activeShortcut.value) {
+          event.preventDefault()
+          searchQuery.value = activeShortcut.value.name
+        } else if (activeAutofill.value) {
+          event.preventDefault()
+          searchQuery.value = activeAutofill.value.text
+        }
       }
       return
     case 'Backspace':
@@ -516,14 +843,16 @@ const handleKeydown = (event: KeyboardEvent) => {
       }
       return
     case 'Escape':
-      if (qrOpen.value) qrOpen.value = false
+      if (previewing.value) restoreTyped()
+      else if (listVisible.value || jsonVisible.value) listDismissed.value = true
+      else if (qrOpen.value) qrOpen.value = false
       else if (ghostRest.value) dismissed.value = true
       else if (uiStore.siteSearchContext) uiStore.clearSiteSearch()
       else if (searchQuery.value) searchQuery.value = ''
       else searchInputRef.value?.blur()
       return
     case 'ArrowDown':
-      if (!searchQuery.value && !uiStore.siteSearchContext) {
+      if (plain && !searchQuery.value && !uiStore.siteSearchContext) {
         event.preventDefault()
         emit('focus-grid')
       }
@@ -531,10 +860,10 @@ const handleKeydown = (event: KeyboardEvent) => {
   }
 }
 
-const copyText = (value: string) => {
+const copyText = (value: string, message?: string) => {
   navigator.clipboard
     ?.writeText(value)
-    .then(() => toastStore.show(`已复制 ${value}`, { duration: 2500 }))
+    .then(() => toastStore.show(message ?? `已复制 ${value.length > 60 ? value.slice(0, 59) + '…' : value}`, { duration: 2500 }))
     .catch(() => toastStore.show(`结果是 ${value}，没能写入剪贴板`))
 }
 
@@ -551,9 +880,18 @@ const performSearch = (options: { ignoreLink?: boolean } = {}) => {
   }
 
   const current = smart.value
+  if (current?.kind === 'json') {
+    if (current.result.ok) copyText(current.result.pretty, '已复制格式化的 JSON')
+    return
+  }
   // 颜色、算式、写了目标单位的换算：复制结果，输入框保持不变
   if (current?.kind === 'color') {
     copyText(current.items[colorIndex.value].text)
+    return
+  }
+  if (current?.kind === 'char' && current.explicit) {
+    const item = current.items[Math.min(charIndex.value, current.items.length - 1)]
+    copyText(item.text, '已复制' + item.label + (item.label === '字符' ? '' : ' ' + clip40(item.text)))
     return
   }
   if (current?.kind === 'calc') {
@@ -578,6 +916,14 @@ const performSearch = (options: { ignoreLink?: boolean } = {}) => {
     uiStore.setActiveShortcut(shortcut.id)
     searchQuery.value = ''
     window.location.href = shortcut.url
+    return
+  }
+
+  // 灰字补全的常去网址：直接打开
+  if (activeAutofill.value && !options.ignoreLink) {
+    const url = activeAutofill.value.url
+    searchQuery.value = ''
+    window.location.href = url
     return
   }
 
@@ -615,6 +961,11 @@ defineExpose({
   position: relative;
   border: 0.5px solid var(--search-border-color); // 设计稿边框
   transition: border-color 0.15s ease, box-shadow 0.15s ease;
+
+  // 推荐列表展开时盖在图标上面
+  &.has-popup {
+    z-index: 20;
+  }
 
   &.drag-over {
     border-color: var(--accent-color);
@@ -851,6 +1202,20 @@ defineExpose({
     }
   }
 
+  .hint-char-glyph {
+    font-size: 15px;
+    color: var(--text-primary-color);
+  }
+
+  .hint-char-name {
+    max-width: 220px;
+    display: inline-block;
+    line-height: 24px;
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+  }
+
   &.is-visible .hint-color-item {
     pointer-events: auto;
 
@@ -874,6 +1239,59 @@ defineExpose({
     font-weight: 600;
     color: var(--text-primary-color);
   }
+}
+
+// 粘贴的 JSON：和推荐列表同样的材质，等宽字体
+.json-preview {
+  position: fixed; // top、left、width 由 useAnchoredPopup 给出
+  z-index: 40;
+  overflow: auto;
+  padding: 6px;
+  background-color: var(--context-menu-bg-color);
+  border-radius: 20px;
+  corner-shape: superellipse(1.5);
+  border: 0.5px solid var(--search-border-color);
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.15);
+  backdrop-filter: blur(10px);
+
+  pre {
+    margin: 0;
+    max-height: min(360px, 50vh);
+    overflow: auto;
+    padding: 10px 14px;
+    font-family: ui-monospace, 'Cascadia Code', 'SF Mono', Consolas, monospace;
+    font-size: 12.5px;
+    line-height: 1.55;
+    color: var(--text-primary-color);
+    white-space: pre;
+    user-select: text;
+  }
+
+  .json-actions {
+    display: flex;
+    justify-content: flex-end;
+    gap: 8px;
+    padding: 6px 6px 4px;
+  }
+}
+
+.suggest-pop-enter-active {
+  transition:
+    opacity 0.14s ease-out,
+    transform 0.18s cubic-bezier(0.17, 0.84, 0.44, 1);
+}
+
+.suggest-pop-leave-active {
+  transition: opacity 0.1s ease-in;
+}
+
+.suggest-pop-enter-from {
+  opacity: 0;
+  transform: translateY(-4px);
+}
+
+.suggest-pop-leave-to {
+  opacity: 0;
 }
 
 .search-icons {

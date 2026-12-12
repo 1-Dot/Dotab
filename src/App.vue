@@ -61,6 +61,8 @@ import AddShortcutModal from './views/AddShortcutModal.vue'
 import SettingsPane from './views/SettingsPane.vue'
 
 import LensSearchPanel from './views/LensSearchPanel.vue'
+import { scanQrCode } from './utils/qrScan'
+import { qrWebLink } from './utils/linkText'
 import ContextMenu from './components/ContextMenu.vue'
 import ToastHost from './components/ToastHost.vue'
 
@@ -322,6 +324,45 @@ const onWindowKeydown = (event: KeyboardEvent) => {
   }
 }
 
+// --- 粘贴或拖进图片：有二维码先给二维码，没有就识图 ---
+const clipText = (text: string, max = 48) => (text.length > max ? text.slice(0, max - 1) + '…' : text)
+
+const handleImage = async (file: File) => {
+  const text = await scanQrCode(file)
+  if (!text) {
+    uiStore.openLensWithImage(file)
+    return
+  }
+  const lens = () => uiStore.openLensWithImage(file)
+  const link = qrWebLink(text)
+  if (link) {
+    // 显示完整的域名，打开前看得清是哪个网站
+    const shown = link.host + (link.pathname === '/' ? '' : link.pathname) + link.search
+    toastStore.show(`二维码：${link.protocol === 'http:' ? 'http://' : ''}${clipText(shown, 56)}`, {
+      actionLabel: '打开链接',
+      action: () => {
+        window.location.href = link.href
+      },
+      secondaryLabel: '识图',
+      secondaryAction: lens,
+      duration: 12000,
+    })
+    return
+  }
+  toastStore.show(`二维码：${clipText(text.replace(/\s+/g, ' '))}`, {
+    actionLabel: '复制',
+    action: () => {
+      navigator.clipboard.writeText(text).then(
+        () => toastStore.show('已复制二维码内容'),
+        () => toastStore.show('复制失败'),
+      )
+    },
+    secondaryLabel: '识图',
+    secondaryAction: lens,
+    duration: 12000,
+  })
+}
+
 // --- 粘贴图片直接识图 ---
 const imageFromClipboard = (event: ClipboardEvent): File | null => {
   const items = Array.from(event.clipboardData?.items ?? [])
@@ -338,7 +379,7 @@ const onWindowPaste = (event: ClipboardEvent) => {
   const file = imageFromClipboard(event)
   if (!file) return
   event.preventDefault()
-  uiStore.openLensWithImage(file)
+  void handleImage(file)
 }
 
 // --- 拖进图片识图、拖进链接加快捷方式 ---
@@ -414,7 +455,7 @@ const onWindowDrop = (event: DragEvent) => {
   if (kind === 'image') {
     event.preventDefault()
     const file = Array.from(dt.files).find((f) => f.type.startsWith('image/'))
-    if (file) uiStore.openLensWithImage(file)
+    if (file) void handleImage(file)
     else toastStore.show('只能拖入图片文件')
     return
   }

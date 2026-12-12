@@ -2,6 +2,7 @@ import { defineStore } from 'pinia'
 import { readJson, writeJson } from '../utils/storage'
 import { DEFAULT_ACCENT, isAccentId } from '../data/accents'
 import { useToastStore } from './toast'
+import { isEngineId, type EngineId } from '../data/searchEngines'
 
 export interface BackgroundSetting {
   type: 'default' | 'color' | 'image'
@@ -15,6 +16,40 @@ export type OpenAnimation = 'off' | 'fade' | 'grow'
 export const isOpenAnimation = (value: unknown): value is OpenAnimation =>
   value === 'off' || value === 'fade' || value === 'grow'
 
+// 搜索框下面的推荐，每种来源都能单独关掉
+export interface SuggestSettings {
+  engine: boolean // 搜索引擎的联想词
+  source: 'auto' | EngineId // 联想词从哪个引擎来；auto 跟着你的默认搜索引擎
+  tabs: boolean // 已打开的标签页
+  bookmarks: boolean // 收藏夹
+  history: boolean // 浏览过的网页（不含搜索结果页）
+  autofill: boolean // 像地址栏一样把常去的网址补全成灰字
+}
+
+export const defaultSuggest = (): SuggestSettings => ({
+  engine: true,
+  source: 'auto',
+  tabs: true,
+  bookmarks: true,
+  history: true,
+  autofill: true,
+})
+
+export const parseSuggest = (raw: unknown): SuggestSettings => {
+  const value = raw && typeof raw === 'object' ? (raw as Record<string, unknown>) : {}
+  const base = defaultSuggest()
+  const flag = (key: Exclude<keyof SuggestSettings, 'source'>) =>
+    typeof value[key] === 'boolean' ? (value[key] as boolean) : base[key]
+  return {
+    engine: flag('engine'),
+    source: value.source === 'auto' || isEngineId(value.source) ? value.source : 'auto',
+    tabs: flag('tabs'),
+    bookmarks: flag('bookmarks'),
+    history: flag('history'),
+    autofill: flag('autofill'),
+  }
+}
+
 export interface SettingsState {
   greetingMessage: string
   avatarUrl: string
@@ -24,6 +59,7 @@ export interface SettingsState {
   accent: string
   entranceAnimation: boolean
   openAnimation: OpenAnimation
+  suggest: SuggestSettings
 }
 
 const isThemeMode = (value: unknown): value is ThemeMode =>
@@ -64,6 +100,7 @@ export const parseSettings = (raw: unknown): SettingsState => {
     accent: isAccentId(parsed.accent) ? parsed.accent : DEFAULT_ACCENT,
     entranceAnimation: typeof parsed.entranceAnimation === 'boolean' ? parsed.entranceAnimation : true,
     openAnimation: isOpenAnimation(parsed.openAnimation) ? parsed.openAnimation : 'off',
+    suggest: parseSuggest(parsed.suggest),
   }
 }
 

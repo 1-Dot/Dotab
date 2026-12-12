@@ -150,6 +150,41 @@
                   </button>
                 </section>
 
+                <section v-else-if="section === 'search'" key="search">
+                  <h3>搜索</h3>
+                  <div class="settings-section check-list">
+                    <span class="section-label">搜索框下面的推荐</span>
+                    <label class="check-row">
+                      <input v-model="form.suggest.engine" type="checkbox" />
+                      <span>搜索引擎联想</span>
+                    </label>
+                    <label v-if="form.suggest.engine" class="select-row">
+                      <span>联想来源</span>
+                      <select v-model="form.suggest.source" class="select-field">
+                        <option value="auto">跟随默认搜索引擎（{{ detectedName }}）</option>
+                        <option v-for="engine in ENGINES" :key="engine.id" :value="engine.id">{{ engine.name }}{{
+                          engine.suggest ? '' : '（用 Google 的联想）' }}</option>
+                      </select>
+                    </label>
+                    <label class="check-row">
+                      <input v-model="form.suggest.tabs" type="checkbox" />
+                      <span>已打开的标签页</span>
+                    </label>
+                    <label class="check-row">
+                      <input v-model="form.suggest.bookmarks" type="checkbox" />
+                      <span>收藏夹</span>
+                    </label>
+                    <label class="check-row">
+                      <input v-model="form.suggest.history" type="checkbox" />
+                      <span>浏览过的网页</span>
+                    </label>
+                    <label class="check-row">
+                      <input v-model="form.suggest.autofill" type="checkbox" />
+                      <span>自动补全常去的网址</span>
+                    </label>
+                  </div>
+                </section>
+
                 <section v-else-if="section === 'data'" key="data">
                   <h3>数据</h3>
                   <div class="settings-section data-actions">
@@ -191,11 +226,15 @@ import {
   type BackgroundSetting,
   type SettingsState,
   type OpenAnimation,
+  type SuggestSettings,
+  defaultSuggest,
   type ThemeMode,
 } from '../stores/settings'
 import { useShortcutsStore } from '../stores/shortcuts'
 import { useToastStore } from '../stores/toast'
 import { ACCENTS, AUTO_ACCENT } from '../data/accents'
+import { ENGINES, engineById, type EngineId } from '../data/searchEngines'
+import { guessDefaultEngine } from '../utils/suggest/browser'
 import AboutSection from '../components/settings/AboutSection.vue'
 import SyncSetting from '../components/settings/SyncSetting.vue'
 import { autoAccent } from '../composables/useAutoAccent'
@@ -207,11 +246,12 @@ const settingsStore = useSettingsStore()
 const shortcutsStore = useShortcutsStore()
 const toastStore = useToastStore()
 
-type SectionId = 'me' | 'look' | 'bg' | 'data' | 'about'
+type SectionId = 'me' | 'look' | 'bg' | 'search' | 'data' | 'about'
 const SECTIONS: { id: SectionId; label: string; icon: string }[] = [
   { id: 'me', label: '个人', icon: '' },
   { id: 'look', label: '外观', icon: '' },
   { id: 'bg', label: '背景', icon: '' },
+  { id: 'search', label: '搜索', icon: '' },
   { id: 'data', label: '数据', icon: '' },
   { id: 'about', label: '关于', icon: '' },
 ]
@@ -230,6 +270,11 @@ const BG_TYPES: { value: BackgroundSetting['type']; label: string }[] = [
   { value: 'color', label: '纯色' },
   { value: 'image', label: '图片' },
 ]
+// 联想来源选“跟随”时，括号里写猜到的是哪个
+const detectedEngine = ref<EngineId | null>(null)
+void guessDefaultEngine().then((id) => (detectedEngine.value = id))
+const detectedName = computed(() => (detectedEngine.value ? engineById(detectedEngine.value).name : '还没认出来，先用 Google'))
+
 const DEFAULT_LIGHT_COLOR = '#f9fafb'
 const DEFAULT_DARK_COLOR = '#202124'
 
@@ -282,6 +327,7 @@ const form = reactive({
   accent: 'default',
   entranceAnimation: true,
   openAnimation: 'off' as OpenAnimation,
+  suggest: defaultSuggest() as SuggestSettings,
   bgType: 'default' as BackgroundSetting['type'],
   bgLight: DEFAULT_LIGHT_COLOR,
   bgDark: DEFAULT_DARK_COLOR,
@@ -305,6 +351,7 @@ const fillForm = () => {
     accent: s.accent,
     entranceAnimation: s.entranceAnimation,
     openAnimation: s.openAnimation,
+    suggest: { ...s.suggest },
     bgType: type,
     bgLight: type === 'color' && isColor(s.backgroundLight.value) ? s.backgroundLight.value : DEFAULT_LIGHT_COLOR,
     bgDark: type === 'color' && isColor(s.backgroundDark.value) ? s.backgroundDark.value : DEFAULT_DARK_COLOR,
@@ -347,6 +394,7 @@ const buildPatch = (): Partial<SettingsState> => {
     accent: form.accent,
     entranceAnimation: form.entranceAnimation,
     openAnimation: form.openAnimation,
+    suggest: { ...form.suggest },
     ...backgrounds(),
   }
 }
@@ -1060,6 +1108,44 @@ label.btn {
     height: 16px;
     margin: 0;
     accent-color: var(--accent-color);
+  }
+}
+
+.check-list {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+
+  .section-label {
+    margin-bottom: 0;
+  }
+}
+
+.select-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding-left: 24px;
+  font-size: 13px;
+  color: var(--text-secondary-color);
+}
+
+.select-field {
+  min-width: 0;
+  height: 32px;
+  padding: 0 10px;
+  border: 0.5px solid var(--input-border-color);
+  border-radius: 8px;
+  corner-shape: superellipse(1.5);
+  background: var(--input-bg-color);
+  font-family: var(--font-primary);
+  font-size: 13px;
+  color: var(--text-primary-color);
+  outline: none;
+
+  &:focus-visible {
+    border-color: var(--accent-color);
+    box-shadow: 0 0 0 1px var(--accent-color);
   }
 }
 

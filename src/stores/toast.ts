@@ -5,6 +5,9 @@ export interface Toast {
   message: string
   actionLabel?: string
   action?: () => void
+  // 第二个按钮，放在主按钮前面
+  secondaryLabel?: string
+  secondaryAction?: () => void
   duration: number
 }
 
@@ -20,12 +23,23 @@ export const useToastStore = defineStore('toast', {
   }),
   actions: {
     // 同一时间只显示一条，新的替换旧的
-    show(message: string, options: { actionLabel?: string; action?: () => void; duration?: number } = {}) {
+    show(
+      message: string,
+      options: {
+        actionLabel?: string
+        action?: () => void
+        secondaryLabel?: string
+        secondaryAction?: () => void
+        duration?: number
+      } = {},
+    ) {
       const toast: Toast = {
         id: nextId++,
         message,
         actionLabel: options.actionLabel,
         action: options.action,
+        secondaryLabel: options.secondaryLabel,
+        secondaryAction: options.secondaryAction,
         duration: options.duration ?? 5000,
       }
       this.current = toast

@@ -4,7 +4,10 @@
       <div v-if="toast" :key="toast.id" class="toast" popover="manual" role="status"
         aria-live="polite" @mouseenter="pauseTimer" @mouseleave="resumeTimer">
         <span class="toast-message">{{ toast.message }}</span>
-        <button v-if="toast.actionLabel" type="button" class="toast-action" @click="runAction">
+        <button v-if="toast.secondaryLabel" type="button" class="toast-action" @click="runAction(true)">
+          {{ toast.secondaryLabel }}
+        </button>
+        <button v-if="toast.actionLabel" type="button" class="toast-action" @click="runAction()">
           <span v-if="toast.actionLabel === '撤销'" class="font-icon toast-action-icon" aria-hidden="true"></span>{{ toast.actionLabel }}
         </button>
       </div>
@@ -62,11 +65,12 @@ watch(
   },
 )
 
-const runAction = () => {
+const runAction = (secondary = false) => {
   const current = toast.value
   if (!current) return
   toastStore.dismiss(current.id)
-  current.action?.()
+  if (secondary) current.secondaryAction?.()
+  else current.action?.()
 }
 
 onUnmounted(clearTimer)
@@ -105,6 +109,13 @@ onUnmounted(clearTimer)
 
 .toast-message {
   padding: 6px 12px 6px 0;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+// 两个按钮时，第二个（次要的）挨着主按钮
+.toast-action + .toast-action {
+  margin-left: -6px;
 }
 
 .toast-action {
