@@ -17,6 +17,7 @@ export interface SettingsState {
   backgroundDark: BackgroundSetting
   themeMode: ThemeMode
   accent: string
+  entranceAnimation: boolean
 }
 
 const isThemeMode = (value: unknown): value is ThemeMode =>
@@ -55,6 +56,7 @@ export const parseSettings = (raw: unknown): SettingsState => {
     backgroundDark: parseBackground(parsed.backgroundDark) ?? defaultBackground(),
     themeMode: isThemeMode(parsed.themeMode) ? parsed.themeMode : 'system',
     accent: isAccentId(parsed.accent) ? parsed.accent : DEFAULT_ACCENT,
+    entranceAnimation: typeof parsed.entranceAnimation === 'boolean' ? parsed.entranceAnimation : true,
   }
 }
 

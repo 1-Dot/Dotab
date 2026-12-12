@@ -24,6 +24,7 @@ describe('loading saved settings', () => {
       backgroundDark: { type: 'default', value: '' },
       themeMode: 'system',
       accent: 'default',
+      entranceAnimation: true,
     })
   })
 

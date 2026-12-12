@@ -1,5 +1,5 @@
 <template>
-  <div class="new-tab-page">
+  <div class="new-tab-page" :class="{ 'no-entrance': !settingsStore.entranceAnimation }">
     <div class="content-container">
       <UserGreeting />
       <SearchBox ref="searchBoxRef" @focus-grid="focusGridItem(0)" />
@@ -18,9 +18,7 @@
       <AddShortcutModal @close="uiStore.closeAddShortcutModal()" />
     </ModalDialog>
 
-    <ModalDialog :is-open="uiStore.isSettingsModalOpen" @close="uiStore.closeSettingsModal()">
-      <SettingsModalContent />
-    </ModalDialog>
+    <SettingsPane />
 
     <ModalDialog :is-open="uiStore.isLensModalOpen" @close="uiStore.closeLensModal()">
       <LensSearchPanel @close="uiStore.closeLensModal()" />
@@ -55,7 +53,7 @@ import ShortcutItem from './components/ShortcutItem.vue'
 import AddShortcutButton from './components/AddShortcutButton.vue'
 import ModalDialog from './components/ModalDialog.vue'
 import AddShortcutModal from './views/AddShortcutModal.vue'
-import SettingsModalContent from './views/SettingsModalContent.vue'
+import SettingsPane from './views/SettingsPane.vue'
 import LensSearchPanel from './views/LensSearchPanel.vue'
 import ContextMenu from './components/ContextMenu.vue'
 import ToastHost from './components/ToastHost.vue'
@@ -436,17 +434,17 @@ onUnmounted(() => {
   position: relative;
 }
 
-// 入场：问候、搜索框、图标依次淡入并上升 8px，前后差 0.05 秒
+// 入场：问候、搜索框、图标依次淡入并上升 8px，前后差 0.05 秒。设置里可以关掉
 @media (prefers-reduced-motion: no-preference) {
-  .content-container > * {
+  .new-tab-page:not(.no-entrance) .content-container > * {
     animation: page-rise 0.48s cubic-bezier(0.17, 0.84, 0.44, 1) backwards;
   }
 
-  .content-container > :nth-child(2) {
+  .new-tab-page:not(.no-entrance) .content-container > :nth-child(2) {
     animation-delay: 0.05s;
   }
 
-  .content-container > :nth-child(3) {
+  .new-tab-page:not(.no-entrance) .content-container > :nth-child(3) {
     animation-delay: 0.1s;
   }
 }

@@ -1,6 +1,5 @@
 import { defineStore } from 'pinia'
 import type { Shortcut } from './shortcuts'
-import type { ThemeMode } from './settings'
 
 export interface SiteSearchContext {
   name: string
@@ -16,7 +15,6 @@ interface UiState {
   siteSearchContext: SiteSearchContext | null // 临时站内搜索上下文
   shortcutDragOverSearch: boolean // 正在把快捷方式拖到搜索框上
   matchedShortcutId: string | null // 搜索框补全命中的快捷方式，图标下亮一个小点
-  themePreview: { themeMode: ThemeMode; accent: string } | null // 设置里还没保存的外观
   pendingLensImage: File | null // 在页面上粘贴或拖进来的图片，打开识图面板后交给它
 }
 
@@ -30,7 +28,6 @@ export const useUiStore = defineStore('ui', {
     siteSearchContext: null,
     shortcutDragOverSearch: false,
     matchedShortcutId: null,
-    themePreview: null,
     pendingLensImage: null,
   }),
   actions: {
@@ -51,8 +48,6 @@ export const useUiStore = defineStore('ui', {
     },
     closeSettingsModal() {
       this.isSettingsModalOpen = false
-      // 没保存的外观预览一起撤掉
-      this.themePreview = null
     },
     openLensModal() {
       this.isLensModalOpen = true
@@ -73,9 +68,6 @@ export const useUiStore = defineStore('ui', {
     },
     setMatchedShortcut(id: string | null) {
       this.matchedShortcutId = id
-    },
-    setThemePreview(preview: UiState['themePreview']) {
-      this.themePreview = preview
     },
     setActiveShortcut(shortcutId: string | null) { // 新增 action
       this.activeShortcutId = shortcutId

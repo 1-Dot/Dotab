@@ -1,6 +1,5 @@
 import { computed, onMounted, onUnmounted, ref, watchEffect } from 'vue'
 import { useSettingsStore } from '../stores/settings'
-import { useUiStore } from '../stores/ui'
 import { ACCENT_VARIABLE_NAMES, accentVariables } from '../data/accents'
 
 // 下次打开时在数据读出来之前就用上，避免先闪一下系统配色
@@ -15,10 +14,9 @@ export function applyThemeHint() {
   }
 }
 
-// 深浅色和强调色。设置对话框里没保存的选择也会实时预览
+// 深浅色和强调色
 export function useTheme() {
   const settingsStore = useSettingsStore()
-  const uiStore = useUiStore()
 
   const mql = window.matchMedia('(prefers-color-scheme: dark)')
   const systemDark = ref(mql.matches)
@@ -28,8 +26,8 @@ export function useTheme() {
   onMounted(() => mql.addEventListener('change', onChange))
   onUnmounted(() => mql.removeEventListener('change', onChange))
 
-  const themeMode = computed(() => uiStore.themePreview?.themeMode ?? settingsStore.themeMode)
-  const accent = computed(() => uiStore.themePreview?.accent ?? settingsStore.accent)
+  const themeMode = computed(() => settingsStore.themeMode)
+  const accent = computed(() => settingsStore.accent)
   const isDark = computed(() =>
     themeMode.value === 'system' ? systemDark.value : themeMode.value === 'dark',
   )

@@ -1,0 +1,1064 @@
+<template>
+  <Teleport to="body">
+    <Transition name="pane" @enter="onEnter" @after-leave="onAfterLeave">
+      <!-- 原生 <dialog> 充当遮罩：showModal() 把焦点困在侧栏里，背后的页面不能操作 -->
+      <dialog v-if="uiStore.isSettingsModalOpen" ref="dialogRef" class="settings-layer" :class="{ 'is-aside': aside }"
+        aria-label="设置" @click.self="close()" @cancel.prevent="close()" @close="onNativeClose">
+        <div class="pane">
+          <div class="pside">
+            <h2>设置</h2>
+            <nav ref="navRef" class="pnav" aria-label="设置分区" @keydown="onNavKeydown">
+              <span ref="indRef" class="pnav-indicator" aria-hidden="true"></span>
+              <button v-for="item in SECTIONS" :key="item.id" type="button" :data-section="item.id"
+                :class="{ active: section === item.id }" :aria-current="section === item.id ? 'page' : undefined"
+                @click="selectSection(item.id)">
+                <span class="font-icon" aria-hidden="true">{{ item.icon }}</span>{{ item.label }}
+              </button>
+            </nav>
+          </div>
+
+          <div class="pmain">
+            <button type="button" class="pane-close font-icon" aria-label="关闭设置" @click="close()">&#xE711;</button>
+            <div ref="contentRef" class="pcont">
+              <Transition name="section" mode="out-in">
+                <section v-if="section === 'me'" key="me">
+                  <h3>个人</h3>
+                  <div class="settings-section">
+                    <div class="avatar-section">
+                      <img :src="form.avatarUrl" alt="头像" class="avatar-preview" />
+                      <div class="avatar-actions">
+                        <label class="btn btn--secondary">
+                          <span class="font-icon">&#xE898;</span> 更换头像
+                          <input type="file" accept="image/*" class="visually-hidden-input" @change="handleAvatarUpload" />
+                        </label>
+                        <button v-if="form.avatarUrl !== DEFAULT_AVATAR" type="button" class="btn btn--secondary"
+                          @click="form.avatarUrl = DEFAULT_AVATAR">
+                          重置
+                        </button>
+                      </div>
+                    </div>
+                  </div>
+                  <div class="settings-section">
+                    <div class="form-group">
+                      <input v-model="form.greeting" type="text" class="input-field" placeholder="欢迎消息"
+                        aria-label="欢迎消息" />
+                      <span class="input-icon font-icon">&#xE8BD;</span>
+                    </div>
+                  </div>
+                </section>
+
+                <section v-else-if="section === 'look'" key="look">
+                  <h3>外观</h3>
+                  <div class="settings-section">
+                    <span class="section-label">主题</span>
+                    <div class="segmented" role="radiogroup" aria-label="主题">
+                      <button v-for="mode in THEME_MODES" :key="mode.value" type="button" role="radio"
+                        :aria-checked="form.themeMode === mode.value" :class="{ active: form.themeMode === mode.value }"
+                        @click="form.themeMode = mode.value">{{ mode.label }}</button>
+                    </div>
+                  </div>
+                  <div class="settings-section">
+                    <span class="section-label">强调色</span>
+                    <div class="accent-swatches" role="radiogroup" aria-label="强调色">
+                      <button v-for="item in ACCENTS" :key="item.id" type="button" class="accent-swatch" role="radio"
+                        :aria-checked="form.accent === item.id" :class="{ active: form.accent === item.id }"
+                        :title="item.name" :aria-label="item.name"
+                        :style="{ '--swatch-color': isDark ? item.dark : item.light }" @click="form.accent = item.id">
+                        <i></i>
+                      </button>
+                    </div>
+                  </div>
+                  <div class="settings-section">
+                    <label class="check-row">
+                      <input v-model="form.entranceAnimation" type="checkbox" />
+                      <span>入场动画</span>
+                    </label>
+                  </div>
+                </section>
+
+                <section v-else-if="section === 'bg'" key="bg">
+                  <h3>背景</h3>
+                  <div class="settings-section">
+                    <div class="segmented" role="radiogroup" aria-label="背景">
+                      <button v-for="opt in BG_TYPES" :key="opt.value" type="button" role="radio"
+                        :aria-checked="form.bgType === opt.value" :class="{ active: form.bgType === opt.value }"
+                        @click="form.bgType = opt.value">{{ opt.label }}</button>
+                    </div>
+                  </div>
+
+                  <div v-if="form.bgType === 'color'" class="settings-section bg-color-dual">
+                    <label class="bg-color-item">
+                      <span class="bg-color-label">浅色背景</span>
+                      <span class="bg-color-row">
+                        <input v-model="form.bgLight" type="color" class="color-input" />
+                        <span class="color-hex">{{ form.bgLight }}</span>
+                      </span>
+                    </label>
+                    <label class="bg-color-item">
+                      <span class="bg-color-label">深色背景</span>
+                      <span class="bg-color-row">
+                        <input v-model="form.bgDark" type="color" class="color-input" />
+                        <span class="color-hex">{{ form.bgDark }}</span>
+                      </span>
+                    </label>
+                  </div>
+
+                  <div v-if="form.bgType === 'image'" class="settings-section bg-image-section">
+                    <label class="check-row">
+                      <input v-model="form.bgImageSeparate" type="checkbox" />
+                      <span>分别设置浅色和深色背景图</span>
+                    </label>
+                    <div class="bg-image-cards">
+                      <div v-for="slot in imageSlots" :key="slot.target" class="bg-image-card">
+                        <span v-if="slot.label" class="bg-color-label">{{ slot.label }}</span>
+                        <label class="btn btn--secondary">
+                          <span class="font-icon">&#xE898;</span> 选择图片
+                          <input type="file" accept="image/*" class="visually-hidden-input"
+                            @change="(e) => handleBgImageUpload(e, slot.target)" />
+                        </label>
+                        <img v-if="slot.value" :src="slot.value" alt="" class="bg-image-preview" />
+                      </div>
+                    </div>
+                  </div>
+
+                  <button v-if="form.bgType !== 'default'" type="button" class="btn btn--secondary bg-reset-btn"
+                    @click="form.bgType = 'default'">
+                    <span class="font-icon">&#xE72C;</span> 重置背景
+                  </button>
+                </section>
+
+                <section v-else-if="section === 'data'" key="data">
+                  <h3>数据</h3>
+                  <div class="settings-section data-actions">
+                    <button type="button" class="btn btn--secondary" @click="exportBackup">
+                      <span class="font-icon">&#xE896;</span> 导出备份
+                    </button>
+                    <label class="btn btn--secondary">
+                      <span class="font-icon">&#xE898;</span> 从文件导入
+                      <input type="file" accept="application/json,.json" class="visually-hidden-input"
+                        @change="importBackup" />
+                    </label>
+                  </div>
+                </section>
+
+                <section v-else key="about">
+                  <h3>关于</h3>
+                  <div class="about-row">
+                    <img src="/images/icon48.png" alt="" class="about-logo" />
+                    <span>Dotab</span>
+                  </div>
+                </section>
+              </Transition>
+            </div>
+          </div>
+        </div>
+      </dialog>
+    </Transition>
+  </Teleport>
+</template>
+
+<script setup lang="ts">
+import { computed, nextTick, onMounted, onUnmounted, reactive, ref, watch } from 'vue'
+import { useUiStore } from '../stores/ui'
+import {
+  useSettingsStore,
+  DEFAULT_AVATAR,
+  DEFAULT_GREETING,
+  type BackgroundSetting,
+  type SettingsState,
+  type ThemeMode,
+} from '../stores/settings'
+import { useShortcutsStore } from '../stores/shortcuts'
+import { useToastStore } from '../stores/toast'
+import { ACCENTS } from '../data/accents'
+import { backupFileName, createBackup, parseBackup, type BackupFile } from '../utils/backup'
+
+const uiStore = useUiStore()
+const settingsStore = useSettingsStore()
+const shortcutsStore = useShortcutsStore()
+const toastStore = useToastStore()
+
+type SectionId = 'me' | 'look' | 'bg' | 'data' | 'about'
+const SECTIONS: { id: SectionId; label: string; icon: string }[] = [
+  { id: 'me', label: '个人', icon: '' },
+  { id: 'look', label: '外观', icon: '' },
+  { id: 'bg', label: '背景', icon: '' },
+  { id: 'data', label: '数据', icon: '' },
+  { id: 'about', label: '关于', icon: '' },
+]
+const THEME_MODES: { value: ThemeMode; label: string }[] = [
+  { value: 'system', label: '跟随系统' },
+  { value: 'light', label: '浅色' },
+  { value: 'dark', label: '深色' },
+]
+const BG_TYPES: { value: BackgroundSetting['type']; label: string }[] = [
+  { value: 'default', label: '默认' },
+  { value: 'color', label: '纯色' },
+  { value: 'image', label: '图片' },
+]
+const DEFAULT_LIGHT_COLOR = '#f9fafb'
+const DEFAULT_DARK_COLOR = '#202124'
+
+const dialogRef = ref<HTMLDialogElement | null>(null)
+const navRef = ref<HTMLElement | null>(null)
+const indRef = ref<HTMLElement | null>(null)
+const contentRef = ref<HTMLElement | null>(null)
+const section = ref<SectionId>('me')
+
+// 屏幕够宽时侧栏不挡住页面：页面往左让开，改动直接看得到
+const WIDE = window.matchMedia('(min-width: 1560px)')
+const aside = ref(WIDE.matches)
+
+const systemDark = window.matchMedia('(prefers-color-scheme: dark)')
+const isDark = computed(() =>
+  form.themeMode === 'system' ? systemDark.matches : form.themeMode === 'dark',
+)
+
+// --- 表单：改了马上生效，关掉时可以在通知里撤销 ---
+const isColor = (v: string) => /^#[0-9a-f]{6}$/i.test(v)
+const isImage = (v: string) => v.startsWith('data:') || v.startsWith('http')
+
+const form = reactive({
+  greeting: '',
+  avatarUrl: DEFAULT_AVATAR,
+  themeMode: 'system' as ThemeMode,
+  accent: 'default',
+  entranceAnimation: true,
+  bgType: 'default' as BackgroundSetting['type'],
+  bgLight: DEFAULT_LIGHT_COLOR,
+  bgDark: DEFAULT_DARK_COLOR,
+  bgImageLight: '',
+  bgImageDark: '',
+  bgImageSeparate: false,
+})
+
+let tracking = false
+let before: SettingsState | null = null
+
+const fillForm = () => {
+  tracking = false
+  const s = settingsStore
+  const type =
+    s.backgroundLight.type !== 'default' ? s.backgroundLight.type : s.backgroundDark.type
+  Object.assign(form, {
+    greeting: s.greetingMessage,
+    avatarUrl: s.avatarUrl,
+    themeMode: s.themeMode,
+    accent: s.accent,
+    entranceAnimation: s.entranceAnimation,
+    bgType: type,
+    bgLight: type === 'color' && isColor(s.backgroundLight.value) ? s.backgroundLight.value : DEFAULT_LIGHT_COLOR,
+    bgDark: type === 'color' && isColor(s.backgroundDark.value) ? s.backgroundDark.value : DEFAULT_DARK_COLOR,
+    bgImageLight: type === 'image' ? s.backgroundLight.value : '',
+    bgImageDark: type === 'image' ? s.backgroundDark.value : '',
+    bgImageSeparate:
+      type === 'image' && s.backgroundLight.value !== s.backgroundDark.value,
+  })
+  void nextTick(() => {
+    tracking = true
+  })
+}
+
+const backgrounds = (): Pick<SettingsState, 'backgroundLight' | 'backgroundDark'> => {
+  if (form.bgType === 'color') {
+    return {
+      backgroundLight: { type: 'color', value: form.bgLight },
+      backgroundDark: { type: 'color', value: form.bgDark },
+    }
+  }
+  if (form.bgType === 'image') {
+    const light = form.bgImageLight
+    const dark = form.bgImageSeparate ? form.bgImageDark : light
+    // 还没选图片的一边保持默认
+    return {
+      backgroundLight: light ? { type: 'image', value: light } : { type: 'default', value: '' },
+      backgroundDark: dark ? { type: 'image', value: dark } : { type: 'default', value: '' },
+    }
+  }
+  return { backgroundLight: { type: 'default', value: '' }, backgroundDark: { type: 'default', value: '' } }
+}
+
+const buildPatch = (): Partial<SettingsState> => {
+  const greeting = form.greeting.trim()
+  return {
+    // 输入框清空的时候先不动问候语，关掉时再换成默认的
+    ...(greeting ? { greetingMessage: greeting } : {}),
+    avatarUrl: form.avatarUrl,
+    themeMode: form.themeMode,
+    accent: form.accent,
+    entranceAnimation: form.entranceAnimation,
+    ...backgrounds(),
+  }
+}
+
+let applyTimer: ReturnType<typeof setTimeout> | undefined
+let applying: Promise<void> = Promise.resolve()
+
+const applyNow = () => {
+  clearTimeout(applyTimer)
+  applyTimer = undefined
+  const patch = buildPatch()
+  const current = JSON.stringify(settingsStore.$state)
+  const next = JSON.stringify({ ...settingsStore.$state, ...patch })
+  if (current === next) return applying
+  applying = applying.then(async () => {
+    const ok = await settingsStore.applySettings(patch)
+    // 存不下时设置已经退回去了，表单也跟着退回
+    if (!ok) fillForm()
+  })
+  return applying
+}
+
+watch(
+  form,
+  () => {
+    if (!tracking) return
+    clearTimeout(applyTimer)
+    applyTimer = setTimeout(applyNow, 120)
+  },
+  { deep: true },
+)
+
+const handleAvatarUpload = (event: Event) => {
+  const input = event.target as HTMLInputElement
+  const file = input.files?.[0]
+  input.value = ''
+  if (!file) return
+  const reader = new FileReader()
+  reader.onload = (e) => {
+    form.avatarUrl = e.target?.result as string
+  }
+  reader.readAsDataURL(file)
+}
+
+const imageSlots = computed(() =>
+  form.bgImageSeparate
+    ? [
+        { target: 'light' as const, label: '浅色背景图', value: form.bgImageLight },
+        { target: 'dark' as const, label: '深色背景图', value: form.bgImageDark },
+      ]
+    : [{ target: 'both' as const, label: '', value: form.bgImageLight }],
+)
+
+const handleBgImageUpload = (event: Event, target: 'light' | 'dark' | 'both') => {
+  const input = event.target as HTMLInputElement
+  const file = input.files?.[0]
+  input.value = ''
+  if (!file) return
+  const reader = new FileReader()
+  reader.onload = (e) => {
+    const result = e.target?.result as string
+    if (!isImage(result)) return
+    if (target !== 'dark') form.bgImageLight = result
+    if (target !== 'light') form.bgImageDark = result
+  }
+  reader.readAsDataURL(file)
+}
+
+// --- 打开和关闭 ---
+const onEnter = (el: Element) => {
+  const dialog = el as HTMLDialogElement
+  if (!dialog.open) dialog.showModal()
+  void nextTick(() => {
+    moveIndicator(false)
+    navRef.value?.querySelector<HTMLElement>('button.active')?.focus({ preventScroll: true })
+  })
+}
+
+let returnFocus: HTMLElement | null = null
+
+watch(
+  () => uiStore.isSettingsModalOpen,
+  (open) => {
+    if (open) {
+      returnFocus = document.activeElement as HTMLElement | null
+      before = JSON.parse(JSON.stringify(settingsStore.$state))
+      section.value = 'me'
+      aside.value = WIDE.matches
+      fillForm()
+      document.documentElement.classList.toggle('settings-aside', aside.value)
+    } else {
+      document.documentElement.classList.remove('settings-aside')
+    }
+  },
+)
+
+const onAfterLeave = () => {
+  returnFocus?.focus?.({ preventScroll: true })
+  returnFocus = null
+}
+
+const close = async (options: { silent?: boolean } = {}) => {
+  if (!uiStore.isSettingsModalOpen) return
+  uiStore.closeSettingsModal()
+  await applyNow()
+  if (!form.greeting.trim() && settingsStore.greetingMessage !== DEFAULT_GREETING) {
+    await settingsStore.applySettings({ greetingMessage: DEFAULT_GREETING })
+  }
+  const previous = before
+  before = null
+  if (options.silent || !previous) return
+  if (JSON.stringify(previous) === JSON.stringify(settingsStore.$state)) return
+  toastStore.show('设置已更新', {
+    actionLabel: '撤销',
+    duration: 8000,
+    action: () => void settingsStore.applySettings(previous),
+  })
+}
+
+// 浏览器在极少数情况下会绕过 cancel 直接关闭 dialog，这时同步状态
+const onNativeClose = () => {
+  if (uiStore.isSettingsModalOpen) void close()
+}
+
+const onKeydown = (event: KeyboardEvent) => {
+  if (event.key === 'Escape' && uiStore.isSettingsModalOpen) {
+    event.preventDefault()
+    void close()
+  }
+}
+const onWideChange = (e: MediaQueryListEvent) => {
+  if (!uiStore.isSettingsModalOpen) return
+  aside.value = e.matches
+  document.documentElement.classList.toggle('settings-aside', e.matches)
+}
+onMounted(() => {
+  window.addEventListener('keydown', onKeydown)
+  WIDE.addEventListener('change', onWideChange)
+})
+onUnmounted(() => {
+  window.removeEventListener('keydown', onKeydown)
+  WIDE.removeEventListener('change', onWideChange)
+  document.documentElement.classList.remove('settings-aside')
+})
+
+// --- 分区导航：选中项一块浅底，强调色竖条拉长后收到新位置 ---
+let indicatorTop: number | null = null
+const INDICATOR_HEIGHT = 16
+
+const moveIndicator = (animate: boolean) => {
+  const nav = navRef.value
+  const ind = indRef.value
+  const button = nav?.querySelector<HTMLElement>('button.active')
+  if (!nav || !ind || !button) return
+  const to = button.offsetTop + (button.offsetHeight - INDICATOR_HEIGHT) / 2
+  const from = indicatorTop
+  indicatorTop = to
+  ind.style.top = `${to}px`
+  const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches
+  if (!animate || from === null || from === to || reduced || !ind.animate) return
+  ind.animate(
+    [
+      { top: `${from}px`, height: `${INDICATOR_HEIGHT}px` },
+      { top: `${Math.min(from, to)}px`, height: `${Math.abs(to - from) + INDICATOR_HEIGHT}px`, offset: 0.5 },
+      { top: `${to}px`, height: `${INDICATOR_HEIGHT}px` },
+    ],
+    { duration: 340, easing: 'cubic-bezier(0.17, 0.84, 0.44, 1)' },
+  )
+}
+
+const selectSection = (id: SectionId) => {
+  if (section.value === id) return
+  section.value = id
+  if (contentRef.value) contentRef.value.scrollTop = 0
+  void nextTick(() => moveIndicator(true))
+}
+
+const onNavKeydown = (event: KeyboardEvent) => {
+  if (event.key !== 'ArrowDown' && event.key !== 'ArrowUp') return
+  event.preventDefault()
+  const index = SECTIONS.findIndex((s) => s.id === section.value)
+  const step = event.key === 'ArrowDown' ? 1 : -1
+  const next = SECTIONS[(index + step + SECTIONS.length) % SECTIONS.length]
+  selectSection(next.id)
+  void nextTick(() =>
+    navRef.value?.querySelector<HTMLElement>(`button[data-section="${next.id}"]`)?.focus(),
+  )
+}
+
+// --- 备份 ---
+function downloadBackup(backup: BackupFile) {
+  const blob = new Blob([JSON.stringify(backup, null, 2)], { type: 'application/json' })
+  const url = URL.createObjectURL(blob)
+  const a = document.createElement('a')
+  a.href = url
+  a.download = backupFileName()
+  document.body.appendChild(a)
+  a.click()
+  a.remove()
+  setTimeout(() => URL.revokeObjectURL(url), 1000)
+}
+
+const exportBackup = async () => {
+  await applyNow()
+  downloadBackup(createBackup(settingsStore.$state, shortcutsStore.shortcuts))
+}
+
+const importBackup = async (event: Event) => {
+  const input = event.target as HTMLInputElement
+  const file = input.files?.[0]
+  input.value = ''
+  if (!file) return
+  const parsed = parseBackup(await file.text())
+  if (!parsed.ok) {
+    toastStore.show(parsed.error)
+    return
+  }
+  await close({ silent: true })
+  const previousSettings = JSON.parse(JSON.stringify(settingsStore.$state))
+  const previousShortcuts = shortcutsStore.shortcuts.slice()
+  const ok =
+    (await settingsStore.applySettings(parsed.settings)) && (await shortcutsStore.replaceAll(parsed.shortcuts))
+  if (!ok) return
+  toastStore.show(`已导入备份，共 ${parsed.shortcuts.length} 个快捷方式`, {
+    actionLabel: '撤销',
+    duration: 8000,
+    action: () => {
+      void settingsStore.applySettings(previousSettings)
+      void shortcutsStore.replaceAll(previousShortcuts)
+    },
+  })
+}
+</script>
+
+<style lang="scss" scoped>
+.settings-layer {
+  // 去掉 <dialog> 的默认样式
+  inset: 0;
+  margin: 0;
+  padding: 0;
+  border: none;
+  width: 100vw;
+  height: 100vh;
+  max-width: none;
+  max-height: none;
+  overflow: hidden;
+  color: inherit;
+  outline: none;
+  position: fixed;
+  z-index: 999;
+  background-color: var(--modal-backdrop-color);
+
+  &.is-aside {
+    background-color: transparent;
+  }
+
+  &::backdrop {
+    background: transparent;
+  }
+
+  &:not([open]) {
+    display: none;
+  }
+}
+
+.pane {
+  position: absolute;
+  top: 12px;
+  right: 12px;
+  bottom: 12px;
+  width: min(660px, calc(100vw - 24px));
+  display: grid;
+  grid-template-columns: 188px minmax(0, 1fr);
+  background-color: var(--modal-action-bg-color);
+  border-radius: 40px;
+  corner-shape: superellipse(1.5);
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.1), 0 16px 36px rgb(0, 0, 0, 0.12);
+  overflow: hidden;
+}
+
+// 进出场：侧栏从右边滑进来
+.pane-enter-active,
+.pane-leave-active {
+  transition: background-color 0.3s ease;
+
+  .pane {
+    transition: transform 0.42s cubic-bezier(0.17, 0.84, 0.44, 1);
+  }
+}
+
+.pane-leave-active,
+.pane-leave-active .pane {
+  transition-duration: 0.24s;
+  transition-timing-function: cubic-bezier(0.9, 0.03, 0.69, 0.22);
+}
+
+.pane-enter-from,
+.pane-leave-to {
+  background-color: transparent;
+
+  .pane {
+    transform: translateX(calc(100% + 24px));
+  }
+}
+
+.pside {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  padding: 27px 10px 18px 12px;
+
+  h2 {
+    margin: 0;
+    padding: 0 0 16px 14px;
+    font-size: 22px;
+    font-weight: 600;
+    color: var(--text-primary-color);
+  }
+}
+
+.pnav {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+
+  button {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    height: 38px;
+    padding: 0 14px;
+    border: none;
+    border-radius: 12px;
+    corner-shape: superellipse(1.5);
+    background: none;
+    font-family: inherit;
+    font-size: 14px;
+    font-weight: 500;
+    color: var(--text-primary-color);
+    text-align: left;
+    cursor: default;
+    transition: background-color 0.1s ease;
+
+    .font-icon {
+      width: 16px;
+      font-size: 16px;
+    }
+
+    &:hover,
+    &.active {
+      background-color: var(--context-menu-hover-bg-color);
+    }
+
+    &.active:hover,
+    &:active {
+      background-color: var(--shortcut-item-hover-bg-color);
+    }
+
+    &:focus-visible {
+      outline: 2px solid var(--accent-color);
+      outline-offset: -2px;
+    }
+  }
+}
+
+.pnav-indicator {
+  position: absolute;
+  left: 5px;
+  top: 0;
+  z-index: 1;
+  width: 3px;
+  height: 16px;
+  border-radius: 2px;
+  background-color: var(--accent-color);
+  pointer-events: none;
+}
+
+.pmain {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  background-color: var(--modal-bg-color);
+  border-radius: 40px 0 0 40px;
+  corner-shape: superellipse(1.5);
+  outline: 1px solid var(--modal-body-border-color);
+  user-select: text;
+}
+
+.pane-close {
+  position: absolute;
+  top: 20px;
+  right: 16px;
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 36px;
+  height: 36px;
+  border: none;
+  border-radius: 50%;
+  background: none;
+  color: var(--text-secondary-color);
+  font-size: 13px;
+  cursor: default;
+  transition: background-color 0.15s ease;
+
+  &:hover {
+    background-color: var(--context-menu-hover-bg-color);
+  }
+
+  &:active {
+    background-color: var(--shortcut-item-hover-bg-color);
+  }
+
+  &:focus-visible {
+    outline: 2px solid var(--accent-color);
+  }
+}
+
+.pcont {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 27px;
+
+  h3 {
+    margin: 0 44px 24px 0;
+    font-size: 22px;
+    font-weight: 600;
+    color: var(--text-primary-color);
+  }
+}
+
+.section-enter-active {
+  transition:
+    opacity 0.28s cubic-bezier(0.17, 0.84, 0.44, 1),
+    transform 0.28s cubic-bezier(0.17, 0.84, 0.44, 1);
+}
+
+.section-leave-active {
+  transition: opacity 0.08s ease;
+}
+
+.section-enter-from {
+  opacity: 0;
+  transform: translateY(8px);
+}
+
+.section-leave-to {
+  opacity: 0;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .pane-enter-active .pane,
+  .pane-leave-active .pane,
+  .section-enter-active {
+    transition: none;
+  }
+}
+
+@media (max-width: 620px) {
+  .pane {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto minmax(0, 1fr);
+  }
+
+  .pside {
+    padding-bottom: 10px;
+  }
+
+  .pnav {
+    flex-direction: row;
+    overflow-x: auto;
+  }
+
+  .pnav-indicator {
+    display: none;
+  }
+
+  .pmain {
+    border-radius: 40px 40px 0 0;
+  }
+}
+
+// --- 以下控件和原来设置对话框里的一样 ---
+.settings-section {
+  margin-bottom: 20px;
+}
+
+.section-label {
+  display: block;
+  margin-bottom: 10px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text-secondary-color);
+}
+
+.avatar-section {
+  display: flex;
+  align-items: center;
+  gap: 18px;
+
+  .avatar-preview {
+    width: 62px;
+    height: 62px;
+    border-radius: 25px;
+    corner-shape: superellipse(1.5);
+    object-fit: cover;
+  }
+
+  .avatar-actions {
+    display: flex;
+    gap: 8px;
+    align-items: center;
+  }
+}
+
+.btn--secondary {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+label.btn {
+  cursor: default;
+}
+
+.form-group {
+  position: relative;
+  height: 43px;
+
+  .input-icon {
+    position: absolute;
+    top: 50%;
+    left: 16px;
+    transform: translateY(-50%);
+    pointer-events: none;
+  }
+
+  .input-field {
+    padding-left: 42px;
+  }
+}
+
+.segmented {
+  display: flex;
+  padding: 3px;
+  background: var(--input-bg-color);
+  border-radius: 18px;
+  corner-shape: superellipse(1.5);
+  outline: 1px solid var(--input-border-color);
+  outline-offset: -1px;
+
+  button {
+    flex: 1;
+    padding: 6px 0;
+    border: none;
+    border-radius: 15px;
+    corner-shape: superellipse(1.5);
+    background: transparent;
+    color: var(--text-secondary-color);
+    font-family: inherit;
+    font-size: 13px;
+    font-weight: 500;
+    white-space: nowrap;
+    cursor: default;
+    transition:
+      background-color 0.2s ease,
+      color 0.2s ease,
+      box-shadow 0.2s ease;
+
+    &.active {
+      background: var(--modal-bg-color);
+      color: var(--text-primary-color);
+      box-shadow: 0 1px 4px rgba(0, 0, 0, 0.1);
+    }
+
+    &:focus-visible {
+      outline: 2px solid var(--accent-color);
+      outline-offset: -2px;
+    }
+  }
+}
+
+.accent-swatches {
+  display: flex;
+  gap: 12px;
+}
+
+.accent-swatch {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  border: none;
+  border-radius: 50%;
+  background: transparent;
+  cursor: default;
+
+  i {
+    width: 30px;
+    height: 30px;
+    border-radius: 50%;
+    background: var(--swatch-color);
+    box-shadow: inset 0 0 0 0.5px rgba(0, 0, 0, 0.15);
+    transition: transform 0.2s cubic-bezier(0.34, 1.56, 0.64, 1);
+  }
+
+  &:hover i {
+    transform: scale(1.08);
+  }
+
+  &.active::before {
+    content: '';
+    position: absolute;
+    inset: 3px;
+    border-radius: 50%;
+    border: 2px solid var(--swatch-color);
+  }
+
+  &:focus-visible {
+    outline: 2px solid var(--accent-color);
+    outline-offset: 1px;
+  }
+}
+
+.check-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+  color: var(--text-primary-color);
+
+  input {
+    width: 16px;
+    height: 16px;
+    margin: 0;
+    accent-color: var(--accent-color);
+  }
+}
+
+.bg-color-dual {
+  display: flex;
+  gap: 12px;
+}
+
+.bg-color-item {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.bg-color-label {
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--text-secondary-color);
+}
+
+.bg-color-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 10px;
+  background: var(--input-bg-color);
+  outline: 1px solid var(--input-border-color);
+  outline-offset: -1px;
+  border-radius: 12px;
+  corner-shape: superellipse(1.5);
+}
+
+.color-input {
+  flex-shrink: 0;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border: none;
+  border-radius: 8px;
+  background: transparent;
+
+  &::-webkit-color-swatch-wrapper {
+    padding: 2px;
+  }
+
+  &::-webkit-color-swatch {
+    border: none;
+    border-radius: 6px;
+  }
+}
+
+.color-hex {
+  font-family: monospace;
+  font-size: 12px;
+  color: var(--text-secondary-color);
+}
+
+.bg-image-section {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.bg-image-cards {
+  display: flex;
+  gap: 12px;
+}
+
+.bg-image-card {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+  min-width: 0;
+}
+
+.bg-image-preview {
+  width: 100%;
+  max-height: 100px;
+  border-radius: 10px;
+  corner-shape: superellipse(1.5);
+  object-fit: cover;
+}
+
+.bg-reset-btn {
+  height: 34px;
+  padding: 6px 14px;
+  font-size: 12px;
+
+  &:active {
+    height: 32px;
+  }
+}
+
+.data-actions {
+  display: flex;
+  gap: 8px;
+}
+
+.about-row {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--text-primary-color);
+
+  .about-logo {
+    width: 44px;
+    height: 44px;
+  }
+}
+</style>
+
+<style lang="scss">
+// 宽屏时页面往左让开半个侧栏，改动不被挡住
+#app {
+  transition: transform 0.42s cubic-bezier(0.17, 0.84, 0.44, 1);
+}
+
+html.settings-aside #app {
+  transform: translateX(calc(-1 * min(660px, 100vw - 24px) / 2 - 6px));
+}
+
+@media (prefers-reduced-motion: reduce) {
+  #app {
+    transition: none;
+  }
+}
+</style>
