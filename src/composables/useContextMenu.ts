@@ -224,8 +224,94 @@ export function useContextMenu<T>() {
     }
   }
 
+  // --- 右键拖选：按住右键时菜单就出现，拖到某一项上松开就执行 ---
+  // 菜单的打开方式和动画完全不变，只是 Windows 上菜单改在按下时出现（macOS 本来就是按下时出现）。
+  // 原地按一下松开（几乎没移动）不会执行任何一项，菜单照常留着等你点。
+  const DRAG_SELECT_DISTANCE = 6
+  let press: { x: number; y: number; travelled: number } | null = null
+  // 按下时已经由这里打开了菜单，浏览器随后发出的那次右键事件要吞掉，免得重复打开或弹出系统菜单
+  let swallowUntil = 0
+
+  const isEditable = (target: Element) =>
+    !!target.closest('input, textarea, select, [contenteditable=""], [contenteditable="true"]')
+
+  const handleRightMouseDown = (event: MouseEvent) => {
+    if (event.button !== 2 || !event.isTrusted) return
+    press = null
+    swallowUntil = 0
+    const target = event.target
+    // 输入框保留浏览器自己的右键菜单；在菜单上按右键什么也不做
+    if (!(target instanceof Element) || isEditable(target) || target.closest('.context-menu-content')) return
+    const init: MouseEventInit = {
+      bubbles: true,
+      cancelable: true,
+      composed: true,
+      view: window,
+      button: 2,
+      buttons: event.buttons,
+      clientX: event.clientX,
+      clientY: event.clientY,
+      screenX: event.screenX,
+      screenY: event.screenY,
+      ctrlKey: event.ctrlKey,
+      shiftKey: event.shiftKey,
+      altKey: event.altKey,
+      metaKey: event.metaKey,
+    }
+    const start = { x: event.clientX, y: event.clientY, travelled: 0 }
+    swallowUntil = Number.POSITIVE_INFINITY
+    // 等关掉旧菜单的那次更新做完，和平时右键一样重新生成菜单、从头播放打开动画
+    void nextTick(() => {
+      if (swallowUntil === 0) return
+      target.dispatchEvent(new MouseEvent('contextmenu', init))
+      if (contextMenu.visible) {
+        press = start
+      } else {
+        // 这里不归我们的菜单管（比如稍后读架、对话框里），交还给浏览器
+        swallowUntil = 0
+      }
+    })
+  }
+
+  const handleRightMouseMove = (event: MouseEvent) => {
+    if (!press) return
+    press.travelled = Math.max(press.travelled, Math.hypot(event.clientX - press.x, event.clientY - press.y))
+  }
+
+  const handleRightMouseUp = (event: MouseEvent) => {
+    if (event.button !== 2) return
+    const current = press
+    press = null
+    // Windows 在松开右键后才发出右键事件，再吞一小会儿
+    if (swallowUntil) swallowUntil = performance.now() + 400
+    if (!current || !contextMenu.visible) return
+    current.travelled = Math.max(current.travelled, Math.hypot(event.clientX - current.x, event.clientY - current.y))
+    if (current.travelled < DRAG_SELECT_DISTANCE) return
+    const hit = document.elementFromPoint(event.clientX, event.clientY)
+    const item = hit?.closest<HTMLElement>('.context-menu-content li')
+    if (!item) return
+    item.dispatchEvent(
+      new MouseEvent('click', {
+        bubbles: true,
+        cancelable: true,
+        view: window,
+        clientX: event.clientX,
+        clientY: event.clientY,
+        ctrlKey: event.ctrlKey,
+        shiftKey: event.shiftKey,
+        altKey: event.altKey,
+        metaKey: event.metaKey,
+      }),
+    )
+  }
+
   // 在菜单和触发元素以外的地方右键时关闭菜单
   const handleContextMenuOutside = (event: MouseEvent) => {
+    if (event.isTrusted && performance.now() < swallowUntil) {
+      event.preventDefault()
+      event.stopImmediatePropagation()
+      return
+    }
     const target = event.target as HTMLElement
     if (
       contextMenu.visible &&
@@ -240,11 +326,17 @@ export function useContextMenu<T>() {
   onMounted(() => {
     window.addEventListener('mousedown', handleClickOutside, true)
     window.addEventListener('contextmenu', handleContextMenuOutside, true)
+    window.addEventListener('mousedown', handleRightMouseDown)
+    window.addEventListener('mousemove', handleRightMouseMove, true)
+    window.addEventListener('mouseup', handleRightMouseUp, true)
   })
 
   onUnmounted(() => {
     window.removeEventListener('mousedown', handleClickOutside, true)
     window.removeEventListener('contextmenu', handleContextMenuOutside, true)
+    window.removeEventListener('mousedown', handleRightMouseDown)
+    window.removeEventListener('mousemove', handleRightMouseMove, true)
+    window.removeEventListener('mouseup', handleRightMouseUp, true)
   })
 
   return {

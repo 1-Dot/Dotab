@@ -7,6 +7,11 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: '0.5.0',
+    date: '2026-12-14',
+    items: ['右键拖选：按住右键拖到菜单项上松开就执行'],
+  },
+  {
     version: '0.4.2',
     date: '2026-12-13',
     items: [
