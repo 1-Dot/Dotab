@@ -7,11 +7,12 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
-    version: '0.4.1',
+    version: '0.4.2',
     date: '2026-12-13',
     items: [
       '稍后读架：把链接拖到页面底部，或在网页上右键“放进 Dotab 稍后读”，打开后自动拿掉',
       '删除快捷方式时，其他图标平滑补位',
+      '实验：新标签页打开时光标直接进搜索框（默认关闭）',
     ],
   },
   {

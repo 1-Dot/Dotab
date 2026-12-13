@@ -59,6 +59,8 @@ export interface SettingsState {
   accent: string
   entranceAnimation: boolean
   openAnimation: OpenAnimation
+  // 新标签页打开时光标进搜索框（实验，默认关闭）
+  focusSearchOnOpen: boolean
   suggest: SuggestSettings
 }
 
@@ -100,6 +102,7 @@ export const parseSettings = (raw: unknown): SettingsState => {
     accent: isAccentId(parsed.accent) ? parsed.accent : DEFAULT_ACCENT,
     entranceAnimation: typeof parsed.entranceAnimation === 'boolean' ? parsed.entranceAnimation : true,
     openAnimation: isOpenAnimation(parsed.openAnimation) ? parsed.openAnimation : 'off',
+    focusSearchOnOpen: parsed.focusSearchOnOpen === true,
     suggest: parseSuggest(parsed.suggest),
   }
 }

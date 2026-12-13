@@ -26,6 +26,7 @@ describe('loading saved settings', () => {
       accent: 'default',
       entranceAnimation: true,
       openAnimation: 'off',
+      focusSearchOnOpen: false,
       suggest: { engine: true, source: 'auto', tabs: true, bookmarks: true, history: true, autofill: true },
     })
   })

@@ -88,6 +88,13 @@
                     </label>
                   </div>
                   <div class="settings-section">
+                    <label class="check-row">
+                      <input v-model="form.focusSearchOnOpen" type="checkbox" />
+                      <span>新标签页打开时光标进搜索框 <span class="experimental">实验</span></span>
+                    </label>
+                    <p v-if="form.focusSearchOnOpen" class="section-note">打开新标签页时会换一次标签页，地址栏会显示扩展地址。下次打开新标签页时生效。</p>
+                  </div>
+                  <div class="settings-section">
                     <span class="section-label">打开动画 <span class="experimental">实验</span></span>
                     <div class="segmented" role="radiogroup" aria-label="打开动画">
                       <button v-for="opt in OPEN_ANIMATIONS" :key="opt.value" type="button" role="radio"
@@ -329,6 +336,7 @@ const form = reactive({
   accent: 'default',
   entranceAnimation: true,
   openAnimation: 'off' as OpenAnimation,
+  focusSearchOnOpen: false,
   suggest: defaultSuggest() as SuggestSettings,
   bgType: 'default' as BackgroundSetting['type'],
   bgLight: DEFAULT_LIGHT_COLOR,
@@ -353,6 +361,7 @@ const fillForm = () => {
     accent: s.accent,
     entranceAnimation: s.entranceAnimation,
     openAnimation: s.openAnimation,
+    focusSearchOnOpen: s.focusSearchOnOpen,
     suggest: { ...s.suggest },
     bgType: type,
     bgLight: type === 'color' && isColor(s.backgroundLight.value) ? s.backgroundLight.value : DEFAULT_LIGHT_COLOR,
@@ -396,6 +405,7 @@ const buildPatch = (): Partial<SettingsState> => {
     accent: form.accent,
     entranceAnimation: form.entranceAnimation,
     openAnimation: form.openAnimation,
+    focusSearchOnOpen: form.focusSearchOnOpen,
     suggest: { ...form.suggest },
     ...backgrounds(),
   }

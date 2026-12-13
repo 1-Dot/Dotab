@@ -123,7 +123,7 @@
 </template>
 
 <script setup lang="ts">
-import { ref, watch, nextTick, computed, onUnmounted, defineAsyncComponent } from 'vue'
+import { ref, watch, nextTick, computed, onMounted, onUnmounted, defineAsyncComponent } from 'vue'
 import { useUiStore } from '../stores/ui'
 import { useShortcutsStore } from '../stores/shortcuts'
 import { useToastStore } from '../stores/toast'
@@ -145,6 +145,7 @@ import SuggestionList from './SuggestionList.vue'
 import type { SuggestionRow, UrlRow } from '../utils/suggest/rank'
 import { deleteHistoryUrl, openInNewTab, switchToTab } from '../utils/suggest/browser'
 import { findDirectJump } from '../utils/directJump'
+import { focusRequested } from '../utils/focusTakeover'
 import { findCodec, parseJsonInput, parseTimestamp, type JsonResult } from '../utils/devTools'
 import { describeChars, describeName, isAscii, isInvisible, loadCharNames, parseCharQuery } from '../utils/charInfo'
 // 二维码库只在按 Tab 时才加载，不拖慢新标签页打开
@@ -658,6 +659,11 @@ const onCompositionEnd = () => {
   composing.value = false
   updateCaret()
 }
+
+// 设置里打开了“光标进搜索框”，并且这一页是换过来的新标签页：直接把光标放进来
+onMounted(() => {
+  if (focusRequested()) searchInputRef.value?.focus({ preventScroll: true })
+})
 
 const onFocus = () => {
   focused.value = true
