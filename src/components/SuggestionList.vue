@@ -11,19 +11,21 @@
         @auxclick="(e: MouseEvent) => e.button === 1 && emit('pick', row, true)">
         <!-- 图标：搜索联想是放大镜（人物、地点等有小图），网页是网站图标 -->
         <span class="row-icon" aria-hidden="true">
-          <img v-if="row.kind === 'search' && row.image" class="row-thumb" :src="row.image" alt="" loading="lazy"
-            referrerpolicy="no-referrer" />
+          <img v-if="row.kind === 'search' && row.image && !failed.has(row.key)" class="row-thumb" :src="row.image"
+            alt="" loading="lazy" referrerpolicy="no-referrer" :style="row.color ? { backgroundColor: row.color } : undefined"
+            @error="failed.add(row.key)" />
           <span v-else-if="row.kind === 'search'" class="font-icon">&#xE721;</span>
-          <span v-else-if="row.kind === 'jump'" class="font-icon is-accent">&#xE8A7;</span>
           <img v-else-if="!failed.has(row.key)" class="row-favicon" :src="faviconOf(row.url)" alt="" loading="lazy"
             @error="failed.add(row.key)" />
+          <span v-else-if="row.kind === 'jump'" class="font-icon is-accent">&#xE8A7;</span>
           <span v-else class="font-icon">&#xE774;</span>
         </span>
         <span class="row-text">
           <template v-if="row.kind === 'search'">
-            <span class="row-main"><span v-for="(seg, j) in searchSegments(row.text)" :key="j"
-                :class="{ em: seg.hit }">{{ seg.text }}</span></span>
-            <span v-if="row.detail" class="row-sub">{{ row.detail }}</span>
+            <span class="row-main"><span v-if="row.prefix" class="row-prefix">{{ row.prefix }}</span><span
+                v-for="(seg, j) in searchSegments(row.shown ?? row.text)" :key="j" :class="{ em: seg.hit }">{{ seg.text
+                }}</span></span>
+            <span v-if="row.detail" class="row-sub" :class="{ 'is-answer': row.answer }">{{ row.detail }}</span>
           </template>
           <template v-else-if="row.kind === 'jump'">
             <span class="row-main">打开{{ row.label }} <span class="em">{{ row.target }}</span></span>
@@ -36,12 +38,13 @@
                 :key="j" :class="{ em: seg.hit }">{{ seg.text }}</span></span>
           </template>
         </span>
+        <!-- 同一个网页可能同时是打开的标签页、收藏和浏览记录，只列一次：能切换过去的最有用，星和删除照常 -->
+        <span v-if="row.kind === 'url' && row.bookmarked" class="row-mark font-icon" title="收藏夹"
+          aria-label="收藏夹">&#xE735;</span>
         <span v-if="row.kind === 'url' && row.source === 'tab'" class="row-tag">
           <span class="font-icon" aria-hidden="true">&#xE8A7;</span>切换到此标签页
         </span>
-        <span v-else-if="row.kind === 'url' && row.source === 'bookmark'" class="row-mark font-icon" title="收藏夹"
-          aria-label="收藏夹">&#xE735;</span>
-        <button v-if="row.kind === 'url' && row.source === 'history'" type="button"
+        <button v-if="row.kind === 'url' && row.inHistory" type="button"
           class="row-remove font-icon" title="从浏览记录中删除（Shift+Delete）" aria-label="从浏览记录中删除"
           tabindex="-1" @click.stop="emit('remove', row)">&#xE711;</button>
       </li>
@@ -279,6 +282,18 @@ const searchSegments = (text: string): Segment[] => {
     font-size: 14px;
     flex-shrink: 1;
   }
+
+  // 天气、汇率等直接给出的答案，比简介醒目一点
+  &.is-answer {
+    color: var(--text-primary-color);
+    font-weight: 500;
+  }
+}
+
+.row-prefix {
+  margin-right: 3px;
+  color: var(--text-secondary-color);
+  font-weight: 400;
 }
 
 .row-tag {

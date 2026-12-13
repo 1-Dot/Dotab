@@ -2,8 +2,8 @@ import { describe, expect, it } from 'vitest'
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { engineOfResultsUrl, isSearchResultsUrl, suggestUrl, SUGGEST_ORIGINS } from '../../data/searchEngines'
-import { parseSuggestions } from '../suggest/engine'
-import { buildRows, findAutofill, matchQuality, rankUrls, type UrlCandidate } from '../suggest/rank'
+import { parseSuggestions, plainText } from '../suggest/engine'
+import { buildRows, findAutofill, frecency, matchQuality, rankUrls, type UrlCandidate } from '../suggest/rank'
 
 describe('search results pages', () => {
   it('recognises the engines', () => {
@@ -58,7 +58,7 @@ describe('engine suggestions', () => {
     ]
     expect(parseSuggestions(data, 'taylor sw')).toEqual([
       { kind: 'search', text: 'taylor swift', detail: 'American singer-songwriter', image: 'https://encrypted-tbn0.gstatic.com/x' },
-      { kind: 'search', text: 'taylor swift songs', detail: undefined, image: undefined },
+      { kind: 'search', text: 'taylor swift songs' },
       { kind: 'url', text: 'https://www.taylorswift.com/', title: 'Taylor Swift | Official Site' },
     ])
   })
@@ -125,5 +125,88 @@ describe('ranking', () => {
       { kind: 'search', text: 'gitlab' },
     ])
     expect(rows.map((r) => r.key)).toEqual(['u:github.com', 's:github', 's:gitlab', 'u:git-scm.com/docs'])
+  })
+})
+
+describe('rich suggestions', () => {
+  it('reads entity details, tails, answers and skips calculator rows', () => {
+    const data = [
+      'weather sing',
+      ['tom hanks', 'how to make the best fried rice at home', '1+1', 'weather singapore'],
+      [],
+      [],
+      {
+        'google:suggesttype': ['ENTITY', 'TAIL', 'CALCULATOR', 'QUERY'],
+        'google:suggestdetail': [
+          { a: 'American actor &amp; <b>filmmaker</b>', i: 'data:image/jpeg;base64,AAAA', dc: '#424242' },
+          { mp: '… ', t: 'fried rice at home' },
+          {},
+          {
+            ansb: '8',
+            ansa: { l: [{ il: { t: [{ t: 'weather singapore', tt: 8 }] } }, { il: { t: [{ t: '31°C', tt: 13 }, { t: 'Partly cloudy' }], i: { d: '//ssl.gstatic.com/w.png' } } }] },
+          },
+        ],
+      },
+    ]
+    expect(parseSuggestions(data, 'weather sing')).toEqual([
+      { kind: 'search', text: 'tom hanks', detail: 'American actor & filmmaker', image: 'data:image/jpeg;base64,AAAA', color: '#424242' },
+      { kind: 'search', text: 'how to make the best fried rice at home', shown: 'fried rice at home', prefix: '…' },
+      { kind: 'search', text: 'weather singapore', detail: '31°C Partly cloudy', answer: true, image: 'https://ssl.gstatic.com/w.png' },
+    ])
+  })
+
+  it('never uses scripts or plain-http images', () => {
+    const data = ['x', ['x1', 'x2'], [], [], { 'google:suggestdetail': [{ i: 'http://a/x.png', dc: 'red;}' }, { i: 'javascript:alert(1)' }] }]
+    expect(parseSuggestions(data, 'x')).toEqual([
+      { kind: 'search', text: 'x1' },
+      { kind: 'search', text: 'x2' },
+    ])
+    expect(plainText('a&#39;b &lt;c&gt;')).toBe("a'b <c>")
+  })
+})
+
+describe('frecency', () => {
+  const now = Date.UTC(2026, 11, 13)
+  const day = 24 * 3600 * 1000
+  const score = (visitCount: number, typedCount: number, ageDays: number, ...sources: UrlCandidate['source'][]) =>
+    frecency({ visitCount, typedCount, lastVisit: now - ageDays * day, sources: new Set(sources) }, now)
+
+  it('weighs typed visits far above clicked ones', () => {
+    expect(score(3, 3, 1)).toBeGreaterThan(score(30, 0, 1))
+  })
+
+  it('lets old favourites fade without disappearing', () => {
+    expect(score(20, 2, 1)).toBeGreaterThan(score(20, 2, 60))
+    expect(score(20, 2, 365)).toBeGreaterThan(score(20, 2, 1) * 0.35)
+  })
+
+  it('does not let a huge visit count drown everything', () => {
+    expect(score(5000, 0, 1)).toBeLessThan(score(20, 0, 1) * 3)
+  })
+
+  it('keeps an open tab in the list even when other pages are visited more', () => {
+    const list: UrlCandidate[] = [
+      ...['a', 'b', 'c', 'd', 'e'].map((x) => ({
+        url: `https://github.com/${x}`,
+        title: 'GitHub ' + x,
+        source: 'history' as const,
+        visitCount: 6,
+        lastVisit: now - 3 * day,
+      })),
+      { url: 'https://github.com/1-Dot/Dotab/pulls', title: 'Pull requests', source: 'tab', tabId: 9, windowId: 1 },
+    ]
+    const rows = buildRows('git', rankUrls('git', list, now), [{ kind: 'search', text: 'github' }])
+    expect(rows.some((r) => r.kind === 'url' && r.source === 'tab')).toBe(true)
+  })
+
+  it('marks a bookmarked open tab with both', () => {
+    const list: UrlCandidate[] = [
+      { url: 'https://vuejs.org/', title: 'Vue', source: 'bookmark' },
+      { url: 'https://vuejs.org', title: 'Vue.js', source: 'tab', tabId: 1, windowId: 1 },
+      { url: 'http://www.vuejs.org/', title: 'Vue.js', source: 'history', visitCount: 3 },
+    ]
+    const rows = rankUrls('vue', list, now)
+    expect(rows).toHaveLength(1)
+    expect(rows[0]).toMatchObject({ source: 'tab', bookmarked: true, inHistory: true, title: 'Vue' })
   })
 })

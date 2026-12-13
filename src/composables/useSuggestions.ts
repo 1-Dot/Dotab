@@ -16,6 +16,7 @@ import {
   buildRows,
   findAutofill,
   rankUrls,
+  urlKey,
   type Autofill,
   type SuggestionRow,
   type UrlCandidate,
@@ -169,9 +170,16 @@ export function useSuggestions(options: {
   })
 
   // 从推荐里删掉（例如从浏览记录删除后）
+  // 同一个网页在浏览记录里可能有几种写法（http/https、带不带 www 和末尾的 /），都算这一行
+  const historyUrlsFor = (url: string): string[] => {
+    const key = urlKey(url)
+    const urls = local.value.filter((c) => c.source === 'history' && urlKey(c.url) === key).map((c) => c.url)
+    return urls.length ? urls : [url]
+  }
   const forget = (url: string) => {
-    local.value = local.value.filter((c) => c.url !== url)
+    const key = urlKey(url)
+    local.value = local.value.filter((c) => c.source !== 'history' || urlKey(c.url) !== key)
   }
 
-  return { rows, autofill, engine, detectedEngine, forget, anyOn }
+  return { rows, autofill, engine, detectedEngine, forget, historyUrlsFor, anyOn }
 }

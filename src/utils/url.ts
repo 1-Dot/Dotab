@@ -5,6 +5,8 @@
 // - localhost、IPv4、[IPv6] 当作网址，默认 http://
 // - 域名的最后一段是已知顶级域名（或局域网常用后缀）才当作网址，默认 https://
 // - 其余（vue.js、1.5、含空格的句子等）一律搜索
+// - 以 ? 开头的一定搜索；单个词后面带 / 或端口（nas/、nas:5000）当作局域网网址
+// - 搜索框里还认 chrome://、about:、file:// 这类浏览器自己的地址（browserSchemes）
 
 // 国家和地区顶级域名
 const COUNTRY_TLDS =
@@ -62,10 +64,47 @@ const HAS_SCHEME = /^https?:\/\//i
 
 export type ResolvedInput = { kind: 'url'; url: string } | { kind: 'search'; query: string }
 
-export function resolveInput(input: string): ResolvedInput {
+export interface ResolveOptions {
+  // 认 chrome://、about:、file:// 等浏览器地址（只能用标签页接口打开，不能直接跳）
+  browserSchemes?: boolean
+}
+
+// 浏览器自己的页面和本地文件；javascript: 永远不当网址
+const BROWSER_SCHEME = /^(chrome|chrome-extension|edge|brave|about|view-source|file|chrome-untrusted|devtools):/i
+const OTHER_SCHEME = /^(mailto|tel|sms|magnet|ftp):/i
+// 单个词的主机名：字母数字和连字符，不能全是数字
+const SINGLE_LABEL = /^(?!\d+$)[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/i
+
+// http/https 以外的地址只能用标签页接口打开
+export const isWebUrl = (url: string): boolean => /^(https?|mailto|tel|sms|magnet):/i.test(url)
+
+export function resolveInput(input: string, options: ResolveOptions = {}): ResolvedInput {
   const text = input.trim()
+  // 和地址栏一样：? 开头的一定是搜索
+  if (text.startsWith('?') || text.startsWith('？')) {
+    return { kind: 'search', query: text.slice(1).trim() }
+  }
   const search: ResolvedInput = { kind: 'search', query: text }
   if (!text) return search
+
+  if (!/\s/.test(text)) {
+    if (options.browserSchemes && BROWSER_SCHEME.test(text)) {
+      // about:blank、chrome://settings、file:///C:/ 等
+      if (/^about:/i.test(text) || /^[a-z-]+:\/\/./i.test(text) || /^view-source:./i.test(text)) {
+        return { kind: 'url', url: text }
+      }
+      return search
+    }
+    if (OTHER_SCHEME.test(text) && /^[a-z]+:./i.test(text)) {
+      try {
+        new URL(text)
+        return { kind: 'url', url: text }
+      } catch {
+        return search
+      }
+    }
+  }
+  if (/^javascript:/i.test(text)) return search
 
   if (HAS_SCHEME.test(text)) {
     try {
@@ -110,6 +149,9 @@ export function resolveInput(input: string): ResolvedInput {
   }
 
   const lowerHost = host.toLowerCase().replace(/\.$/, '')
+  // nas/、nas:5000、nas:5000/admin：单个词带端口或以 / 结尾，当作局域网里的机器
+  const rest = text.slice(authority.length)
+  if (SINGLE_LABEL.test(lowerHost) && (port || rest === '/')) return { kind: 'url', url: `http://${text}` }
   const isLocal =
     lowerHost === 'localhost' ||
     (lowerHost.includes('.') && LOCAL_SUFFIXES.has(lowerHost.split('.').pop() ?? ''))
@@ -124,4 +166,18 @@ export function resolveInput(input: string): ResolvedInput {
   if (!isKnownTld(labels[labels.length - 1])) return search
 
   return { kind: 'url', url: `https://${text}` }
+}
+
+// Ctrl+回车：和地址栏一样补上 www. 和 .com（已经有顶级域名的不补 .com）
+export function urlWithTld(input: string): string | null {
+  const text = input.trim().replace(/^https?:\/\//i, '')
+  if (!text || /\s/.test(text)) return null
+  const m = /^([^/?#:@]+)(:\d{1,5})?([/?#].*)?$/.exec(text)
+  if (!m) return null
+  let host = m[1].replace(/\.$/, '')
+  if (!host || /^[\d.]+$/.test(host) || host.split('.').some((label) => label === '')) return null
+  const labels = host.split('.')
+  if (labels.length < 2 || !isKnownTld(labels[labels.length - 1])) host += '.com'
+  if (labels.length === 1) host = 'www.' + host
+  return `https://${host}${m[2] ?? ''}${m[3] ?? ''}`
 }

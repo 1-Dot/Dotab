@@ -129,7 +129,7 @@ import { useShortcutsStore } from '../stores/shortcuts'
 import { useToastStore } from '../stores/toast'
 import { findSiteSearchPattern } from '../data/siteSearch'
 import { findKeyword } from '../data/keywords'
-import { resolveInput } from '../utils/url'
+import { isWebUrl, resolveInput, urlWithTld, type ResolvedInput } from '../utils/url'
 import { searchWeb } from '../utils/search'
 import { findCompletion } from '../utils/completion'
 import { evaluateExpression } from '../utils/calc'
@@ -143,7 +143,7 @@ import { useSuggestions } from '../composables/useSuggestions'
 import { useAnchoredPopup } from '../composables/useAnchoredPopup'
 import SuggestionList from './SuggestionList.vue'
 import type { SuggestionRow, UrlRow } from '../utils/suggest/rank'
-import { deleteHistoryUrl, openInNewTab, switchToTab } from '../utils/suggest/browser'
+import { deleteHistoryUrl, openInNewTab, openInThisTab, switchToTab } from '../utils/suggest/browser'
 import { findDirectJump } from '../utils/directJump'
 import { focusRequested } from '../utils/focusTakeover'
 import { findCodec, parseJsonInput, parseTimestamp, type JsonResult } from '../utils/devTools'
@@ -178,8 +178,19 @@ const selected = ref(-1)
 const previewing = computed(() => selected.value >= 0)
 const listDismissed = ref(false) // 按了 Esc，这次不再显示列表
 watch(searchQuery, (value) => {
-  if (selected.value < 0) typedQuery.value = value
+  // 行内补全把补出来的字也写进了输入框，那部分不算你打的
+  if (selected.value < 0 && !(inline.value && value === inline.value.full)) typedQuery.value = value
 })
+
+// --- 行内补全：像地址栏一样把常去的网址直接补进输入框，补出来的部分选中 ---
+// 接着打字会盖掉选中的部分，退格删掉它，回车打开，→ 或 End 收下
+interface InlineFill {
+  typed: string // 你打的字
+  full: string // 补全后输入框里的字
+  url: string
+}
+const inline = ref<InlineFill | null>(null)
+const inlineActive = computed(() => !!inline.value && !previewing.value && searchQuery.value === inline.value.full)
 
 const completion = computed(() => {
   if (uiStore.siteSearchContext || composing.value || previewing.value) return null
@@ -188,9 +199,7 @@ const completion = computed(() => {
 const activeShortcut = computed(() => (!dismissed.value && completion.value?.shortcut) || null)
 const ghostRest = computed(() => {
   if (!focused.value || dismissed.value || !caretAtEnd.value || previewing.value) return ''
-  if (completion.value?.rest) return completion.value.rest
-  const fill = activeAutofill.value
-  return fill ? fill.text.slice(searchQuery.value.length) : ''
+  return completion.value?.rest ?? ''
 })
 
 // --- 前缀关键词：yt、b 后面按空格直接进站内搜索 ---
@@ -442,13 +451,68 @@ const jump = computed(() => {
 })
 const sureJump = computed(() => (!previewing.value && jump.value?.sure ? jump.value : null))
 
-// 灰字补全常去的网址（快捷方式的补全、关键词、算式等优先）
-const activeAutofill = computed(() => {
-  if (dismissed.value || previewing.value || composing.value || uiStore.siteSearchContext) return null
-  if (completion.value?.shortcut || keywordSite.value || smart.value || jump.value) return null
+// 现在补进输入框的网址
+const activeAutofill = computed(() => (inlineActive.value && inline.value ? { text: inline.value.full, url: inline.value.url } : null))
+
+const selectInline = (fill: InlineFill) => {
+  void nextTick(() => {
+    const input = searchInputRef.value
+    if (!input || searchQuery.value !== fill.full || document.activeElement !== input) return
+    input.setSelectionRange(fill.typed.length, fill.full.length)
+    caretAtEnd.value = false
+  })
+}
+
+// 补全还没被动过：输入框里正好是补全的字，选中的正好是补出来的那段
+const inlineUntouched = () => {
+  const fill = inline.value
+  const input = searchInputRef.value
+  if (!fill || !input || searchQuery.value !== fill.full) return false
+  return input.selectionStart === fill.typed.length && input.selectionEnd === fill.full.length
+}
+
+const applyInline = (typed: string, fill: { text: string; url: string }) => {
+  const next: InlineFill = { typed, full: typed + fill.text.slice(typed.length), url: fill.url }
+  inline.value = next
+  searchQuery.value = next.full
+  selectInline(next)
+}
+
+// 推荐里有可以补全的网址时补进去（快捷方式的补全、关键词、算式、编号直达等优先）
+const maybeInline = () => {
   const fill = suggestions.autofill.value
-  return fill && fill.text.toLowerCase().startsWith(searchQuery.value.toLowerCase()) ? fill : null
-})
+  if (!fill || !focused.value || dismissed.value || previewing.value || composing.value) return
+  if (uiStore.siteSearchContext || sensitive.value) return
+  const current = inline.value
+  // 已经补过：只在还没被动过、补的东西变了时换掉
+  if (current) {
+    if (!inlineUntouched() || current.typed !== typedQuery.value) return
+    if (current.url === fill.url && current.full.toLowerCase() === fill.text.toLowerCase()) return
+  } else {
+    if (searchQuery.value !== typedQuery.value || !caretAtEnd.value) return
+  }
+  const typed = typedQuery.value
+  if (!typed || fill.text.length <= typed.length || !fill.text.toLowerCase().startsWith(typed.toLowerCase())) return
+  if (completion.value?.shortcut || keywordSite.value || jump.value) return
+  if (smart.value && !current) return
+  applyInline(typed, fill)
+}
+watch(() => suggestions.autofill.value, maybeInline)
+
+// 光标挪走了（→、End、点了一下）：补全的字算你收下了，回车仍然打开那个网址
+const settleInline = () => {
+  const fill = inline.value
+  if (!fill || searchQuery.value !== fill.full || inlineUntouched()) return
+  typedQuery.value = fill.full
+}
+
+// 退回你打的字，去掉补出来的部分
+const dropInline = () => {
+  const fill = inline.value
+  inline.value = null
+  if (fill && searchQuery.value === fill.full) searchQuery.value = fill.typed
+  dismissed.value = true
+}
 
 const allRows = computed<SuggestionRow[]>(() => {
   const rows = suggestions.rows.value
@@ -498,28 +562,53 @@ const select = (index: number) => {
 const restoreTyped = () => {
   if (selected.value < 0) return
   selected.value = -1
-  searchQuery.value = typedQuery.value
+  // 选推荐之前有行内补全的，连补全一起还原
+  const fill = inline.value
+  if (fill && fill.typed === typedQuery.value) {
+    searchQuery.value = fill.full
+    selectInline(fill)
+  } else {
+    searchQuery.value = typedQuery.value
+  }
 }
 
 // 预览的文字当成你打的，接着编辑
 const commitPreview = () => {
   if (selected.value < 0) return
   selected.value = -1
+  inline.value = null
   typedQuery.value = searchQuery.value
 }
 
 const leavePage = () => {
   selected.value = -1
+  inline.value = null
   searchQuery.value = ''
   pastedLink.value = null
 }
 
-const activateRow = (row: SuggestionRow, newTab = false) => {
+// 打开网址：chrome://、about:、file:// 这类网页里跳不过去，改用标签页接口
+const go = (url: string, newTab = false) => {
+  if (newTab) {
+    openInNewTab(url, true)
+    return
+  }
+  leavePage()
+  if (isWebUrl(url)) {
+    window.location.href = url
+    return
+  }
+  void openInThisTab(url).then((ok) => {
+    if (!ok) toastStore.show('这个地址只能在地址栏里打开')
+  })
+}
+
+const activateRow = (row: SuggestionRow, newTab = false, foreground = false) => {
   if (row.kind === 'search') {
     const site = uiStore.siteSearchContext
     if (site) {
       const url = site.urlTemplate.replace('{query}', encodeURIComponent(row.text))
-      if (newTab) return openInNewTab(url)
+      if (newTab) return openInNewTab(url, foreground)
       leavePage()
       uiStore.clearSiteSearch()
       window.location.href = url
@@ -530,7 +619,7 @@ const activateRow = (row: SuggestionRow, newTab = false) => {
     return
   }
   if (newTab) {
-    openInNewTab(row.url)
+    openInNewTab(row.url, foreground)
     return
   }
   if (row.kind === 'url' && row.source === 'tab' && row.tabId !== undefined && row.windowId !== undefined) {
@@ -548,10 +637,11 @@ const activateRow = (row: SuggestionRow, newTab = false) => {
 
 // 从浏览记录里删掉这一条（地址栏里的 Shift+Delete）
 const removeRow = (row: UrlRow) => {
-  if (row.source !== 'history') return
+  if (!row.inHistory) return
   const index = allRows.value.findIndex((r) => r.key === row.key)
   if (index === selected.value) restoreTyped()
-  void deleteHistoryUrl(row.url).then((ok) => {
+  void Promise.all(suggestions.historyUrlsFor(row.url).map((url) => deleteHistoryUrl(url))).then((done) => {
+    const ok = done.every(Boolean)
     if (ok) suggestions.forget(row.url)
     else toastStore.show('没能从浏览记录中删除')
   })
@@ -577,11 +667,12 @@ const clipVisible = computed(
   () => !!clip.link.value && !searchQuery.value && !uiStore.siteSearchContext && !composing.value,
 )
 const clipShort = computed(() => (clip.link.value ? shortLink(clip.link.value, 28) : ''))
-const openClipLink = () => {
+const openClipLink = (newTab = false) => {
   const href = clip.link.value
   if (!href) return
   clip.dismiss()
-  window.location.href = href
+  if (newTab) openInNewTab(href, true)
+  else window.location.href = href
 }
 
 const hintVisible = computed(
@@ -622,6 +713,7 @@ const updateCaret = () => {
   const input = searchInputRef.value
   if (!input) return
   caretAtEnd.value = input.selectionStart === input.value.length && input.selectionEnd === input.value.length
+  settleInline()
 }
 
 const handleInput = (event: Event) => {
@@ -630,9 +722,23 @@ const handleInput = (event: Event) => {
   // 删除时不重新补全，免得删一个字又补回来
   dismissed.value = inputType.startsWith('delete')
   selected.value = -1
+  const previous = inline.value
+  inline.value = null
   typedQuery.value = searchQuery.value
   listDismissed.value = false
   updateCaret()
+  // 打的字正好是补全里接下来的字：补全留着，不等浏览记录重新查，免得一闪
+  const value = searchQuery.value
+  if (
+    previous &&
+    inputType === 'insertText' &&
+    caretAtEnd.value &&
+    value.length > previous.typed.length &&
+    value.length < previous.full.length &&
+    previous.full.toLowerCase().startsWith(value.toLowerCase())
+  ) {
+    applyInline(value, { text: previous.full, url: previous.url })
+  }
 
   // 粘贴进来的文字里有链接就记下；之后再打字就不算了
   pastedInput.value = inputType === 'insertFromPaste' || inputType === 'insertFromDrop'
@@ -658,6 +764,7 @@ const handleInput = (event: Event) => {
 const onCompositionEnd = () => {
   composing.value = false
   updateCaret()
+  maybeInline()
 }
 
 // 设置里打开了“光标进搜索框”，并且这一页是换过来的新标签页：直接把光标放进来
@@ -736,7 +843,7 @@ const handleKeydown = (event: KeyboardEvent) => {
     }
     if (event.key === 'Delete' && event.shiftKey && previewing.value) {
       const row = rows[selected.value]
-      if (row?.kind === 'url' && row.source === 'history') {
+      if (row?.kind === 'url' && row.inHistory) {
         event.preventDefault()
         removeRow(row)
       }
@@ -746,33 +853,49 @@ const handleKeydown = (event: KeyboardEvent) => {
   if (previewing.value && ['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) commitPreview()
 
   switch (event.key) {
-    case 'Enter':
+    case 'Enter': {
       event.preventDefault()
+      // Ctrl+回车：和地址栏一样补上 www. 和 .com
+      if (event.ctrlKey && !event.altKey && !event.metaKey && !uiStore.siteSearchContext) {
+        const typed = inlineActive.value && inline.value ? inline.value.typed : searchQuery.value
+        const url = urlWithTld(typed)
+        if (url) {
+          go(url, event.shiftKey)
+          return
+        }
+      }
+      // Alt+回车（Mac 上 ⌘+回车）：在新标签页打开
+      const newTab = event.altKey || event.metaKey
       if (previewing.value) {
         const row = rows[selected.value]
-        if (row) activateRow(row, !plain || event.shiftKey)
+        if (row) activateRow(row, newTab || event.shiftKey, newTab)
+        return
+      }
+      if (inlineActive.value && inline.value) {
+        go(inline.value.url, newTab)
         return
       }
       // 编号直达；Shift+回车照常搜索
       if (sureJump.value && !event.shiftKey) {
-        activateRow({ kind: 'jump', key: '', url: sureJump.value.url, label: '', target: '' }, !plain)
+        activateRow({ kind: 'jump', key: '', url: sureJump.value.url, label: '', target: '' }, newTab, newTab)
         return
       }
-      if (event.shiftKey && plain && jump.value) {
-        performSearch({ ignoreLink: true })
+      if (event.shiftKey && jump.value) {
+        performSearch({ ignoreLink: true, newTab })
         return
       }
       // 输入框空着时回车打开刚复制的链接
-      if (plain && !event.shiftKey && clipVisible.value) {
-        openClipLink()
+      if (!event.shiftKey && clipVisible.value) {
+        openClipLink(newTab)
         return
       }
-      if (event.shiftKey && plain && current?.kind === 'link') {
-        performSearch({ ignoreLink: true })
+      if (event.shiftKey && current?.kind === 'link') {
+        performSearch({ ignoreLink: true, newTab })
         return
       }
-      performSearch()
+      performSearch({ newTab })
       return
+    }
     case 'Tab':
       if (!plain || event.shiftKey) return
       if (current?.kind === 'json') {
@@ -826,9 +949,6 @@ const handleKeydown = (event: KeyboardEvent) => {
         if (activeShortcut.value) {
           event.preventDefault()
           searchQuery.value = activeShortcut.value.name
-        } else if (activeAutofill.value) {
-          event.preventDefault()
-          searchQuery.value = activeAutofill.value.text
         }
       }
       return
@@ -849,8 +969,9 @@ const handleKeydown = (event: KeyboardEvent) => {
       }
       return
     case 'Escape':
+      // 先还原：预览的推荐 → 你打的字，补出来的字 → 去掉；再按一下清空
       if (previewing.value) restoreTyped()
-      else if (listVisible.value || jsonVisible.value) listDismissed.value = true
+      else if (inlineActive.value && inlineUntouched()) dropInline()
       else if (qrOpen.value) qrOpen.value = false
       else if (ghostRest.value) dismissed.value = true
       else if (uiStore.siteSearchContext) uiStore.clearSiteSearch()
@@ -873,12 +994,14 @@ const copyText = (value: string, message?: string) => {
     .catch(() => toastStore.show(`结果是 ${value}，没能写入剪贴板`))
 }
 
-const performSearch = (options: { ignoreLink?: boolean } = {}) => {
+const performSearch = (options: { ignoreLink?: boolean; newTab?: boolean } = {}) => {
+  const newTab = !!options.newTab
   if (searchQuery.value.trim() === '') return
 
   // 站内搜索模式
   if (uiStore.siteSearchContext) {
     const url = uiStore.siteSearchContext.urlTemplate.replace('{query}', encodeURIComponent(searchQuery.value.trim()))
+    if (newTab) return openInNewTab(url, true)
     searchQuery.value = ''
     uiStore.clearSiteSearch()
     window.location.href = url
@@ -910,39 +1033,37 @@ const performSearch = (options: { ignoreLink?: boolean } = {}) => {
   }
   // 粘贴的文字里有链接：打开链接
   if (current?.kind === 'link' && !options.ignoreLink) {
-    searchQuery.value = ''
-    pastedLink.value = null
-    window.location.href = current.href
+    go(current.href, newTab)
     return
   }
 
   // 补全命中了快捷方式：直接打开
   if (activeShortcut.value) {
     const shortcut = activeShortcut.value
+    if (newTab) return openInNewTab(shortcut.url, true)
     uiStore.setActiveShortcut(shortcut.id)
     searchQuery.value = ''
     window.location.href = shortcut.url
     return
   }
 
-  // 灰字补全的常去网址：直接打开
+  // 补进输入框的常去网址：直接打开
   if (activeAutofill.value && !options.ignoreLink) {
-    const url = activeAutofill.value.url
-    searchQuery.value = ''
-    window.location.href = url
+    go(activeAutofill.value.url, newTab)
     return
   }
 
   const query = searchQuery.value
-  searchQuery.value = ''
-  pastedLink.value = null
-  if (options.ignoreLink) {
-    searchWeb(query.trim())
+  const resolved: ResolvedInput = options.ignoreLink
+    ? { kind: 'search', query: query.trim() }
+    : resolveInput(query, { browserSchemes: true })
+  if (resolved.kind === 'url') {
+    go(resolved.url, newTab)
     return
   }
-  const resolved = resolveInput(query)
-  if (resolved.kind === 'url') window.location.href = resolved.url
-  else searchWeb(resolved.query)
+  if (!resolved.query) return
+  if (!newTab) leavePage()
+  searchWeb(resolved.query, newTab)
 }
 
 defineExpose({

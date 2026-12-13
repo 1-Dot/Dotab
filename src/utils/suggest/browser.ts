@@ -34,7 +34,7 @@ interface ChromeLike {
   tabs?: {
     query(info: Record<string, unknown>): Promise<{ id?: number; windowId: number; url?: string; title?: string }[]>
     getCurrent(): Promise<{ id?: number } | undefined>
-    update(id: number, props: { active: boolean }): Promise<unknown>
+    update(id: number, props: { active?: boolean; url?: string }): Promise<unknown>
     remove(id: number): Promise<void>
     create(props: { url: string; active: boolean }): Promise<unknown>
   }
@@ -129,11 +129,24 @@ export async function switchToTab(tab: TabEntry): Promise<boolean> {
   return true
 }
 
-// Ctrl 或中键点：在后台新标签页打开，和浏览器里点链接一样
-export function openInNewTab(url: string) {
+// Ctrl 或中键点：在后台新标签页打开，和浏览器里点链接一样；Alt+回车在前台打开
+export function openInNewTab(url: string, active = false) {
   const tabs = api().tabs
-  if (tabs) void tabs.create({ url, active: false }).catch(() => window.open(url, '_blank', 'noopener'))
+  if (tabs) void tabs.create({ url, active }).catch(() => window.open(url, '_blank', 'noopener'))
   else window.open(url, '_blank', 'noopener')
+}
+
+// chrome://、about:、file:// 这类地址网页里不能直接跳，要用标签页接口在这个标签页打开
+export async function openInThisTab(url: string): Promise<boolean> {
+  const tabs = api().tabs
+  const own = await ownTabId()
+  if (!tabs || own === null) return false
+  try {
+    await tabs.update(own, { url })
+    return true
+  } catch {
+    return false
+  }
 }
 
 // --- 默认搜索引擎是哪个 ---

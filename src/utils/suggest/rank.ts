@@ -30,6 +30,7 @@ export interface UrlRow {
   tabId?: number
   windowId?: number
   inHistory: boolean // 能从浏览记录里删掉
+  bookmarked: boolean // 也在收藏夹里（标签页优先显示时仍然标个星）
   score: number
 }
 
@@ -39,6 +40,10 @@ export interface SearchRow {
   text: string
   detail?: string
   image?: string
+  color?: string
+  prefix?: string
+  shown?: string
+  answer?: boolean
 }
 
 // 编号直达（BV 号、owner/repo 等），排在最前面
@@ -124,17 +129,23 @@ export function matchQuality(query: string, url: string, title: string): number 
 
 const DAY = 24 * 3600 * 1000
 
-function frecency(c: Merged, now: number): number {
-  let score = Math.log2(1 + c.visitCount) * 8 + Math.min(c.typedCount, 5) * 12
+// 常用程度，参考 Chrome 地址栏的做法：
+// - 亲手在地址栏输入过的次数比点链接进去的次数重要得多
+// - 次数取对数，去过 1000 次的不会把其他一切压下去
+// - 越久没去分越低（两周减半，但最多降到四成），只看次数不看时间的话老网页会一直霸榜
+// - 打开着的标签页、收藏夹、Dotab 快捷方式再加分；打开着的标签页加得多，免得被挤出列表
+export function frecency(c: Pick<Merged, 'visitCount' | 'typedCount' | 'lastVisit' | 'sources'>, now: number): number {
+  const often = Math.log2(1 + c.typedCount) * 22 + Math.log2(1 + c.visitCount) * 8
+  let recency = 0.6
   if (c.lastVisit) {
-    const age = now - c.lastVisit
-    if (age < DAY) score += 15
-    else if (age < 7 * DAY) score += 8
-    else if (age < 30 * DAY) score += 3
+    const days = Math.max(0, now - c.lastVisit) / DAY
+    recency = 0.4 + 0.6 * Math.pow(0.5, days / 14)
   }
+  let score = often * recency
+  if (c.lastVisit && now - c.lastVisit < DAY) score += 6
   if (c.sources.has('shortcut')) score += 25
   if (c.sources.has('bookmark')) score += 20
-  if (c.sources.has('tab')) score += 10
+  if (c.sources.has('tab')) score += 30
   return score
 }
 
@@ -190,6 +201,7 @@ export function rankUrls(query: string, list: UrlCandidate[], now = Date.now()):
       tabId: m.tabId,
       windowId: m.windowId,
       inHistory: m.sources.has('history'),
+      bookmarked: m.sources.has('bookmark'),
       score: quality + base,
     })
   }
@@ -247,7 +259,7 @@ export function buildRows(
 ): SuggestionRow[] {
   const searchRows: SearchRow[] = searches
     .filter((s) => s.kind === 'search' && s.text.trim().toLowerCase() !== query.trim().toLowerCase())
-    .map((s) => ({ kind: 'search', key: 's:' + s.text.toLowerCase(), text: s.text, detail: s.detail, image: s.image }))
+    .map(({ kind: _kind, title: _title, ...rest }) => ({ ...rest, kind: 'search', key: 's:' + rest.text.toLowerCase() }))
   const urlLimit = searchRows.length ? maxUrls : maxRows
   let urlRows = urls.slice(0, urlLimit)
 

@@ -23,7 +23,7 @@ export interface SuggestSettings {
   tabs: boolean // 已打开的标签页
   bookmarks: boolean // 收藏夹
   history: boolean // 浏览过的网页（不含搜索结果页）
-  autofill: boolean // 像地址栏一样把常去的网址补全成灰字
+  autofill: boolean // 像地址栏一样把常去的网址直接补进输入框
 }
 
 export const defaultSuggest = (): SuggestSettings => ({
