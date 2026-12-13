@@ -1,5 +1,6 @@
 import { parseSettings, type SettingsState } from '../stores/settings'
 import { parseShortcuts, type Shortcut } from '../stores/shortcuts'
+import { parseReadLater, type ReadLaterItem } from '../stores/readLater'
 
 // 多设备同步要传的内容。chrome.storage.sync 总共只有 100KB 左右，单个键 8KB，
 // 所以图片（上传的头像、背景图、上传的图标）都不同步，只留在这台电脑上。
@@ -8,11 +9,13 @@ export interface SyncPayload {
   v: 1
   settings: Partial<SettingsState>
   shortcuts: Shortcut[]
+  // 稍后读架。旧版本推上来的数据没有这一项，这时保留这台电脑自己的
+  readLater?: ReadLaterItem[]
 }
 
 const isLocalImage = (value: string | undefined) => !!value && value.startsWith('data:')
 
-export function buildPayload(settings: SettingsState, shortcuts: Shortcut[]): SyncPayload {
+export function buildPayload(settings: SettingsState, shortcuts: Shortcut[], readLater: ReadLaterItem[] = []): SyncPayload {
   const { avatarUrl, backgroundLight, backgroundDark, ...rest } = settings
   const synced: Partial<SettingsState> = { ...rest }
   if (!isLocalImage(avatarUrl)) synced.avatarUrl = avatarUrl
@@ -24,6 +27,7 @@ export function buildPayload(settings: SettingsState, shortcuts: Shortcut[]): Sy
     shortcuts: shortcuts.map(({ faviconFile: _file, customFavicon, ...item }) =>
       customFavicon && !isLocalImage(customFavicon) ? { ...item, customFavicon } : item,
     ),
+    readLater: readLater.map(({ id, url, title, addedAt }) => ({ id, url, title, addedAt })),
   }
 }
 
@@ -32,7 +36,8 @@ export function mergePayload(
   remote: SyncPayload,
   localSettings: SettingsState,
   localShortcuts: Shortcut[],
-): { settings: SettingsState; shortcuts: Shortcut[] } {
+  localReadLater: ReadLaterItem[] = [],
+): { settings: SettingsState; shortcuts: Shortcut[]; readLater: ReadLaterItem[] } {
   const settings = parseSettings({
     ...localSettings,
     ...remote.settings,
@@ -48,7 +53,8 @@ export function mergePayload(
     const local = byId.get(item.id) ?? byUrl.get(item.url)
     return local && isLocalImage(local.customFavicon) ? { ...item, customFavicon: local.customFavicon } : item
   })
-  return { settings, shortcuts }
+  const readLater = Array.isArray(remote.readLater) ? parseReadLater(remote.readLater) : localReadLater
+  return { settings, shortcuts, readLater }
 }
 
 export function parsePayload(raw: unknown): SyncPayload | null {

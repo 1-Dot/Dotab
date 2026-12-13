@@ -4,7 +4,8 @@
       <UserGreeting />
       <SearchBox ref="searchBoxRef" @focus-grid="focusGridItem(0)" />
       <TransitionGroup ref="gridRef" tag="div" name="shortcut" class="shortcuts-grid"
-        :class="{ 'is-reordering': drag.active, 'is-link-over': linkOver }" @keydown="onGridKeydown">
+        :class="{ 'is-reordering': drag.active, 'is-link-over': linkOver }" @keydown="onGridKeydown"
+        @before-leave="pinForLeave">
         <ShortcutItem v-for="shortcut in displayShortcuts" :key="shortcut.id" :shortcut="shortcut"
           :data-shortcut-id="shortcut.id" :class="{
             'is-drag-placeholder': drag.active && drag.id === shortcut.id,
@@ -46,6 +47,8 @@
       </div>
     </Teleport>
 
+    <ReadLaterShelf :link-dragging="linkDragging" :over="shelfOver" />
+
     <ToastHost />
   </div>
 </template>
@@ -65,6 +68,15 @@ import { scanQrCode } from './utils/qrScan'
 import { qrWebLink } from './utils/linkText'
 import ContextMenu from './components/ContextMenu.vue'
 import ToastHost from './components/ToastHost.vue'
+import ReadLaterShelf from './components/ReadLaterShelf.vue'
+import {
+  STORAGE_KEY as READ_LATER_KEY,
+  parseReadLater,
+  displayTitle as readLaterTitle,
+  useReadLaterStore,
+} from './stores/readLater'
+import { titleFromDropHtml } from './utils/dropTitle'
+import { pinForLeave } from './utils/pinLeave'
 
 import { useUiStore } from './stores/ui'
 import {
@@ -96,6 +108,7 @@ const uiStore = useUiStore()
 const settingsStore = useSettingsStore()
 const shortcutsStore = useShortcutsStore()
 const toastStore = useToastStore()
+const readLaterStore = useReadLaterStore()
 
 // --- 深浅色、强调色和自定义背景 ---
 const { isDark } = useTheme()
@@ -138,6 +151,7 @@ useSync()
 const stopSync = onExternalChange((key, value) => {
   if (key === SHORTCUTS_KEY) void shortcutsStore.replaceAll(parseShortcuts(value), false)
   if (key === SETTINGS_KEY) settingsStore.replaceAll(parseSettings(value))
+  if (key === READ_LATER_KEY) void readLaterStore.replaceAll(parseReadLater(value), false)
 })
 onUnmounted(stopSync)
 
@@ -147,7 +161,7 @@ const { contextMenu, openContextMenu, closeContextMenu } = useContextMenu<Shortc
 const onPageContextMenu = (event: MouseEvent) => {
   if (event.defaultPrevented || isModalOpen()) return
   const target = event.target as HTMLElement
-  if (target.closest('input, textarea, a, button, dialog, [popover], .context-menu, .search-box-wrapper, .shortcut-item-wrapper')) return
+  if (target.closest('input, textarea, a, button, dialog, [popover], .context-menu, .search-box-wrapper, .shortcut-item-wrapper, .read-later')) return
   event.preventDefault()
   openContextMenu(event, null)
 }
@@ -384,7 +398,16 @@ const onWindowPaste = (event: ClipboardEvent) => {
 
 // --- 拖进图片识图、拖进链接加快捷方式 ---
 const linkOver = ref(false)
+// 拖着链接时底部出现稍后读架，停在架子上就放进稍后读
+const linkDragging = ref(false)
+const shelfOver = ref(false)
 let dragDepth = 0
+
+const resetLinkDrag = () => {
+  linkOver.value = false
+  linkDragging.value = false
+  shelfOver.value = false
+}
 
 const dragKind = (event: DragEvent): 'image' | 'link' | null => {
   const dt = event.dataTransfer
@@ -408,7 +431,7 @@ const onWindowDragEnter = () => {
 
 const onWindowDragLeave = () => {
   dragDepth = Math.max(dragDepth - 1, 0)
-  if (dragDepth === 0) linkOver.value = false
+  if (dragDepth === 0) resetLinkDrag()
 }
 
 const onWindowDragOver = (event: DragEvent) => {
@@ -416,7 +439,37 @@ const onWindowDragOver = (event: DragEvent) => {
   const kind = dragKind(event)
   if (!kind) return
   event.preventDefault()
-  linkOver.value = kind === 'link'
+  const overShelf = kind === 'link' && !!(event.target as HTMLElement | null)?.closest?.('.read-later')
+  linkDragging.value = kind === 'link'
+  shelfOver.value = overShelf
+  linkOver.value = kind === 'link' && !overShelf
+}
+
+const shortReadLaterTitle = (title: string) => (title.length > 24 ? `${title.slice(0, 24)}…` : title)
+
+const addToReadLater = async (raw: string, title: string) => {
+  const result = await readLaterStore.add(raw, title)
+  if (result.status === 'invalid') {
+    toastStore.show('只能把网页链接放进稍后读')
+  } else if (result.status === 'failed') {
+    toastStore.show('没能放进稍后读，存储出了问题')
+  } else if (result.status === 'exists') {
+    toastStore.show(`“${shortReadLaterTitle(readLaterTitle(result.item))}”已经在稍后读里了`)
+  } else {
+    const { item, dropped } = result
+    toastStore.show(
+      dropped
+        ? `已放进稍后读，最早的“${shortReadLaterTitle(readLaterTitle(dropped))}”被挤出去了`
+        : `已放进稍后读“${shortReadLaterTitle(readLaterTitle(item))}”`,
+      {
+        actionLabel: '撤销',
+        action: async () => {
+          await readLaterStore.remove(item.id)
+          if (dropped) await readLaterStore.restore(dropped, 0)
+        },
+      },
+    )
+  }
 }
 
 const addLink = (raw: string) => {
@@ -446,8 +499,9 @@ const addLink = (raw: string) => {
 
 const onWindowDrop = (event: DragEvent) => {
   dragDepth = 0
-  const wasLink = linkOver.value
-  linkOver.value = false
+  const wasLink = linkDragging.value
+  const toShelf = shelfOver.value
+  resetLinkDrag()
   if (isModalOpen()) return
   const dt = event.dataTransfer
   if (!dt) return
@@ -462,8 +516,16 @@ const onWindowDrop = (event: DragEvent) => {
   if (kind === 'link' || wasLink) {
     event.preventDefault()
     const url = (dt.getData('text/uri-list') || '').split(/\r?\n/).find((line) => line && !line.startsWith('#'))
-    if (url) addLink(url)
+    if (!url) return
+    if (toShelf) void addToReadLater(url, titleFromDropHtml(dt.getData('text/html'), url))
+    else addLink(url)
   }
+}
+
+// 在页面里拖起又放回原处（或按 Esc）时，收起落点
+const onWindowDragEnd = () => {
+  dragDepth = 0
+  resetLinkDrag()
 }
 
 onMounted(() => {
@@ -473,6 +535,7 @@ onMounted(() => {
   window.addEventListener('dragleave', onWindowDragLeave)
   window.addEventListener('dragover', onWindowDragOver)
   window.addEventListener('drop', onWindowDrop)
+  window.addEventListener('dragend', onWindowDragEnd)
 })
 
 onUnmounted(() => {
@@ -482,6 +545,7 @@ onUnmounted(() => {
   window.removeEventListener('dragleave', onWindowDragLeave)
   window.removeEventListener('dragover', onWindowDragOver)
   window.removeEventListener('drop', onWindowDrop)
+  window.removeEventListener('dragend', onWindowDragEnd)
 })
 </script>
 
@@ -494,7 +558,7 @@ onUnmounted(() => {
   flex-direction: column;
   align-items: center;
   justify-content: center; // 新增：使内容垂直居中
-  padding-bottom: 20px;
+  padding-bottom: calc(20px + var(--shelf-space, 0px));
   width: 100%;
   background-color: transparent; // 背景由 body 控制，支持自定义背景
   overflow-x: hidden;
@@ -567,6 +631,20 @@ onUnmounted(() => {
   // 新加入（拖进链接、撤销删除）的图标弹出来
   > .shortcut-enter-active {
     animation: shortcut-born 0.45s cubic-bezier(0.34, 1.56, 0.64, 1);
+  }
+
+  // 删除的图标原地缩小淡出（位置在离开前钉住），其余图标同时平滑补位
+  > .shortcut-leave-active {
+    transition:
+      opacity 0.16s ease-in,
+      transform 0.16s ease-in;
+    pointer-events: none;
+    z-index: 0;
+  }
+
+  > .shortcut-leave-to {
+    opacity: 0;
+    transform: scale(0.6);
   }
 
   &.is-link-over {

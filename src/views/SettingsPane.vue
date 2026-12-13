@@ -231,6 +231,7 @@ import {
   type ThemeMode,
 } from '../stores/settings'
 import { useShortcutsStore } from '../stores/shortcuts'
+import { useReadLaterStore } from '../stores/readLater'
 import { useToastStore } from '../stores/toast'
 import { ACCENTS, AUTO_ACCENT } from '../data/accents'
 import { ENGINES, engineById, type EngineId } from '../data/searchEngines'
@@ -244,6 +245,7 @@ import { backupFileName, createBackup, parseBackup, type BackupFile } from '../u
 const uiStore = useUiStore()
 const settingsStore = useSettingsStore()
 const shortcutsStore = useShortcutsStore()
+const readLaterStore = useReadLaterStore()
 const toastStore = useToastStore()
 
 type SectionId = 'me' | 'look' | 'bg' | 'search' | 'data' | 'about'
@@ -599,7 +601,7 @@ function downloadBackup(backup: BackupFile) {
 
 const exportBackup = async () => {
   await applyNow()
-  downloadBackup(createBackup(settingsStore.$state, shortcutsStore.shortcuts))
+  downloadBackup(createBackup(settingsStore.$state, shortcutsStore.shortcuts, readLaterStore.items))
 }
 
 const importBackup = async (event: Event) => {
@@ -615,15 +617,18 @@ const importBackup = async (event: Event) => {
   await close({ silent: true })
   const previousSettings = JSON.parse(JSON.stringify(settingsStore.$state))
   const previousShortcuts = shortcutsStore.shortcuts.slice()
+  const previousReadLater = readLaterStore.items.slice()
   const ok =
     (await settingsStore.applySettings(parsed.settings)) && (await shortcutsStore.replaceAll(parsed.shortcuts))
   if (!ok) return
+  if (parsed.readLater) await readLaterStore.replaceAll(parsed.readLater)
   toastStore.show(`已导入备份，共 ${parsed.shortcuts.length} 个快捷方式`, {
     actionLabel: '撤销',
     duration: 8000,
     action: () => {
       void settingsStore.applySettings(previousSettings)
       void shortcutsStore.replaceAll(previousShortcuts)
+      if (parsed.readLater) void readLaterStore.replaceAll(previousReadLater)
     },
   })
 }

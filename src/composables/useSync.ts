@@ -1,6 +1,7 @@
 import { onUnmounted, ref, watch } from 'vue'
 import { useSettingsStore, type SettingsState } from '../stores/settings'
 import { useShortcutsStore } from '../stores/shortcuts'
+import { useReadLaterStore } from '../stores/readLater'
 import { useToastStore } from '../stores/toast'
 import {
   buildPayload,
@@ -113,6 +114,7 @@ async function readRemote(area: SyncArea): Promise<{ meta: Meta; payload: SyncPa
 export function useSync() {
   const settingsStore = useSettingsStore()
   const shortcutsStore = useShortcutsStore()
+  const readLaterStore = useReadLaterStore()
   const toastStore = useToastStore()
 
   let knownHash = '' // 最后一次推上去或拉下来的内容，相同就不再推
@@ -121,7 +123,9 @@ export function useSync() {
   let quotaWarned = false
 
   const currentText = () =>
-    JSON.stringify(buildPayload(settingsStore.$state as SettingsState, shortcutsStore.shortcuts))
+    JSON.stringify(
+      buildPayload(settingsStore.$state as SettingsState, shortcutsStore.shortcuts, readLaterStore.items),
+    )
 
   const push = async () => {
     const area = syncArea()
@@ -179,12 +183,18 @@ export function useSync() {
   }
 
   const apply = async (payload: SyncPayload, hash: string) => {
-    const merged = mergePayload(payload, settingsStore.$state as SettingsState, shortcutsStore.shortcuts)
+    const merged = mergePayload(
+      payload,
+      settingsStore.$state as SettingsState,
+      shortcutsStore.shortcuts,
+      readLaterStore.items,
+    )
     applying = true
     knownHash = hash
     try {
       await settingsStore.applySettings(merged.settings)
       await shortcutsStore.replaceAll(merged.shortcuts)
+      await readLaterStore.replaceAll(merged.readLater)
     } finally {
       applying = false
     }
@@ -213,6 +223,7 @@ export function useSync() {
     if (!area) return
     const previousSettings = JSON.parse(JSON.stringify(settingsStore.$state)) as SettingsState
     const previousShortcuts = shortcutsStore.shortcuts.slice()
+    const previousReadLater = readLaterStore.items.slice()
     const remote = await readRemote(area).catch(() => null)
     if (remote && remote.meta.hash !== hashText(currentText())) {
       await apply(remote.payload, remote.meta.hash)
@@ -224,6 +235,7 @@ export function useSync() {
           // 撤销后把这台电脑原来的内容推上去
           void settingsStore.applySettings(previousSettings)
           void shortcutsStore.replaceAll(previousShortcuts)
+          void readLaterStore.replaceAll(previousReadLater)
         },
       })
       return
@@ -240,6 +252,7 @@ export function useSync() {
   // 本地有改动就（稍后）推上去
   const stopSettings = watch(() => settingsStore.$state, schedulePush, { deep: true })
   const stopShortcuts = watch(() => shortcutsStore.shortcuts, schedulePush, { deep: true })
+  const stopReadLater = watch(() => readLaterStore.items, schedulePush, { deep: true })
 
   const onChanged = (changes: Record<string, StorageChange>, area: string) => {
     if (area !== 'sync' || !syncEnabled.value || !(META_KEY in changes)) return
@@ -256,6 +269,7 @@ export function useSync() {
     api?.removeListener(onChanged)
     stopSettings()
     stopShortcuts()
+    stopReadLater()
     clearTimeout(timer)
   })
 

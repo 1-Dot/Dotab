@@ -83,7 +83,7 @@ onUnmounted(clearTimer)
 .toast {
   // 覆盖 popover 的默认样式
   position: fixed;
-  inset: auto 0 28px 0;
+  inset: auto 0 calc(28px + var(--shelf-space, 0px)) 0;
   margin: 0 auto;
   width: fit-content;
   max-width: calc(100vw - 40px);

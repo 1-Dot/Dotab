@@ -38,6 +38,18 @@ describe('sync payload', () => {
     expect(merged.shortcuts[0].customFavicon).toBe('data:image/png;base64,CCC')
   })
 
+  it('syncs the read-later shelf and keeps local when the remote has none', () => {
+    const item = { id: 'r1', url: 'https://example.com/a', title: 'A', addedAt: 1 }
+    const local = { id: 'r2', url: 'https://example.com/b', title: 'B', addedAt: 2 }
+    const remote = buildPayload(settings, [], [item])
+    expect(remote.readLater).toEqual([item])
+    expect(mergePayload(remote, settings, [], [local]).readLater).toEqual([item])
+    const empty = buildPayload(settings, [], [])
+    expect(mergePayload(empty, settings, [], [local]).readLater).toEqual([])
+    const old = { v: 1 as const, settings: {}, shortcuts: [] }
+    expect(mergePayload(old, settings, [], [local]).readLater).toEqual([local])
+  })
+
   it('splits and joins chunks', () => {
     const text = 'x'.repeat(5000)
     const chunks = splitChunks(text, 2400)

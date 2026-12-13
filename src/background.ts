@@ -1,11 +1,16 @@
 // 扩展的后台脚本：工具栏上点 Dotab 图标，或在网页上右键“添加到 Dotab”，
 // 把当前页（右键在链接上时是那个链接）存成快捷方式。已经打开的新标签页会自动出现新图标。
+// 右键“放进 Dotab 稍后读”则放到新标签页底部的稍后读架上。
 import { nameFromUrl } from './utils/shortcutName'
 import { engineOfResultsUrl } from './data/searchEngines'
 
 // 和 stores/shortcuts.ts 的 STORAGE_KEY 一样。这里不引入 store，免得把 Vue 打进后台脚本
 const SHORTCUTS_KEY = 'dotab-shortcuts'
 const MENU_ID = 'dotab-add'
+// 和 stores/readLater.ts 的 STORAGE_KEY、MAX_ITEMS 一样
+const READ_LATER_KEY = 'dotab-read-later'
+const READ_LATER_MAX = 30
+const READ_LATER_MENU_ID = 'dotab-read-later'
 
 // 和 utils/suggest/browser.ts 的 LEARNED_ENGINE_KEY 一样
 const ENGINE_KEY = 'dotab-search-engine'
@@ -55,6 +60,22 @@ const isWebUrl = (url: string | undefined): url is string => !!url && /^https?:\
 const labelFor = (url: string): string => nameFromUrl(url) ?? new URL(url).hostname
 
 type Result = 'added' | 'exists' | 'invalid' | 'failed'
+type Target = 'shortcut' | 'readLater'
+
+async function addReadLater(url: string | undefined, title: string): Promise<Result> {
+  if (!isWebUrl(url)) return 'invalid'
+  try {
+    const href = new URL(url).href
+    const stored = await chrome.storage.local.get([READ_LATER_KEY])
+    const list = Array.isArray(stored[READ_LATER_KEY]) ? (stored[READ_LATER_KEY] as { url?: string }[]) : []
+    if (list.some((item) => item?.url === href)) return 'exists'
+    const next = [...list, { id: crypto.randomUUID(), url: href, title: title.trim().slice(0, 200), addedAt: Date.now() }]
+    await chrome.storage.local.set({ [READ_LATER_KEY]: next.slice(-READ_LATER_MAX) })
+    return 'added'
+  } catch {
+    return 'failed'
+  }
+}
 
 async function addShortcut(url: string | undefined): Promise<Result> {
   if (!isWebUrl(url)) return 'invalid'
@@ -74,10 +95,10 @@ async function addShortcut(url: string | undefined): Promise<Result> {
 }
 
 // 在工具栏图标上给一个短暂的反馈
-async function showResult(result: Result, tabId?: number) {
+async function showResult(result: Result, tabId?: number, target: Target = 'shortcut') {
   const badge: Record<Result, [string, string, string]> = {
-    added: ['✓', '#0f7b0f', '已添加到 Dotab'],
-    exists: ['✓', '#6b6b6b', 'Dotab 里已经有这个网页了'],
+    added: ['✓', '#0f7b0f', target === 'readLater' ? '已放进 Dotab 稍后读' : '已添加到 Dotab'],
+    exists: ['✓', '#6b6b6b', target === 'readLater' ? '稍后读里已经有这个网页了' : 'Dotab 里已经有这个网页了'],
     invalid: ['!', '#9d5d00', '这个页面不能添加到 Dotab'],
     failed: ['!', '#c42b1c', '没能添加，存储空间可能不够'],
   }
@@ -98,10 +119,18 @@ async function showResult(result: Result, tabId?: number) {
 chrome.runtime.onInstalled.addListener(() => {
   chrome.contextMenus.removeAll(() => {
     chrome.contextMenus.create({ id: MENU_ID, title: '添加到 Dotab', contexts: ['page', 'link'] })
+    chrome.contextMenus.create({ id: READ_LATER_MENU_ID, title: '放进 Dotab 稍后读', contexts: ['page', 'link'] })
   })
 })
 
 chrome.contextMenus.onClicked.addListener((info, tab) => {
+  if (info.menuItemId === READ_LATER_MENU_ID) {
+    // 右键在链接上时拿不到链接文字，先空着，新标签页里会用网址拼一个名字
+    const url = info.linkUrl ?? info.pageUrl ?? tab?.url
+    const title = info.linkUrl ? '' : (tab?.title ?? '')
+    void addReadLater(url, title).then((result) => showResult(result, tab?.id, 'readLater'))
+    return
+  }
   if (info.menuItemId !== MENU_ID) return
   void addShortcut(info.linkUrl ?? info.pageUrl ?? tab?.url).then((result) => showResult(result, tab?.id))
 })
