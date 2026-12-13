@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Dotab",
-  "version": "0.5.0",
+  "version": "0.6.0",
   "description": "A minimalist new tab page, infused with a touch of 1Dot’s personal flair",
   "icons": {
     "16": "images/icon16.png",
@@ -22,7 +22,8 @@
     "activeTab",
     "history",
     "bookmarks",
-    "tabs"
+    "tabs",
+    "sessions"
   ],
   "background": {
     "service_worker": "background.js",

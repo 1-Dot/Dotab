@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { engineOfResultsUrl, isSearchResultsUrl, suggestUrl, SUGGEST_ORIGINS } from '../../data/searchEngines'
 import { parseSuggestions, plainText } from '../suggest/engine'
-import { buildRows, findAutofill, frecency, matchQuality, rankUrls, type UrlCandidate } from '../suggest/rank'
+import { buildRows, deviceRows, findAutofill, frecency, matchQuality, rankUrls, type UrlCandidate } from '../suggest/rank'
 
 describe('search results pages', () => {
   it('recognises the engines', () => {
@@ -208,5 +208,31 @@ describe('frecency', () => {
     const rows = rankUrls('vue', list, now)
     expect(rows).toHaveLength(1)
     expect(rows[0]).toMatchObject({ source: 'tab', bookmarked: true, inHistory: true, title: 'Vue' })
+  })
+})
+
+describe('other devices (184)', () => {
+  const list: UrlCandidate[] = [
+    { url: 'https://a.com/1', title: 'A1', source: 'device', device: 'Pixel', lastVisit: 100 },
+    { url: 'https://a.com/2', title: 'A2', source: 'device', device: 'Pixel', lastVisit: 100 },
+    { url: 'https://b.com/', title: 'B', source: 'device', device: 'Laptop', lastVisit: 500 },
+    { url: 'https://b.com', title: 'B again', source: 'device', device: 'Pixel', lastVisit: 100 },
+  ]
+  it('groups by device, newest device first, no repeats', () => {
+    const rows = deviceRows(list)
+    expect(rows.map((r) => [r.device, r.title])).toEqual([
+      ['Laptop', 'B'],
+      ['Pixel', 'A1'],
+      ['Pixel', 'A2'],
+    ])
+  })
+  it('skips pages already open here', () => {
+    expect(deviceRows(list, { skip: new Set(['u:b.com']) }).map((r) => r.title)).toEqual(['A1', 'A2'])
+  })
+  it('labels typed matches with the device unless open here', () => {
+    expect(rankUrls('a.com', list)[0].device).toBe('Pixel')
+    const both = rankUrls('b.com', [...list, { url: 'https://b.com/', title: 'B', source: 'tab', tabId: 3, windowId: 1 }])
+    expect(both[0].source).toBe('tab')
+    expect(both[0].device).toBeUndefined()
   })
 })

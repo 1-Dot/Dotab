@@ -7,6 +7,17 @@ import { findSiteSearchPattern } from '../data/siteSearch'
 const DRAG_THRESHOLD = 4
 // 落位动画的兜底时长（毫秒），和 CSS 里的过渡时长一致
 const LAND_DURATION = 320
+// 站内拖快捷方式时带上的标记，页面里的其他放置处据此认出它
+export const SHORTCUT_DRAG_TYPE = 'application/x-dotab-shortcut'
+// 拖动离开页面里最后一个元素后，这么久没再进来就当作出了窗口
+const OUTSIDE_AFTER = 80
+
+// 浏览器自带的拖动图像换成透明的，页面里继续用自己的浮起副本
+const blankImage = typeof Image === 'undefined' ? null : new Image()
+if (blankImage) blankImage.src = 'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7'
+
+const escapeHtml = (text: string) =>
+  text.replace(/[&<>"]/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[ch] ?? ch)
 
 interface DragState {
   id: string | null
@@ -19,6 +30,7 @@ interface DragState {
   width: number
   height: number
   overSearch: boolean
+  outside: boolean
 }
 
 // 用指针事件实现的拖拽排序：
@@ -41,6 +53,7 @@ export function useShortcutReorder(gridRef: Ref<HTMLElement | null>) {
     width: 0,
     height: 0,
     overSearch: false,
+    outside: false,
   })
 
   const displayShortcuts = computed<Shortcut[]>(() => {
@@ -59,6 +72,9 @@ export function useShortcutReorder(gridRef: Ref<HTMLElement | null>) {
   let grabOffsetY = 0
   let pendingEl: HTMLElement | null = null
   let landTimer: ReturnType<typeof setTimeout> | undefined
+  // 浏览器原生拖动（能拖到书签栏、别的窗口和应用里）进行中
+  let nativeDrag = false
+  let outsideTimer: ReturnType<typeof setTimeout> | undefined
 
   const gridElement = (): HTMLElement | null => {
     const value = gridRef.value as unknown
@@ -127,12 +143,16 @@ export function useShortcutReorder(gridRef: Ref<HTMLElement | null>) {
       if (!shortcut) return cleanupListeners()
       beginDrag(pendingEl, shortcut)
     }
+    moveTo(event.clientX, event.clientY)
+  }
+
+  const moveTo = (x: number, y: number) => {
     if (drag.landing) return
-    drag.x = event.clientX - grabOffsetX
-    drag.y = event.clientY - grabOffsetY
-    updateOverSearch(event.clientX, event.clientY)
+    drag.x = x - grabOffsetX
+    drag.y = y - grabOffsetY
+    updateOverSearch(x, y)
     if (drag.overSearch || !drag.order || !drag.id) return
-    const target = targetIndexAt(event.clientX, event.clientY)
+    const target = targetIndexAt(x, y)
     const current = drag.order.indexOf(drag.id)
     if (target !== null && target !== -1 && target !== current) {
       drag.order = moveItem(drag.order, current, target)
@@ -185,7 +205,12 @@ export function useShortcutReorder(gridRef: Ref<HTMLElement | null>) {
     cleanupListeners()
     if (!drag.active || drag.landing) return
     suppressNextClick()
-    updateOverSearch(event.clientX, event.clientY)
+    commit(event.clientX, event.clientY)
+  }
+
+  // 在页面里松手：排好顺序，或者在搜索框上松手进入站内搜索
+  const commit = (x: number, y: number) => {
+    updateOverSearch(x, y)
     if (drag.overSearch) {
       const shortcut = draggedShortcut.value
       const matched = shortcut ? findSiteSearchPattern(shortcut.url) : null
@@ -199,10 +224,19 @@ export function useShortcutReorder(gridRef: Ref<HTMLElement | null>) {
   }
 
   const cancel = () => {
+    // 原生拖动开始时浏览器会发 pointercancel，这时交给原生拖动接着走
+    if (nativeDrag) return
     cleanupListeners()
     if (!drag.active || drag.landing) return
     drag.order = null
     void land()
+  }
+
+  // 原生拖动开始时浏览器先发 pointercancel 还是先发 dragstart 不一定，晚一拍再判断
+  const onPointerCancel = () => {
+    setTimeout(() => {
+      if (!nativeDrag) cancel()
+    }, 0)
   }
 
   const onKeyDown = (event: KeyboardEvent) => {
@@ -216,7 +250,7 @@ export function useShortcutReorder(gridRef: Ref<HTMLElement | null>) {
   const addListeners = () => {
     window.addEventListener('pointermove', onPointerMove)
     window.addEventListener('pointerup', onPointerUp)
-    window.addEventListener('pointercancel', cancel)
+    window.addEventListener('pointercancel', onPointerCancel)
     window.addEventListener('keydown', onKeyDown, true)
     window.addEventListener('blur', cancel)
   }
@@ -225,9 +259,121 @@ export function useShortcutReorder(gridRef: Ref<HTMLElement | null>) {
     pendingEl = null
     window.removeEventListener('pointermove', onPointerMove)
     window.removeEventListener('pointerup', onPointerUp)
-    window.removeEventListener('pointercancel', cancel)
+    window.removeEventListener('pointercancel', onPointerCancel)
     window.removeEventListener('keydown', onKeyDown, true)
     window.removeEventListener('blur', cancel)
+  }
+
+  // --- 原生拖动：带着真链接，能放到书签栏、别的窗口和应用里；页面里看起来和指针拖动一样 ---
+  const isOwnDrag = (event: DragEvent) => nativeDrag && !!event.dataTransfer?.types.includes(SHORTCUT_DRAG_TYPE)
+
+  let depth = 0
+  const markInside = () => {
+    drag.outside = false
+    if (outsideTimer !== undefined) clearTimeout(outsideTimer)
+    outsideTimer = undefined
+  }
+  const maybeOutside = () => {
+    if (outsideTimer !== undefined) clearTimeout(outsideTimer)
+    outsideTimer = setTimeout(() => {
+      // 离开窗口：副本先藏起来，顺序回到原样，回来时再接着排
+      if (!nativeDrag || drag.landing) return
+      drag.outside = true
+      drag.overSearch = false
+      uiStore.setShortcutDragOverSearch(false)
+      drag.order = shortcutsStore.shortcuts.map((s) => s.id)
+    }, OUTSIDE_AFTER)
+  }
+
+  const onNativeDragOver = (event: DragEvent) => {
+    if (!isOwnDrag(event)) return
+    event.preventDefault()
+    event.stopPropagation()
+    if (event.dataTransfer) event.dataTransfer.dropEffect = 'move'
+    markInside()
+    moveTo(event.clientX, event.clientY)
+  }
+
+  const onNativeDrop = (event: DragEvent) => {
+    if (!isOwnDrag(event)) return
+    event.preventDefault()
+    event.stopPropagation()
+    endNative()
+    if (!drag.active || drag.landing) return
+    commit(event.clientX, event.clientY)
+  }
+
+  const onNativeDragEnd = () => {
+    if (!nativeDrag) return
+    // 放到了页面外（书签栏、别的窗口）或按了 Esc：快捷方式留在原位
+    endNative()
+    if (!drag.active || drag.landing) return
+    drag.order = null
+    void land()
+  }
+
+  // 拖动中页面里别的放置处（链接落点、稍后读、搜索框）都不响应自己的快捷方式
+  const onNativeDragEnter = (event: DragEvent) => {
+    if (!isOwnDrag(event)) return
+    event.stopPropagation()
+    depth++
+    markInside()
+  }
+  const onNativeDragLeave = (event: DragEvent) => {
+    if (!isOwnDrag(event)) return
+    event.stopPropagation()
+    depth = Math.max(depth - 1, 0)
+    if (depth === 0) maybeOutside()
+  }
+
+  function endNative() {
+    nativeDrag = false
+    drag.outside = false
+    if (outsideTimer !== undefined) clearTimeout(outsideTimer)
+    outsideTimer = undefined
+    window.removeEventListener('dragover', onNativeDragOver, true)
+    window.removeEventListener('drop', onNativeDrop, true)
+    window.removeEventListener('dragenter', onNativeDragEnter, true)
+    window.removeEventListener('dragleave', onNativeDragLeave, true)
+    window.removeEventListener('dragend', onNativeDragEnd, true)
+  }
+
+  const onDragStart = (event: DragEvent, shortcut: Shortcut) => {
+    const dt = event.dataTransfer
+    const el = event.currentTarget as HTMLElement | null
+    if (!dt || !el || drag.landing) {
+      event.preventDefault()
+      return
+    }
+    dt.effectAllowed = 'copyMove'
+    dt.setData('text/uri-list', shortcut.url)
+    dt.setData('text/plain', shortcut.url)
+    dt.setData('text/x-moz-url', `${shortcut.url}\n${shortcut.name}`)
+    dt.setData('text/html', `<a href="${escapeHtml(shortcut.url)}">${escapeHtml(shortcut.name)}</a>`)
+    dt.setData(SHORTCUT_DRAG_TYPE, shortcut.id)
+    if (blankImage) dt.setDragImage(blankImage, 0, 0)
+    nativeDrag = true
+    // 指针拖动的监听交给原生拖动；还没过门槛时从这里开始
+    const start = { x: startX, y: startY }
+    const pending = pendingEl
+    cleanupListeners()
+    if (!drag.active) {
+      if (pending !== el) {
+        startX = event.clientX
+        startY = event.clientY
+      } else {
+        startX = start.x
+        startY = start.y
+      }
+      beginDrag(el, shortcut)
+    }
+    window.addEventListener('dragover', onNativeDragOver, true)
+    window.addEventListener('drop', onNativeDrop, true)
+    window.addEventListener('dragenter', onNativeDragEnter, true)
+    window.addEventListener('dragleave', onNativeDragLeave, true)
+    window.addEventListener('dragend', onNativeDragEnd, true)
+    depth = 0
+    markInside()
   }
 
   const onPointerDown = (event: PointerEvent) => {
@@ -237,13 +383,22 @@ export function useShortcutReorder(gridRef: Ref<HTMLElement | null>) {
     pendingEl = event.currentTarget as HTMLElement
     startX = event.clientX
     startY = event.clientY
+    // 鼠标拖可拖出的快捷方式时走原生拖动（在 dragstart 里接手），指针这边只记下按下的位置
+    if (event.pointerType === 'mouse' && pendingEl.draggable) {
+      const forget = () => {
+        if (!nativeDrag) pendingEl = null
+      }
+      window.addEventListener('pointerup', forget, { once: true })
+      return
+    }
     addListeners()
   }
 
   onUnmounted(() => {
+    endNative()
     cleanupListeners()
     if (landTimer !== undefined) clearTimeout(landTimer)
   })
 
-  return { drag, displayShortcuts, draggedShortcut, onPointerDown, onGhostTransitionEnd }
+  return { drag, displayShortcuts, draggedShortcut, onPointerDown, onDragStart, onGhostTransitionEnd }
 }

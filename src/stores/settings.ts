@@ -21,18 +21,24 @@ export interface SuggestSettings {
   engine: boolean // 搜索引擎的联想词
   source: 'auto' | EngineId // 联想词从哪个引擎来；auto 跟着你的默认搜索引擎
   tabs: boolean // 已打开的标签页
+  devices: boolean // 其他设备上开着的标签页（Chrome 同步来的）
   bookmarks: boolean // 收藏夹
   history: boolean // 浏览过的网页（不含搜索结果页）
   autofill: boolean // 像地址栏一样把常去的网址直接补进输入框
+  learnPicks: boolean // 记住你打什么字时选了哪个网页，下次排第一
+  stripTracking: boolean // 打开链接前去掉 utm_、fbclid 这类跟踪参数
 }
 
 export const defaultSuggest = (): SuggestSettings => ({
   engine: true,
   source: 'auto',
   tabs: true,
+  devices: true,
   bookmarks: true,
   history: true,
   autofill: true,
+  learnPicks: true,
+  stripTracking: true,
 })
 
 export const parseSuggest = (raw: unknown): SuggestSettings => {
@@ -44,9 +50,12 @@ export const parseSuggest = (raw: unknown): SuggestSettings => {
     engine: flag('engine'),
     source: value.source === 'auto' || isEngineId(value.source) ? value.source : 'auto',
     tabs: flag('tabs'),
+    devices: flag('devices'),
     bookmarks: flag('bookmarks'),
     history: flag('history'),
     autofill: flag('autofill'),
+    learnPicks: flag('learnPicks'),
+    stripTracking: flag('stripTracking'),
   }
 }
 

@@ -1,7 +1,7 @@
 <template>
   <a :href="shortcut.url" class="shortcut-item-wrapper context-menu-trigger" :class="{ 'persist-active': isClicked }"
     @mousedown="handleMouseDown" @click="handleClick" @contextmenu.prevent="$emit('contextmenu', $event)"
-    draggable="false">
+    :draggable="linkDrag ? 'true' : 'false'">
     <div class="shortcut-icon-container">
       <img v-if="displayFaviconUrl" :src="displayFaviconUrl" :alt="shortcut.name" @error="onFaviconError"
         class="favicon-img" draggable="false" />
@@ -22,6 +22,8 @@ import { playOpenAnimation } from '../utils/openAnimation'
 
 const props = defineProps<{
   shortcut: Shortcut
+  // 可以拖出页面：拖到书签栏、别的窗口或应用里就是一个真链接
+  linkDrag?: boolean
 }>()
 
 defineEmits(['contextmenu'])

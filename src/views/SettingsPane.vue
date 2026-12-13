@@ -178,6 +178,10 @@
                       <span>已打开的标签页</span>
                     </label>
                     <label class="check-row">
+                      <input v-model="form.suggest.devices" type="checkbox" />
+                      <span>其他设备上的标签页（要在 Chrome 里登录并开启同步）</span>
+                    </label>
+                    <label class="check-row">
                       <input v-model="form.suggest.bookmarks" type="checkbox" />
                       <span>收藏夹</span>
                     </label>
@@ -188,6 +192,19 @@
                     <label class="check-row">
                       <input v-model="form.suggest.autofill" type="checkbox" />
                       <span>自动补全常去的网址</span>
+                    </label>
+                    <label class="check-row">
+                      <input v-model="form.suggest.learnPicks" type="checkbox" />
+                      <span>记住我选过的网页，同样的开头下次排第一</span>
+                    </label>
+                    <button v-if="form.suggest.learnPicks && pickCount" type="button" class="btn btn--secondary picks-clear"
+                      @click="clearPicks">清除记住的 {{ pickCount }} 条</button>
+                  </div>
+                  <div class="settings-section check-list">
+                    <span class="section-label">打开链接</span>
+                    <label class="check-row">
+                      <input v-model="form.suggest.stripTracking" type="checkbox" />
+                      <span>去掉链接里的跟踪参数（utm_、fbclid 等）</span>
                     </label>
                   </div>
                 </section>
@@ -243,6 +260,7 @@ import { useToastStore } from '../stores/toast'
 import { ACCENTS, AUTO_ACCENT } from '../data/accents'
 import { ENGINES, engineById, type EngineId } from '../data/searchEngines'
 import { guessDefaultEngine } from '../utils/suggest/browser'
+import { setPicks, usePicks } from '../utils/suggest/picks'
 import AboutSection from '../components/settings/AboutSection.vue'
 import SyncSetting from '../components/settings/SyncSetting.vue'
 import { autoAccent } from '../composables/useAutoAccent'
@@ -328,6 +346,14 @@ const autoSwatch = computed(() => {
 // --- 表单：改了马上生效，关掉时可以在通知里撤销 ---
 const isColor = (v: string) => /^#[0-9a-f]{6}$/i.test(v)
 const isImage = (v: string) => v.startsWith('data:') || v.startsWith('http')
+
+// 搜索框记住的“打什么字选了哪个网页”
+const picks = usePicks()
+const pickCount = computed(() => picks.value.length)
+const clearPicks = () => {
+  setPicks([])
+  toastStore.show('已清除记住的选择')
+}
 
 const form = reactive({
   greeting: '',
@@ -1130,6 +1156,11 @@ label.btn {
   display: flex;
   flex-direction: column;
   gap: 12px;
+
+  .picks-clear {
+    align-self: flex-start;
+    margin-left: 24px;
+  }
 
   .section-label {
     margin-bottom: 0;

@@ -21,7 +21,27 @@ export interface TabEntry {
   windowId: number
 }
 
+// 其他设备上开着的标签页（来自 Chrome 同步）
+export interface DeviceTab {
+  url: string
+  title: string
+  device: string
+  lastVisit: number
+}
+
+interface SessionTab {
+  url?: string
+  title?: string
+  active?: boolean
+  index?: number
+}
+
 interface ChromeLike {
+  sessions?: {
+    getDevices(filter?: { maxResults?: number }): Promise<
+      { deviceName: string; sessions: { lastModified: number; window?: { tabs?: SessionTab[] }; tab?: SessionTab }[] }[]
+    >
+  }
   history?: {
     search(q: { text: string; startTime?: number; maxResults?: number }): Promise<
       { url?: string; title?: string; visitCount?: number; typedCount?: number; lastVisitTime?: number }[]
@@ -109,6 +129,32 @@ export async function listTabs(): Promise<TabEntry[]> {
     return all
       .filter((tab) => tab.id !== undefined && tab.id !== own && openable(tab.url))
       .map((tab) => ({ url: tab.url!, title: tab.title ?? '', tabId: tab.id!, windowId: tab.windowId }))
+  } catch {
+    return []
+  }
+}
+
+// 没登录或没开同步时就是空的
+export async function listDeviceTabs(): Promise<DeviceTab[]> {
+  const sessions = api().sessions
+  if (!sessions?.getDevices) return []
+  try {
+    const devices = await sessions.getDevices({ maxResults: 10 })
+    const out: DeviceTab[] = []
+    for (const device of devices) {
+      for (const session of device.sessions ?? []) {
+        // lastModified 是秒
+        const lastVisit = (session.lastModified ?? 0) * 1000
+        const tabs = session.window?.tabs ?? (session.tab ? [session.tab] : [])
+        // 每个窗口里正在看的那页排前面
+        const ordered = [...tabs].sort((a, b) => Number(!!b.active) - Number(!!a.active))
+        for (const tab of ordered) {
+          if (!tab.url || !/^https?:\/\//i.test(tab.url)) continue
+          out.push({ url: tab.url, title: tab.title ?? '', device: device.deviceName || '其他设备', lastVisit })
+        }
+      }
+    }
+    return out.slice(0, 300)
   } catch {
     return []
   }

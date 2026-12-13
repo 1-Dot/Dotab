@@ -7,7 +7,9 @@
 // - 很有把握的网页排在搜索联想前面，其余排在后面
 import type { EngineSuggestion } from './engine'
 
-export type UrlSource = 'shortcut' | 'tab' | 'bookmark' | 'history' | 'engine'
+// pick：你以前打同样的字时选过它
+// device：其他设备上开着
+export type UrlSource = 'shortcut' | 'tab' | 'bookmark' | 'history' | 'pick' | 'device' | 'engine'
 
 export interface UrlCandidate {
   url: string
@@ -18,6 +20,7 @@ export interface UrlCandidate {
   lastVisit?: number
   tabId?: number
   windowId?: number
+  device?: string
 }
 
 export interface UrlRow {
@@ -30,7 +33,9 @@ export interface UrlRow {
   tabId?: number
   windowId?: number
   inHistory: boolean // 能从浏览记录里删掉
+  picked: boolean // 你以前打同样的字时选过它（能“不再推荐”）
   bookmarked: boolean // 也在收藏夹里（标签页优先显示时仍然标个星）
+  device?: string // 在哪台设备上开着
   score: number
 }
 
@@ -63,7 +68,10 @@ export interface Autofill {
   url: string
 }
 
-const SOURCE_ORDER: UrlSource[] = ['tab', 'shortcut', 'bookmark', 'history', 'engine']
+// 从推荐列表拖出来的网页带着这个类型，搜索框认得出来
+export const SUGGESTION_DRAG_TYPE = 'application/x-dotab-suggestion'
+
+const SOURCE_ORDER: UrlSource[] = ['tab', 'shortcut', 'bookmark', 'history', 'pick', 'device', 'engine']
 
 const CJK = /[㐀-鿿豈-﫿぀-ヿ가-힯]/
 
@@ -146,6 +154,7 @@ export function frecency(c: Pick<Merged, 'visitCount' | 'typedCount' | 'lastVisi
   if (c.sources.has('shortcut')) score += 25
   if (c.sources.has('bookmark')) score += 20
   if (c.sources.has('tab')) score += 30
+  if (c.sources.has('device')) score += 10
   return score
 }
 
@@ -158,6 +167,7 @@ interface Merged {
   lastVisit: number
   tabId?: number
   windowId?: number
+  device?: string
 }
 
 export function mergeCandidates(list: UrlCandidate[]): Merged[] {
@@ -176,6 +186,7 @@ export function mergeCandidates(list: UrlCandidate[]): Merged[] {
     m.visitCount = Math.max(m.visitCount, c.visitCount ?? 0)
     m.typedCount = Math.max(m.typedCount, c.typedCount ?? 0)
     m.lastVisit = Math.max(m.lastVisit, c.lastVisit ?? 0)
+    if (c.device && !m.device) m.device = c.device
     if (c.tabId !== undefined) {
       m.tabId = c.tabId
       m.windowId = c.windowId
@@ -185,13 +196,21 @@ export function mergeCandidates(list: UrlCandidate[]): Merged[] {
   return [...byKey.values()]
 }
 
-export function rankUrls(query: string, list: UrlCandidate[], now = Date.now()): UrlRow[] {
+// boost：按网址给的额外分（例如你以前打同样的字时选过它）
+export function rankUrls(
+  query: string,
+  list: UrlCandidate[],
+  now = Date.now(),
+  boost: (url: string) => number = () => 0,
+): UrlRow[] {
   const rows: UrlRow[] = []
   for (const m of mergeCandidates(list)) {
-    const quality = matchQuality(query, m.url, m.title)
+    const extra = boost(m.url)
+    // 选过的网页即使标题和网址里没有你打的字也列出来
+    const quality = Math.max(matchQuality(query, m.url, m.title), extra > 0 ? 90 : 0)
     if (!quality) continue
     // 只来自引擎的网址没有访问数据，给个中间分
-    const base = m.sources.size === 1 && m.sources.has('engine') ? 20 : frecency(m, now)
+    const base = (m.sources.size === 1 && m.sources.has('engine') ? 20 : frecency(m, now)) + extra
     rows.push({
       kind: 'url',
       key: 'u:' + urlKey(m.url),
@@ -201,7 +220,9 @@ export function rankUrls(query: string, list: UrlCandidate[], now = Date.now()):
       tabId: m.tabId,
       windowId: m.windowId,
       inHistory: m.sources.has('history'),
+      picked: extra > 0,
       bookmarked: m.sources.has('bookmark'),
+      device: m.sources.has('tab') ? undefined : m.device,
       score: quality + base,
     })
   }
@@ -209,18 +230,19 @@ export function rankUrls(query: string, list: UrlCandidate[], now = Date.now()):
 }
 
 // 像地址栏一样把域名补全成灰字：只补亲手输入过或常去的网站
-export function findAutofill(query: string, list: UrlCandidate[]): Autofill | null {
+export function findAutofill(query: string, list: UrlCandidate[], boost: (url: string) => number = () => 0): Autofill | null {
   const q = query.toLowerCase()
   if (!q || /\s/.test(q) || /^https?:/.test(q)) return null
   let best: { m: Merged; text: string; url: string; weight: number } | null = null
   for (const m of mergeCandidates(list)) {
-    const trusted = m.typedCount >= 1 || m.visitCount >= 5 || m.sources.has('bookmark')
+    const extra = boost(m.url)
+    const trusted = m.typedCount >= 1 || m.visitCount >= 5 || m.sources.has('bookmark') || extra > 0
     if (!trusted || !/^https?:/i.test(m.url)) continue
     let text: string
     let url: string
     const bare = displayUrl(m.url)
-    if (q.includes('/')) {
-      // 输到路径了，补全整个网址
+    if (q.includes('/') || (extra > 0 && bare.toLowerCase().startsWith(q))) {
+      // 输到路径了，或者你打这些字时选过这个网页：补全整个网址
       if (!bare.toLowerCase().startsWith(q)) continue
       text = bare
       url = m.url
@@ -234,7 +256,7 @@ export function findAutofill(query: string, list: UrlCandidate[]): Autofill | nu
         continue
       }
     }
-    const weight = m.typedCount * 10 + m.visitCount + (m.sources.has('bookmark') ? 5 : 0)
+    const weight = m.typedCount * 10 + m.visitCount + (m.sources.has('bookmark') ? 5 : 0) + extra * 2
     // 同分时选短的（更像你要去的首页）
     if (!best || weight > best.weight || (weight === best.weight && text.length < best.text.length)) {
       best = { m, text, url, weight }
@@ -283,4 +305,39 @@ export function buildRows(
   const searchCount = Math.min(searchRows.length, Math.max(room - rest.length, Math.min(5, room)))
   const rows: SuggestionRow[] = [...strong, ...searchRows.slice(0, searchCount), ...rest]
   return rows.slice(0, maxRows)
+}
+
+// 空搜索框时的推荐：其他设备上开着的标签页，按设备分组，最近用过的设备在前
+export function deviceRows(
+  list: UrlCandidate[],
+  { perDevice = 4, maxDevices = 3, skip = new Set<string>() }: { perDevice?: number; maxDevices?: number; skip?: Set<string> } = {},
+): UrlRow[] {
+  const groups = new Map<string, { last: number; rows: UrlRow[] }>()
+  const seen = new Set(skip)
+  for (const c of list) {
+    if (c.source !== 'device' || !c.device) continue
+    const key = 'u:' + urlKey(c.url)
+    if (seen.has(key)) continue
+    let g = groups.get(c.device)
+    if (!g) groups.set(c.device, (g = { last: 0, rows: [] }))
+    g.last = Math.max(g.last, c.lastVisit ?? 0)
+    if (g.rows.length >= perDevice) continue
+    seen.add(key)
+    g.rows.push({
+      kind: 'url',
+      key,
+      url: c.url,
+      title: c.title,
+      source: 'device',
+      inHistory: false,
+      picked: false,
+      bookmarked: false,
+      device: c.device,
+      score: 0,
+    })
+  }
+  return [...groups.values()]
+    .sort((a, b) => b.last - a.last)
+    .slice(0, maxDevices)
+    .flatMap((g) => g.rows)
 }

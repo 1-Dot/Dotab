@@ -2,20 +2,26 @@
   <!-- 挂到 body 上：页面容器会裁掉超出的部分 -->
   <Teleport to="body">
   <Transition name="suggest-pop">
-    <ul v-if="visible" :id="listId" class="suggest-list" role="listbox" aria-label="推荐" :style="popupStyle"
-      @mousedown.prevent>
-      <li v-for="(row, i) in rows" :id="`${listId}-${i}`" :key="row.key" class="suggest-row"
+    <ul v-if="visible" :id="listId" class="suggest-list" :class="{ 'is-dragging': dragging }" role="listbox" aria-label="推荐"
+      :style="popupStyle" @mousedown="onListMouseDown">
+      <template v-for="(row, i) in rows" :key="row.key">
+      <!-- 空搜索框时按设备分组，组名不是可选的一行 -->
+      <li v-if="groupHead(i)" class="suggest-group" role="presentation">
+        <span class="font-icon" aria-hidden="true">&#xE8CC;</span>{{ groupHead(i) }}
+      </li>
+      <li :id="`${listId}-${i}`" class="suggest-row"
         :class="{ 'is-selected': i === selected, 'is-url': row.kind === 'url' }" role="option"
         :aria-selected="i === selected" :title="row.kind === 'url' ? row.url : undefined"
+        :draggable="row.kind !== 'search'" @dragstart="(e: DragEvent) => onDragStart(e, row)" @dragend="onDragEnd"
         @click="(e: MouseEvent) => emit('pick', row, e.ctrlKey || e.metaKey || e.shiftKey)"
         @auxclick="(e: MouseEvent) => e.button === 1 && emit('pick', row, true)">
         <!-- 图标：搜索联想是放大镜（人物、地点等有小图），网页是网站图标 -->
         <span class="row-icon" aria-hidden="true">
-          <img v-if="row.kind === 'search' && row.image && !failed.has(row.key)" class="row-thumb" :src="row.image"
+          <img v-if="row.kind === 'search' && row.image && !failed.has(row.key)" class="row-thumb" draggable="false" :src="row.image"
             alt="" loading="lazy" referrerpolicy="no-referrer" :style="row.color ? { backgroundColor: row.color } : undefined"
             @error="failed.add(row.key)" />
           <span v-else-if="row.kind === 'search'" class="font-icon">&#xE721;</span>
-          <img v-else-if="!failed.has(row.key)" class="row-favicon" :src="faviconOf(row.url)" alt="" loading="lazy"
+          <img v-else-if="!failed.has(row.key)" class="row-favicon" draggable="false" :src="faviconOf(row.url)" alt="" loading="lazy"
             @error="failed.add(row.key)" />
           <span v-else-if="row.kind === 'jump'" class="font-icon is-accent">&#xE8A7;</span>
           <span v-else class="font-icon">&#xE774;</span>
@@ -41,21 +47,26 @@
         <!-- 同一个网页可能同时是打开的标签页、收藏和浏览记录，只列一次：能切换过去的最有用，星和删除照常 -->
         <span v-if="row.kind === 'url' && row.bookmarked" class="row-mark font-icon" title="收藏夹"
           aria-label="收藏夹">&#xE735;</span>
+        <span v-if="row.kind === 'url' && row.device && query.trim()" class="row-device" :title="'在 ' + row.device + ' 上开着'">
+          <span class="font-icon" aria-hidden="true">&#xE8CC;</span>{{ row.device }}
+        </span>
         <span v-if="row.kind === 'url' && row.source === 'tab'" class="row-tag">
           <span class="font-icon" aria-hidden="true">&#xE8A7;</span>切换到此标签页
         </span>
-        <button v-if="row.kind === 'url' && row.inHistory" type="button"
-          class="row-remove font-icon" title="从浏览记录中删除（Shift+Delete）" aria-label="从浏览记录中删除"
+        <button v-if="row.kind === 'url' && (row.inHistory || row.picked)" type="button"
+          class="row-remove font-icon" :title="row.inHistory ? '从浏览记录中删除（Shift+Delete）' : '不再推荐（Shift+Delete）'"
+          :aria-label="row.inHistory ? '从浏览记录中删除' : '不再推荐'"
           tabindex="-1" @click.stop="emit('remove', row)">&#xE711;</button>
       </li>
+      </template>
     </ul>
   </Transition>
   </Teleport>
 </template>
 
 <script setup lang="ts">
-import { computed, nextTick, reactive, watch } from 'vue'
-import { displayUrl, queryTerms, type SuggestionRow, type UrlRow } from '../utils/suggest/rank'
+import { computed, nextTick, reactive, ref, watch } from 'vue'
+import { displayUrl, queryTerms, SUGGESTION_DRAG_TYPE, type SuggestionRow, type UrlRow } from '../utils/suggest/rank'
 
 const props = defineProps<{
   rows: SuggestionRow[]
@@ -69,6 +80,8 @@ const props = defineProps<{
 const emit = defineEmits<{
   pick: [row: SuggestionRow, newTab: boolean]
   remove: [row: UrlRow]
+  press: []
+  release: [dropped: boolean]
 }>()
 
 // 窗口矮、列表要滚动时，让选中的一行露出来
@@ -81,6 +94,45 @@ watch(
 )
 
 const failed = reactive(new Set<string>())
+
+// --- 网页推荐可以拖走：拖到快捷方式区加成快捷方式，拖到底部的架子放进稍后读 ---
+const dragging = ref(false)
+const escapeHtml = (text: string) =>
+  text.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]!)
+// 空搜索框时每台设备的第一行上面放设备名
+const groupHead = (i: number): string => {
+  if (props.query.trim()) return ''
+  const row = props.rows[i]
+  if (row?.kind !== 'url' || !row.device) return ''
+  const prev = props.rows[i - 1]
+  return prev?.kind === 'url' && prev.device === row.device ? '' : row.device
+}
+
+const onDragStart = (event: DragEvent, row: SuggestionRow) => {
+  const dt = event.dataTransfer
+  if (!dt || row.kind === 'search') return
+  const title = row.kind === 'url' ? row.title : row.label + ' ' + row.target
+  dt.effectAllowed = 'copyLink'
+  dt.setData('text/uri-list', row.url)
+  dt.setData('text/plain', row.url)
+  dt.setData('text/html', `<a href="${escapeHtml(row.url)}">${escapeHtml(title || row.url)}</a>`)
+  dt.setData(SUGGESTION_DRAG_TYPE, row.url)
+  // 拖起来以后列表让开，露出下面的快捷方式
+  setTimeout(() => (dragging.value = true), 0)
+}
+const onDragEnd = (event: DragEvent) => {
+  dragging.value = false
+  emit('release', (event.dataTransfer?.dropEffect ?? 'none') !== 'none')
+}
+// 按住网页行时不能拦住默认行为，否则拖不起来；输入框暂时失焦，由搜索框接回来
+const onListMouseDown = (event: MouseEvent) => {
+  const target = event.target as Element
+  if (event.button === 0 && target.closest('[draggable="true"]') && !target.closest('button')) {
+    emit('press')
+    return
+  }
+  event.preventDefault()
+}
 
 // 扩展里用 Chrome 自己缓存的网站图标（不联网）；开发模式里借用 Google 的图标服务
 const faviconOf = (url: string): string => {
@@ -140,6 +192,10 @@ const searchSegments = (text: string): Segment[] => {
 @use '@/styles/variables' as *;
 
 // 和右键菜单同一种材质：半透明底、模糊、细边、同样的圆角和阴影
+.suggest-list.is-dragging {
+  visibility: hidden;
+}
+
 .suggest-list {
   position: fixed; // top、left、width 由搜索框给出
   z-index: 40;
@@ -294,6 +350,42 @@ const searchSegments = (text: string): Segment[] => {
   margin-right: 3px;
   color: var(--text-secondary-color);
   font-weight: 400;
+}
+
+.suggest-group {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 16px 4px 18px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text-secondary-color);
+  cursor: default;
+
+  &:not(:first-child) {
+    margin-top: 4px;
+  }
+
+  .font-icon {
+    font-size: 13px;
+  }
+}
+
+.row-device {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  max-width: 160px;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  font-size: 12.5px;
+  color: var(--text-secondary-color);
+
+  .font-icon {
+    font-size: 13px;
+  }
 }
 
 .row-tag {

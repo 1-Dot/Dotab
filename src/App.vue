@@ -10,7 +10,8 @@
           :data-shortcut-id="shortcut.id" :class="{
             'is-drag-placeholder': drag.active && drag.id === shortcut.id,
             'is-match': uiStore.matchedShortcutId === shortcut.id,
-          }" @pointerdown="onPointerDown" @contextmenu="(event: MouseEvent) => openContextMenu(event, shortcut)" />
+          }" link-drag @pointerdown="onPointerDown" @dragstart="(event: DragEvent) => onDragStart(event, shortcut)"
+          @contextmenu="(event: MouseEvent) => openContextMenu(event, shortcut)" />
         <AddShortcutButton key="add" :label="linkOver ? '松开添加' : 'Add'" @click="uiStore.openAddShortcutModal()" />
       </TransitionGroup>
     </div>
@@ -38,7 +39,7 @@
     <!-- 拖拽排序时跟随指针的浮起副本 -->
     <Teleport to="body">
       <div v-if="drag.active && draggedShortcut" class="drag-ghost"
-        :class="{ 'is-lifted': drag.lifted, 'is-landing': drag.landing }"
+        :class="{ 'is-lifted': drag.lifted, 'is-landing': drag.landing, 'is-outside': drag.outside }"
         :style="{ width: `${drag.width}px`, height: `${drag.height}px`, transform: `translate3d(${drag.x}px, ${drag.y}px, 0)` }"
         aria-hidden="true" @transitionend="onGhostTransitionEnd">
         <div class="drag-ghost-inner">
@@ -76,6 +77,7 @@ import {
   useReadLaterStore,
 } from './stores/readLater'
 import { titleFromDropHtml } from './utils/dropTitle'
+import { stripTracking } from './utils/cleanUrl'
 import { pinForLeave } from './utils/pinLeave'
 
 import { useUiStore } from './stores/ui'
@@ -94,7 +96,7 @@ import {
 import { useToastStore } from './stores/toast'
 import { findSiteSearchPattern } from './data/siteSearch'
 import { useContextMenu } from './composables/useContextMenu'
-import { useShortcutReorder } from './composables/useShortcutReorder'
+import { SHORTCUT_DRAG_TYPE, useShortcutReorder } from './composables/useShortcutReorder'
 import { useTheme } from './composables/useTheme'
 import { DEFAULT_SHORTCUTS } from './data/defaultShortcuts'
 import { onExternalChange } from './utils/storage'
@@ -106,6 +108,8 @@ const SubLinksModal = defineAsyncComponent(() => import('./views/SubLinksModal.v
 
 const uiStore = useUiStore()
 const settingsStore = useSettingsStore()
+// 打开或添加链接前去掉跟踪参数（设置里能关）
+const cleanLink = (url: string) => (settingsStore.suggest.stripTracking ? stripTracking(url) : url)
 const shortcutsStore = useShortcutsStore()
 const toastStore = useToastStore()
 const readLaterStore = useReadLaterStore()
@@ -180,7 +184,7 @@ const handleBlankSettings = () => {
 }
 
 const gridRef = ref<HTMLElement | null>(null)
-const { drag, displayShortcuts, draggedShortcut, onPointerDown, onGhostTransitionEnd } =
+const { drag, displayShortcuts, draggedShortcut, onPointerDown, onDragStart, onGhostTransitionEnd } =
   useShortcutReorder(gridRef)
 
 const handleEditShortcut = (shortcut: Shortcut) => {
@@ -355,7 +359,7 @@ const handleImage = async (file: File) => {
     toastStore.show(`二维码：${link.protocol === 'http:' ? 'http://' : ''}${clipText(shown, 56)}`, {
       actionLabel: '打开链接',
       action: () => {
-        window.location.href = link.href
+        window.location.href = cleanLink(link.href)
       },
       secondaryLabel: '识图',
       secondaryAction: lens,
@@ -413,6 +417,7 @@ const dragKind = (event: DragEvent): 'image' | 'link' | null => {
   const dt = event.dataTransfer
   if (!dt) return null
   const types = Array.from(dt.types)
+  if (types.includes(SHORTCUT_DRAG_TYPE)) return null
   if (types.includes('Files')) {
     const items = Array.from(dt.items ?? [])
     // 拖动中能看到文件类型时只接图片；看不到时先接，松手再判断
@@ -475,7 +480,7 @@ const addToReadLater = async (raw: string, title: string) => {
 const addLink = (raw: string) => {
   let url: URL
   try {
-    url = new URL(raw.trim())
+    url = new URL(cleanLink(raw.trim()))
   } catch {
     toastStore.show('这个链接认不出来')
     return
@@ -681,6 +686,11 @@ onUnmounted(() => {
 
   &.is-lifted .drag-ghost-inner {
     transform: scale(1.08);
+  }
+
+  // 拖出窗口（去书签栏、别的窗口）时副本先隐去
+  &.is-outside {
+    opacity: 0;
   }
 
   :deep(.shortcut-icon-container) {

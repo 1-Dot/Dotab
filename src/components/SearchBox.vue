@@ -17,6 +17,7 @@
       :style="{ paddingLeft: chipPadding + 'px', paddingRight: inputPaddingRight + 'px' }"
       :placeholder="placeholderText" v-model="searchQuery"
       @keydown="handleKeydown" @input="handleInput" @keyup="updateCaret" @click="updateCaret" @focus="onFocus"
+      @mousedown="onInputPress"
       @blur="onBlur" @compositionstart="composing = true" @compositionend="onCompositionEnd" />
     <div ref="hintRef" class="search-hint" :class="{ 'is-visible': hintVisible }" aria-live="polite">
       <template v-if="smart?.kind === 'color'">
@@ -81,7 +82,8 @@
     <QrPopover v-if="qrOpen && qrTarget" :href="qrTarget" :anchor="wrapperRef" />
     <!-- 地址栏式推荐 -->
     <SuggestionList :rows="allRows" :selected="selected" :query="typedQuery" :visible="listVisible" :list-id="LIST_ID"
-      :popup-style="popupStyle" @pick="(row, newTab) => activateRow(row, newTab)" @remove="removeRow" />
+      :popup-style="popupStyle" @pick="(row, newTab) => activateRow(row, newTab)" @remove="removeRow"
+      @press="holdFocus" @release="releaseFocus" />
     <!-- 粘贴的 JSON 就地格式化（挂到 body 上，页面容器会裁掉超出的部分） -->
     <Teleport to="body">
     <Transition name="suggest-pop">
@@ -127,6 +129,8 @@ import { ref, watch, nextTick, computed, onMounted, onUnmounted, defineAsyncComp
 import { useUiStore } from '../stores/ui'
 import { useShortcutsStore } from '../stores/shortcuts'
 import { useToastStore } from '../stores/toast'
+import { useSettingsStore } from '../stores/settings'
+import { stripTracking } from '../utils/cleanUrl'
 import { findSiteSearchPattern } from '../data/siteSearch'
 import { findKeyword } from '../data/keywords'
 import { isWebUrl, resolveInput, urlWithTld, type ResolvedInput } from '../utils/url'
@@ -142,8 +146,8 @@ import { useClipboardLink } from '../composables/useClipboardLink'
 import { useSuggestions } from '../composables/useSuggestions'
 import { useAnchoredPopup } from '../composables/useAnchoredPopup'
 import SuggestionList from './SuggestionList.vue'
-import type { SuggestionRow, UrlRow } from '../utils/suggest/rank'
 import { deleteHistoryUrl, openInNewTab, openInThisTab, switchToTab } from '../utils/suggest/browser'
+import { SUGGESTION_DRAG_TYPE, type SuggestionRow, type UrlRow } from '../utils/suggest/rank'
 import { findDirectJump } from '../utils/directJump'
 import { focusRequested } from '../utils/focusTakeover'
 import { findCodec, parseJsonInput, parseTimestamp, type JsonResult } from '../utils/devTools'
@@ -156,6 +160,9 @@ const emit = defineEmits<{ 'focus-grid': [] }>()
 const uiStore = useUiStore()
 const shortcutsStore = useShortcutsStore()
 const toastStore = useToastStore()
+const settingsStore = useSettingsStore()
+// 打开前去掉跟踪参数（设置里能关）
+const clean = (url: string) => (settingsStore.suggest.stripTracking ? stripTracking(url) : url)
 const searchQuery = ref('')
 const isDragOver = ref(false)
 const searchInputRef = ref<HTMLInputElement | null>(null)
@@ -177,6 +184,7 @@ const typedQuery = ref('')
 const selected = ref(-1)
 const previewing = computed(() => selected.value >= 0)
 const listDismissed = ref(false) // 按了 Esc，这次不再显示列表
+const zeroOpen = ref(false) // 空搜索框被点了一下：显示空框时的推荐（其他设备的标签页）
 watch(searchQuery, (value) => {
   // 行内补全把补出来的字也写进了输入框，那部分不算你打的
   if (selected.value < 0 && !(inline.value && value === inline.value.full)) typedQuery.value = value
@@ -526,7 +534,7 @@ const listVisible = computed(
     focused.value &&
     !listDismissed.value &&
     !qrOpen.value &&
-    !!typedQuery.value.trim() &&
+    (!!typedQuery.value.trim() || (zeroOpen.value && !uiStore.siteSearchContext)) &&
     smart.value?.kind !== 'json' &&
     allRows.value.length > 0,
 )
@@ -588,7 +596,8 @@ const leavePage = () => {
 }
 
 // 打开网址：chrome://、about:、file:// 这类网页里跳不过去，改用标签页接口
-const go = (url: string, newTab = false) => {
+const go = (raw: string, newTab = false) => {
+  const url = clean(raw)
   if (newTab) {
     openInNewTab(url, true)
     return
@@ -618,8 +627,10 @@ const activateRow = (row: SuggestionRow, newTab = false, foreground = false) => 
     searchWeb(row.text, newTab)
     return
   }
+  // 记下这次打的字选了这个网页
+  suggestions.remember(typedQuery.value, row.url, row.kind === 'url' ? row.title : '')
   if (newTab) {
-    openInNewTab(row.url, foreground)
+    openInNewTab(clean(row.url), foreground)
     return
   }
   if (row.kind === 'url' && row.source === 'tab' && row.tabId !== undefined && row.windowId !== undefined) {
@@ -632,15 +643,16 @@ const activateRow = (row: SuggestionRow, newTab = false, foreground = false) => 
   }
   leavePage()
   if (uiStore.siteSearchContext) uiStore.clearSiteSearch()
-  window.location.href = row.url
+  window.location.href = clean(row.url)
 }
 
 // 从浏览记录里删掉这一条（地址栏里的 Shift+Delete）
 const removeRow = (row: UrlRow) => {
-  if (!row.inHistory) return
+  if (!row.inHistory && !row.picked) return
   const index = allRows.value.findIndex((r) => r.key === row.key)
   if (index === selected.value) restoreTyped()
-  void Promise.all(suggestions.historyUrlsFor(row.url).map((url) => deleteHistoryUrl(url))).then((done) => {
+  const urls = row.inHistory ? suggestions.historyUrlsFor(row.url) : []
+  void Promise.all(urls.map((url) => deleteHistoryUrl(url))).then((done) => {
     const ok = done.every(Boolean)
     if (ok) suggestions.forget(row.url)
     else toastStore.show('没能从浏览记录中删除')
@@ -671,8 +683,8 @@ const openClipLink = (newTab = false) => {
   const href = clip.link.value
   if (!href) return
   clip.dismiss()
-  if (newTab) openInNewTab(href, true)
-  else window.location.href = href
+  if (newTab) openInNewTab(clean(href), true)
+  else window.location.href = clean(href)
 }
 
 const hintVisible = computed(
@@ -717,6 +729,7 @@ const updateCaret = () => {
 }
 
 const handleInput = (event: Event) => {
+  zeroOpen.value = false
   const inputEvent = event as InputEvent
   const inputType = inputEvent.inputType ?? ''
   // 删除时不重新补全，免得删一个字又补回来
@@ -778,7 +791,41 @@ const onFocus = () => {
   updateCaret()
 }
 
+// 按住推荐行（可能要拖走）时输入框会失焦，这段时间列表照常显示，松手后把焦点和选区还回去
+let held: { start: number | null; end: number | null } | null = null
+const holdFocus = () => {
+  const el = searchInputRef.value
+  if (!el) return
+  held = { start: el.selectionStart, end: el.selectionEnd }
+  window.addEventListener('mouseup', () => releaseFocus(false), { once: true, capture: true })
+}
+const releaseFocus = (dropped: boolean) => {
+  if (!held) return
+  const sel = held
+  held = null
+  const el = searchInputRef.value
+  // 拖去加了快捷方式就收起列表；否则回到输入框接着打
+  if (dropped || !el) {
+    onBlur()
+    return
+  }
+  setTimeout(() => {
+    if (document.activeElement === el) return
+    el.focus({ preventScroll: true })
+    if (sel.start !== null && sel.end !== null) el.setSelectionRange(sel.start, sel.end)
+  }, 0)
+}
+
+// 点一下空搜索框：像地址栏一样列出空框时的推荐
+const onInputPress = (event: MouseEvent) => {
+  if (event.button !== 0 || searchQuery.value || uiStore.siteSearchContext) return
+  zeroOpen.value = true
+  listDismissed.value = false
+}
+
 const onBlur = () => {
+  if (held) return
+  zeroOpen.value = false
   commitPreview()
   focused.value = false
   qrOpen.value = false
@@ -812,6 +859,11 @@ const handleDragLeave = () => {
 const handleDrop = (event: DragEvent) => {
   event.preventDefault()
   isDragOver.value = false
+  // 推荐拖起来又放回搜索框：什么都不做（别加成快捷方式）
+  if (event.dataTransfer?.types.includes(SUGGESTION_DRAG_TYPE)) {
+    event.stopPropagation()
+    return
+  }
   const shortcutId = event.dataTransfer?.getData('text/plain')
   if (!shortcutId) return
   const shortcut = shortcutsStore.shortcuts.find(s => s.id === shortcutId)
@@ -843,7 +895,7 @@ const handleKeydown = (event: KeyboardEvent) => {
     }
     if (event.key === 'Delete' && event.shiftKey && previewing.value) {
       const row = rows[selected.value]
-      if (row?.kind === 'url' && row.inHistory) {
+      if (row?.kind === 'url' && (row.inHistory || row.picked)) {
         event.preventDefault()
         removeRow(row)
       }
@@ -872,6 +924,7 @@ const handleKeydown = (event: KeyboardEvent) => {
         return
       }
       if (inlineActive.value && inline.value) {
+        suggestions.remember(inline.value.typed, inline.value.url)
         go(inline.value.url, newTab)
         return
       }
@@ -1049,6 +1102,7 @@ const performSearch = (options: { ignoreLink?: boolean; newTab?: boolean } = {})
 
   // 补进输入框的常去网址：直接打开
   if (activeAutofill.value && !options.ignoreLink) {
+    suggestions.remember(inline.value?.typed ?? typedQuery.value, activeAutofill.value.url)
     go(activeAutofill.value.url, newTab)
     return
   }
@@ -1058,6 +1112,7 @@ const performSearch = (options: { ignoreLink?: boolean; newTab?: boolean } = {})
     ? { kind: 'search', query: query.trim() }
     : resolveInput(query, { browserSchemes: true })
   if (resolved.kind === 'url') {
+    if (!sensitive.value && /^https?:/i.test(resolved.url)) suggestions.remember(typedQuery.value, resolved.url)
     go(resolved.url, newTab)
     return
   }

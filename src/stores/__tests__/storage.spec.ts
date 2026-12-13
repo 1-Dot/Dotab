@@ -27,13 +27,13 @@ describe('loading saved settings', () => {
       entranceAnimation: true,
       openAnimation: 'off',
       focusSearchOnOpen: false,
-      suggest: { engine: true, source: 'auto', tabs: true, bookmarks: true, history: true, autofill: true },
+      suggest: { engine: true, source: 'auto', tabs: true, devices: true, bookmarks: true, history: true, autofill: true, learnPicks: true, stripTracking: true },
     })
   })
 
   it('keeps valid suggestion switches and drops unknown engines', () => {
     const s = parseSettings({ suggest: { history: false, source: 'altavista', tabs: 'yes' } })
-    expect(s.suggest).toEqual({ engine: true, source: 'auto', tabs: true, bookmarks: true, history: false, autofill: true })
+    expect(s.suggest).toEqual({ engine: true, source: 'auto', tabs: true, devices: true, bookmarks: true, history: false, autofill: true, learnPicks: true, stripTracking: true })
     expect(parseSettings({ suggest: { source: 'bing' } }).suggest.source).toBe('bing')
   })
 
