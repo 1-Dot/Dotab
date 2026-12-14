@@ -227,10 +227,29 @@ export function useContextMenu<T>() {
   // --- 右键拖选：按住右键时菜单就出现，拖到某一项上松开就执行 ---
   // 菜单的打开方式和动画完全不变，只是 Windows 上菜单改在按下时出现（macOS 本来就是按下时出现）。
   // 原地按一下松开（几乎没移动）不会执行任何一项，菜单照常留着等你点。
+  // 按住右键滑到某一项上时，这一项显示和左键按下一样的样式；在菜单项上直接右键点，等于左键点。
   const DRAG_SELECT_DISTANCE = 6
-  let press: { x: number; y: number; travelled: number } | null = null
+  // fromMenu：在已经打开的菜单上按下的右键
+  let press: { x: number; y: number; travelled: number; fromMenu: boolean } | null = null
   // 按下时已经由这里打开了菜单，浏览器随后发出的那次右键事件要吞掉，免得重复打开或弹出系统菜单
   let swallowUntil = 0
+  let pressedItem: HTMLElement | null = null
+
+  const MENU_ITEM = '.context-menu-content li'
+
+  // 和左键按下时的 :active 一样的样式（ContextMenu 里 li:active 和 li.is-pressed 共用一套）
+  const setPressed = (item: HTMLElement | null) => {
+    if (pressedItem === item) return
+    pressedItem?.classList.remove('is-pressed')
+    pressedItem = item
+    item?.classList.add('is-pressed')
+  }
+
+  const itemAt = (x: number, y: number) => document.elementFromPoint(x, y)?.closest<HTMLElement>(MENU_ITEM) ?? null
+
+  // 从页面上按下、刚打开菜单的那一次，要拖开一点距离才算选中，免得原地按一下误触
+  const canSelect = (current: NonNullable<typeof press>) =>
+    current.fromMenu || current.travelled >= DRAG_SELECT_DISTANCE
 
   const isEditable = (target: Element) =>
     !!target.closest('input, textarea, select, [contenteditable=""], [contenteditable="true"]')
@@ -239,9 +258,17 @@ export function useContextMenu<T>() {
     if (event.button !== 2 || !event.isTrusted) return
     press = null
     swallowUntil = 0
+    setPressed(null)
     const target = event.target
-    // 输入框保留浏览器自己的右键菜单；在菜单上按右键什么也不做
-    if (!(target instanceof Element) || isEditable(target) || target.closest('.context-menu-content')) return
+    if (!(target instanceof Element) || isEditable(target)) return
+    // 在菜单上按右键：按住时显示按下的样式，松开时当成左键点
+    if (target.closest('.context-menu-content')) {
+      press = { x: event.clientX, y: event.clientY, travelled: 0, fromMenu: true }
+      // 随后浏览器发出的右键事件（Windows 上在松开之后，那时菜单可能已经关了）不要再打开菜单
+      swallowUntil = Number.POSITIVE_INFINITY
+      setPressed(target.closest<HTMLElement>(MENU_ITEM))
+      return
+    }
     const init: MouseEventInit = {
       bubbles: true,
       cancelable: true,
@@ -258,7 +285,7 @@ export function useContextMenu<T>() {
       altKey: event.altKey,
       metaKey: event.metaKey,
     }
-    const start = { x: event.clientX, y: event.clientY, travelled: 0 }
+    const start = { x: event.clientX, y: event.clientY, travelled: 0, fromMenu: false }
     swallowUntil = Number.POSITIVE_INFINITY
     // 等关掉旧菜单的那次更新做完，和平时右键一样重新生成菜单、从头播放打开动画
     void nextTick(() => {
@@ -275,20 +302,27 @@ export function useContextMenu<T>() {
 
   const handleRightMouseMove = (event: MouseEvent) => {
     if (!press) return
+    // 右键已经在别处松开了（比如移出窗口后松开）
+    if ((event.buttons & 2) === 0) {
+      press = null
+      setPressed(null)
+      return
+    }
     press.travelled = Math.max(press.travelled, Math.hypot(event.clientX - press.x, event.clientY - press.y))
+    setPressed(contextMenu.visible && canSelect(press) ? itemAt(event.clientX, event.clientY) : null)
   }
 
   const handleRightMouseUp = (event: MouseEvent) => {
     if (event.button !== 2) return
     const current = press
     press = null
+    setPressed(null)
     // Windows 在松开右键后才发出右键事件，再吞一小会儿
     if (swallowUntil) swallowUntil = performance.now() + 400
     if (!current || !contextMenu.visible) return
     current.travelled = Math.max(current.travelled, Math.hypot(event.clientX - current.x, event.clientY - current.y))
-    if (current.travelled < DRAG_SELECT_DISTANCE) return
-    const hit = document.elementFromPoint(event.clientX, event.clientY)
-    const item = hit?.closest<HTMLElement>('.context-menu-content li')
+    if (!canSelect(current)) return
+    const item = itemAt(event.clientX, event.clientY)
     if (!item) return
     item.dispatchEvent(
       new MouseEvent('click', {
@@ -313,6 +347,11 @@ export function useContextMenu<T>() {
       return
     }
     const target = event.target as HTMLElement
+    // 菜单上的右键当成左键点（在松开时处理），不弹浏览器自己的菜单
+    if (target instanceof Element && target.closest('.context-menu-content')) {
+      event.preventDefault()
+      return
+    }
     if (
       contextMenu.visible &&
       !target.closest('.context-menu-trigger') &&

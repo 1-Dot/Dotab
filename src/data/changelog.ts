@@ -7,6 +7,14 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: '0.6.3',
+    date: '2026-12-15',
+    items: [
+      '改动立刻保存，撤销提示还没消失就关页面也不会丢；开着同步时关页面前先补一次上传',
+      '右键拖到菜单项上显示按下效果，在菜单项上右键和左键一样',
+    ],
+  },
+  {
     version: '0.5.0',
     date: '2026-12-14',
     items: ['右键拖选：按住右键拖到菜单项上松开就执行'],

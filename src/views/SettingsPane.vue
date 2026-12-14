@@ -265,6 +265,7 @@ import AboutSection from '../components/settings/AboutSection.vue'
 import SyncSetting from '../components/settings/SyncSetting.vue'
 import { autoAccent } from '../composables/useAutoAccent'
 import { GREETING_TOKENS, hasGreetingTokens, renderGreeting } from '../utils/greeting'
+import { onPageHide } from '../utils/pageHide'
 import { backupFileName, createBackup, parseBackup, type BackupFile } from '../utils/backup'
 
 const uiStore = useUiStore()
@@ -465,6 +466,16 @@ watch(
   { deep: true },
 )
 
+// 页面关掉或切走时还有没写下去的改动：马上同步放进 store 并开始写入（不排队，后面的同步推送才看得到）
+const stopFlush = onPageHide(() => {
+  if (applyTimer === undefined) return
+  clearTimeout(applyTimer)
+  applyTimer = undefined
+  const patch = buildPatch()
+  if (JSON.stringify(settingsStore.$state) === JSON.stringify({ ...settingsStore.$state, ...patch })) return
+  void settingsStore.applySettings(patch)
+})
+
 const handleAvatarUpload = (event: Event) => {
   const input = event.target as HTMLInputElement
   const file = input.files?.[0]
@@ -573,6 +584,7 @@ onMounted(() => {
   WIDE.addEventListener('change', onWideChange)
 })
 onUnmounted(() => {
+  stopFlush()
   window.removeEventListener('keydown', onKeydown)
   WIDE.removeEventListener('change', onWideChange)
   document.documentElement.classList.remove('settings-aside')

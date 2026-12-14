@@ -104,7 +104,9 @@ const isSearchable = computed(() => {
       background-color: var(--context-menu-hover-bg-color);
     }
 
-    &:active {
+    // is-pressed：按住右键滑到这一项，或在这一项上按下右键时，和左键按下一样
+    &:active,
+    &.is-pressed {
       background-color: var(--context-menu-hover-bg-color);
       margin: 2px 2px;
       transform: scale(0.94);

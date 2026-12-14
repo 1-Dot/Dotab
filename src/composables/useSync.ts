@@ -3,6 +3,7 @@ import { useSettingsStore, type SettingsState } from '../stores/settings'
 import { useShortcutsStore } from '../stores/shortcuts'
 import { useReadLaterStore } from '../stores/readLater'
 import { useToastStore } from '../stores/toast'
+import { onPageHide } from '../utils/pageHide'
 import {
   buildPayload,
   hashText,
@@ -40,6 +41,9 @@ const CHUNK_PREFIX = 'dotab-sync-'
 const ENABLED_KEY = 'dotab-sync-enabled'
 const DEVICE_KEY = 'dotab-sync-device'
 const PUSH_DELAY = 1500
+// 这台电脑上还没推上去的改动是什么时候做的。存在 localStorage 里（同步写入），
+// 页面在推上去之前就关掉了也记得住；下次打开时本地比云端新，就推本地的，不拿云端的旧数据盖掉
+const PENDING_KEY = 'dotab-sync-pending'
 
 interface Meta {
   chunks: number
@@ -127,32 +131,46 @@ export function useSync() {
       buildPayload(settingsStore.$state as SettingsState, shortcutsStore.shortcuts, readLaterStore.items),
     )
 
-  const push = async () => {
+  const markPending = () => writeLocal(PENDING_KEY, String(Date.now()))
+  const pendingAt = () => Number(readLocal(PENDING_KEY)) || 0
+  // 推上去的内容已经包含了 since 之前的所有改动
+  const clearPending = (since: number) => {
+    if (pendingAt() <= since) writeLocal(PENDING_KEY, null)
+  }
+
+  // urgent：页面正在关掉，跳过先读云端的那一步，第一个调用就是写入
+  const push = async (urgent = false) => {
     const area = syncArea()
     if (!area || !syncEnabled.value) return
+    const startedAt = Date.now()
     const text = currentText()
     const hash = hashText(text)
-    if (hash === knownHash) return
+    if (hash === knownHash) {
+      clearPending(startedAt)
+      return
+    }
     const chunks = splitChunks(text)
     const items: Record<string, unknown> = {}
     chunks.forEach((chunk, i) => (items[CHUNK_PREFIX + i] = chunk))
-    const meta: Meta = { chunks: chunks.length, hash, device: deviceId, updatedAt: Date.now() }
+    const meta: Meta = { chunks: chunks.length, hash, device: deviceId, updatedAt: startedAt }
     try {
-      const old = parseMeta((await area.get([META_KEY]))[META_KEY])
+      const old = urgent ? null : parseMeta((await area.get([META_KEY]))[META_KEY])
       // 同一台电脑别的标签页已经推过同样的内容
       if (old?.hash === hash) {
         knownHash = hash
         syncLastAt.value = old.updatedAt
+        clearPending(startedAt)
         return
       }
-      // 先写内容再写 meta，别的电脑看到新 meta 时内容已经齐了
-      await area.set(items)
-      await area.set({ [META_KEY]: meta })
+      // 内容和 meta 一次写进去，别的电脑看到新 meta 时内容已经齐了
+      await area.set({ ...items, [META_KEY]: meta })
+      knownHash = hash
+      clearPending(startedAt)
+      // 内容变短了，清掉多出来的旧块
       if (old && old.chunks > chunks.length) {
         const extra = Array.from({ length: old.chunks - chunks.length }, (_, i) => CHUNK_PREFIX + (chunks.length + i))
         await area.remove(extra)
       }
-      knownHash = hash
       syncLastAt.value = meta.updatedAt
       syncError.value = ''
       quotaWarned = false
@@ -178,9 +196,22 @@ export function useSync() {
 
   const schedulePush = () => {
     if (!syncEnabled.value || applying) return
+    markPending()
     clearTimeout(timer)
     timer = setTimeout(() => void push(), PUSH_DELAY)
   }
+
+  // 页面关掉或切走时，等着推的改动马上推
+  // （第一次和云端对过之前不推，免得把云端更新的内容盖掉）
+  let ready = false
+  const stopFlush = onPageHide(() => {
+    if (!syncEnabled.value || !ready || applying) return
+    clearTimeout(timer)
+    timer = undefined
+    // 刚放进 store 的改动，监听还没来得及记下，这里先记一笔；内容没变时 push 会马上清掉
+    markPending()
+    void push(true)
+  }, 'sync')
 
   const apply = async (payload: SyncPayload, hash: string) => {
     const merged = mergePayload(
@@ -209,9 +240,17 @@ export function useSync() {
     if (remote.meta.hash === knownHash) return true
     if (remote.meta.hash === hashText(currentText())) {
       knownHash = remote.meta.hash
+      clearPending(Date.now())
+      return true
+    }
+    // 这台电脑有比云端更新、还没推上去的改动（比如上次没等推完就关了页面）：推本地的
+    const pending = pendingAt()
+    if (pending && pending > remote.meta.updatedAt) {
+      await push()
       return true
     }
     await apply(remote.payload, remote.meta.hash)
+    writeLocal(PENDING_KEY, null)
     return true
   }
 
@@ -246,6 +285,7 @@ export function useSync() {
   const disable = () => {
     syncEnabled.value = false
     writeLocal(ENABLED_KEY, null)
+    writeLocal(PENDING_KEY, null)
     clearTimeout(timer)
   }
 
@@ -263,13 +303,21 @@ export function useSync() {
   const api = (globalThis as { chrome?: ChromeApi }).chrome?.storage?.onChanged
   api?.addListener(onChanged)
 
-  if (syncEnabled.value) void pull().then((found) => (found ? undefined : push()))
+  if (syncEnabled.value) {
+    void pull()
+      .then((found) => (found ? undefined : push()))
+      .catch(() => undefined)
+      .finally(() => (ready = true))
+  } else {
+    ready = true
+  }
 
   onUnmounted(() => {
     api?.removeListener(onChanged)
     stopSettings()
     stopShortcuts()
     stopReadLater()
+    stopFlush()
     clearTimeout(timer)
   })
 
