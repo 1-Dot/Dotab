@@ -1,7 +1,7 @@
 // 让新标签页打开时光标落在 Dotab 的搜索框，而不是浏览器地址栏（设置里的实验开关，默认关闭）。
 //
 // Chrome 不让扩展的新标签页抢地址栏的焦点，autofocus 也不管用。绕法：新标签页一打开，
-// 就在原位置用扩展接口开一个 index.html?focus 的标签页并关掉原来的。由扩展打开的页面，
+// 就在原位置用扩展接口开一个 home.html?focus 的标签页并关掉原来的。由扩展打开的页面，
 // 焦点会落在页面里。用“开新的再关旧的”而不是原地跳转，是为了不在返回键里留下一条
 // 会再次跳走的记录。第一次加载不挂载页面，入场动画只在新标签页里播一次。
 
@@ -83,7 +83,7 @@ export async function takeFocusFromOmnibox(enabled: boolean): Promise<boolean> {
     // 只接管用 Ctrl+T 等方式打开的、正在前台的新标签页
     if (!tab || tab.id === undefined || !tab.active || !isNewTabUrl(tab.pendingUrl ?? tab.url)) return false
     const created = await chrome.tabs.create({
-      url: chrome.runtime.getURL(`index.html?${MARK}`),
+      url: chrome.runtime.getURL(`home.html?${MARK}`),
       index: tab.index,
       windowId: tab.windowId,
       active: true,

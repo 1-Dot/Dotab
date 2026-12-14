@@ -1,8 +1,9 @@
 {
   "manifest_version": 3,
   "name": "Dotab",
-  "version": "0.6.0",
+  "version": "0.6.1",
   "description": "A minimalist new tab page, infused with a touch of 1Dot’s personal flair",
+  "key": "MIIBJDANBgkqhkiG9w0BAQEFAAOCAREAMIIBDAKCAQEAqG8IJ/b+49vAvsdNIEjky0ghK2HYT/mNNZyhjzhV57WygTlOH1wVRuTvRPasT5J32aH12crUonOiuYBAOS9uXblWp/aVgCiT/32GL7LcxdxwvcW0gd8sBXfbCkm+r0rLsp+CfgrB7x9xXxMgUM8GnGFfSEBxJK/vf93M9Ekmsl3K0yNrtLw450UVv5m+OmGcSZwGB9IOAYjchbn/xsm3i4PTSFUEqVuvV9cFc0opB2wHeZetv5SlXYXmNEskblkNBIKjGfUOsefQz2jId5Al+foNrz7GVeCnXbyKg750WFPAr1MS9xkJk7mifseqDBZlfrh43zmvCUjqotF8V/zIlQIFAYqNoB0=",
   "icons": {
     "16": "images/icon16.png",
     "32": "images/icon32.png",
@@ -10,7 +11,7 @@
     "128": "images/icon128.png"
   },
   "chrome_url_overrides": {
-    "newtab": "index.html"
+    "newtab": "home.html"
   },
   "permissions": [
     "storage",

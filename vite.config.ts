@@ -16,7 +16,7 @@ export default defineConfig({
     rollupOptions: {
       // 新标签页之外还有一个后台脚本（工具栏和右键菜单的“添加到 Dotab”），manifest 里按固定名字引用
       input: {
-        index: fileURLToPath(new URL('./index.html', import.meta.url)),
+        home: fileURLToPath(new URL('./home.html', import.meta.url)),
         background: fileURLToPath(new URL('./src/background.ts', import.meta.url)),
       },
       output: {

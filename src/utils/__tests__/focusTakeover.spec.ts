@@ -46,7 +46,7 @@ describe('takeFocusFromOmnibox', () => {
     const { takeFocusFromOmnibox } = await load()
     expect(await takeFocusFromOmnibox(true)).toBe(true)
     expect(api.tabs.create).toHaveBeenCalledWith(
-      expect.objectContaining({ url: 'chrome-extension://abc/index.html?focus', index: 3, windowId: 1, active: true }),
+      expect.objectContaining({ url: 'chrome-extension://abc/home.html?focus', index: 3, windowId: 1, active: true }),
     )
     expect(api.tabs.group).toHaveBeenCalledWith({ groupId: 5, tabIds: 8 })
     expect(api.tabs.remove).toHaveBeenCalledWith(7)
@@ -56,14 +56,14 @@ describe('takeFocusFromOmnibox', () => {
     const api = mockChrome({ ...tab, active: false })
     const { takeFocusFromOmnibox } = await load()
     expect(await takeFocusFromOmnibox(true)).toBe(false)
-    mockChrome({ ...tab, url: 'chrome-extension://abc/index.html' })
+    mockChrome({ ...tab, url: 'chrome-extension://abc/home.html' })
     expect(await takeFocusFromOmnibox(true)).toBe(false)
     expect(api.tabs.create).not.toHaveBeenCalled()
   })
 
   it('focuses on the swapped page, cleans the address and does not swap again on reload', async () => {
     const api = mockChrome()
-    page.history.replaceState(null, '', '/index.html?focus')
+    page.history.replaceState(null, '', '/home.html?focus')
     const first = await load()
     expect(await first.takeFocusFromOmnibox(true)).toBe(false)
     expect(first.focusRequested()).toBe(true)
