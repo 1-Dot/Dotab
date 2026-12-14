@@ -9,7 +9,7 @@
     </div>
 
     <a class="about-link" :href="REPO_URL" target="_blank" rel="noopener">
-      <span class="font-icon" aria-hidden="true">&#xE71B;</span>
+      <FluentIcon name="link" :size="20" />
       <span>源代码</span>
       <span class="about-link-url">github.com/1-Dot/Dotab</span>
     </a>
@@ -21,7 +21,7 @@
           @click="openIndex = openIndex === index ? -1 : index">
           <span class="change-version">{{ entry.version }}</span>
           <span class="change-date">{{ entry.date }}</span>
-          <span class="change-chevron font-icon" :class="{ open: openIndex === index }" aria-hidden="true">&#xE70D;</span>
+          <FluentIcon name="chevron_down" :size="12" class="change-chevron" :class="{ open: openIndex === index }" />
         </button>
         <ul v-if="openIndex === index">
           <li v-for="item in entry.items" :key="item">{{ item }}</li>
@@ -32,6 +32,7 @@
 </template>
 
 <script setup lang="ts">
+import FluentIcon from '../FluentIcon.vue'
 import { ref } from 'vue'
 import { CHANGELOG } from '../../data/changelog'
 
@@ -163,7 +164,6 @@ const openIndex = ref(0)
 
   .change-chevron {
     margin-left: auto;
-    font-size: 11px;
     color: var(--text-secondary-color);
     transition: transform 0.2s cubic-bezier(0.17, 0.84, 0.44, 1);
 

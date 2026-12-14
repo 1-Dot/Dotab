@@ -6,7 +6,7 @@
 
 基于但不完全遵守 Fluent Design
 
-使用 Manrope, Segoe Fluent Icons
+使用 Manrope 字体和 [Fluent UI System Icons](https://github.com/microsoft/fluentui-system-icons) 图标（MIT）
 
 代码的具体实现由 AI 大量辅助
 

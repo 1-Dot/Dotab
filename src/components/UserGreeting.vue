@@ -3,13 +3,14 @@
     <!-- 头像就是设置入口：悬停时右下角出现小齿轮 -->
     <button type="button" class="avatar-button" title="设置" aria-label="设置" @click="uiStore.openSettingsModal()">
       <img :src="settingsStore.avatarUrl" alt="" class="avatar-img" draggable="false" />
-      <span class="avatar-badge font-icon" aria-hidden="true">&#xE713;</span>
+      <span class="avatar-badge" aria-hidden="true"><FluentIcon name="settings" :size="16" /></span>
     </button>
     <h1>{{ greeting }}<span v-if="showDot" class="greeting-dot" aria-hidden="true"></span></h1>
   </div>
 </template>
 
 <script setup lang="ts">
+import FluentIcon from './FluentIcon.vue'
 import { computed, onMounted, onUnmounted, ref } from 'vue'
 import { useSettingsStore } from '../stores/settings'
 import { useUiStore } from '../stores/ui'
@@ -121,7 +122,6 @@ const showDot = computed(() => {
     background-color: var(--search-bg-color);
     border: 0.5px solid var(--search-border-color);
     box-shadow: 0 1px 4px rgba(0, 0, 0, 0.12);
-    font-size: 13px;
     color: var(--text-secondary-color);
     opacity: 0;
     transform: scale(0.6) rotate(-60deg);

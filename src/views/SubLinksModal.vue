@@ -14,11 +14,11 @@
             <div class="form-group url-group">
               <input :ref="(el) => setUrlInput(el, index)" v-model="row.url" type="text" class="input-field"
                 placeholder="URL" aria-label="URL" @blur="fillName(row)" />
-              <span class="input-icon font-icon">&#xE71B;</span>
+              <FluentIcon name="link" :size="20" class="input-icon" />
             </div>
             <button type="button" class="btn btn--secondary circle-button" aria-label="移除" title="移除"
               @click="removeRow(index)">
-              <span class="font-icon">&#xE711;</span>
+              <FluentIcon name="dismiss" :size="20" />
             </button>
           </div>
         </TransitionGroup>
@@ -27,24 +27,25 @@
 
         <div class="list-actions">
           <button type="button" class="btn btn--secondary" @click="addRow()">
-            <span class="font-icon">&#xE710;</span> 添加
+            <FluentIcon name="add" :size="20" /> 添加
           </button>
           <button v-if="presets.length && !matchesPresets" type="button" class="btn btn--secondary"
             @click="resetToPresets">
-            <span class="font-icon">&#xE72C;</span> 恢复默认
+            <FluentIcon name="arrow_clockwise" :size="20" /> 恢复默认
           </button>
         </div>
       </div>
 
       <div class="modal-actions">
         <button type="button" class="btn btn--secondary" @click="emit('close')">取消</button>
-        <button type="submit" class="btn btn--primary"><span class="font-icon">&#xE74E;</span>保存</button>
+        <button type="submit" class="btn btn--primary"><FluentIcon name="save" :size="20" />保存</button>
       </div>
     </form>
   </div>
 </template>
 
 <script setup lang="ts">
+import FluentIcon from '../components/FluentIcon.vue'
 import { computed, nextTick, ref, watch } from 'vue'
 import { useShortcutsStore } from '../stores/shortcuts'
 import { useUiStore } from '../stores/ui'

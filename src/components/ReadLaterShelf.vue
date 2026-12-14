@@ -15,11 +15,11 @@
             </span>
             <span class="rl-title">{{ displayTitle(item) }}</span>
           </a>
-          <button type="button" class="rl-remove font-icon" title="从稍后读里拿掉" aria-label="从稍后读里拿掉"
-            @click="remove(item)">&#xE711;</button>
+          <button type="button" class="rl-remove" title="从稍后读里拿掉" aria-label="从稍后读里拿掉"
+            @click="remove(item)"><FluentIcon name="dismiss" :size="12" /></button>
         </div>
         <div v-if="linkDragging" key="__drop" class="rl-drop" :class="{ 'is-over': over }">
-          <span class="font-icon">&#xE8F1;</span>
+          <FluentIcon name="library" :size="20" />
           <span>{{ store.items.length ? '放进稍后读' : '放到这里，稍后读' }}</span>
         </div>
       </TransitionGroup>
@@ -28,6 +28,7 @@
 </template>
 
 <script setup lang="ts">
+import FluentIcon from './FluentIcon.vue'
 import { computed, nextTick, reactive, ref, watch, watchEffect, onUnmounted, type ComponentPublicInstance } from 'vue'
 import { displayTitle, useReadLaterStore, type ReadLaterItem } from '../stores/readLater'
 import { useToastStore } from '../stores/toast'
@@ -270,7 +271,6 @@ const onWheel = (event: WheelEvent) => {
   border-radius: 50%;
   background: none;
   color: var(--text-secondary-color);
-  font-size: 10px !important;
   margin-top: 0;
   opacity: 0;
   transition:
@@ -315,10 +315,6 @@ const onWheel = (event: WheelEvent) => {
     color 0.12s ease-out,
     background-color 0.12s ease-out,
     border-color 0.12s ease-out;
-
-  .font-icon {
-    font-size: 16px;
-  }
 
   &.is-over {
     border-style: solid;

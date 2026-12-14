@@ -11,14 +11,6 @@
   font-display: swap;
 }
 
-@font-face {
-  font-family: 'Segoe Fluent Icons';
-  src: url('/fonts/SegoeIcons.ttf') format('truetype');
-  font-weight: normal;
-  font-style: normal;
-  font-display: block;
-}
-
 *,
 *::before,
 *::after {
@@ -32,7 +24,6 @@
   @include declare-theme-variables(light);
 
   --font-primary: #{$font-primary};
-  --font-icon: #{$font-icon};
   --border-radius-small: #{$border-radius-small};
   --border-radius-medium: #{$border-radius-medium};
   --border-radius-large: #{$border-radius-large};
@@ -132,9 +123,8 @@ body {
 
   &--icon {
     @include flex-center;
-    font-family: var(--font-icon);
     font-size: 20px;
-    font-weight: normal; // 通常 Symbols 字体有自己的字重对应
+    font-weight: normal;
     padding: 8px;
     background-color: transparent;
     color: var(--text-secondary-color);

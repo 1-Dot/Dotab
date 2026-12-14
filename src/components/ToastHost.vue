@@ -8,7 +8,7 @@
           {{ toast.secondaryLabel }}
         </button>
         <button v-if="toast.actionLabel" type="button" class="toast-action" @click="runAction()">
-          <span v-if="toast.actionLabel === '撤销'" class="font-icon toast-action-icon" aria-hidden="true"></span>{{ toast.actionLabel }}
+          <FluentIcon v-if="toast.actionLabel === '撤销'" name="arrow_undo" :size="16" />{{ toast.actionLabel }}
         </button>
       </div>
     </Transition>
@@ -16,6 +16,7 @@
 </template>
 
 <script setup lang="ts">
+import FluentIcon from './FluentIcon.vue'
 import { computed, onUnmounted, watch } from 'vue'
 import { useToastStore } from '../stores/toast'
 
@@ -152,10 +153,6 @@ onUnmounted(clearTimer)
   &:focus {
     outline: none;
   }
-}
-
-.toast-action-icon {
-  font-size: 13px;
 }
 
 .toast-enter-active {

@@ -12,13 +12,13 @@
               <button v-for="item in SECTIONS" :key="item.id" type="button" :data-section="item.id"
                 :class="{ active: section === item.id }" :aria-current="section === item.id ? 'page' : undefined"
                 @click="selectSection(item.id)">
-                <span class="font-icon" aria-hidden="true">{{ item.icon }}</span>{{ item.label }}
+                <FluentIcon :name="item.icon" :size="20" />{{ item.label }}
               </button>
             </nav>
           </div>
 
           <div class="pmain">
-            <button type="button" class="pane-close font-icon" aria-label="关闭设置" @click="close()">&#xE711;</button>
+            <button type="button" class="pane-close" aria-label="关闭设置" @click="close()"><FluentIcon name="dismiss" :size="16" /></button>
             <div ref="contentRef" class="pcont">
               <Transition name="section" mode="out-in">
                 <section v-if="section === 'me'" key="me">
@@ -28,7 +28,7 @@
                       <img :src="form.avatarUrl" alt="头像" class="avatar-preview" />
                       <div class="avatar-actions">
                         <label class="btn btn--secondary">
-                          <span class="font-icon">&#xE898;</span> 更换头像
+                          <FluentIcon name="arrow_upload" :size="20" /> 更换头像
                           <input type="file" accept="image/*" class="visually-hidden-input" @change="handleAvatarUpload" />
                         </label>
                         <button v-if="form.avatarUrl !== DEFAULT_AVATAR" type="button" class="btn btn--secondary"
@@ -42,7 +42,7 @@
                     <div class="form-group">
                       <input ref="greetingInputRef" v-model="form.greeting" type="text" class="input-field"
                         placeholder="欢迎消息" aria-label="欢迎消息" />
-                      <span class="input-icon font-icon">&#xE8BD;</span>
+                      <FluentIcon name="chat" :size="20" class="input-icon" />
                     </div>
                     <!-- 问候语可以按时段变：点一下把占位符插到光标处 -->
                     <div class="greeting-tokens">
@@ -142,7 +142,7 @@
                       <div v-for="slot in imageSlots" :key="slot.target" class="bg-image-card">
                         <span v-if="slot.label" class="bg-color-label">{{ slot.label }}</span>
                         <label class="btn btn--secondary">
-                          <span class="font-icon">&#xE898;</span> 选择图片
+                          <FluentIcon name="arrow_upload" :size="20" /> 选择图片
                           <input type="file" accept="image/*" class="visually-hidden-input"
                             @change="(e) => handleBgImageUpload(e, slot.target)" />
                         </label>
@@ -153,7 +153,7 @@
 
                   <button v-if="form.bgType !== 'default'" type="button" class="btn btn--secondary bg-reset-btn"
                     @click="form.bgType = 'default'">
-                    <span class="font-icon">&#xE72C;</span> 重置背景
+                    <FluentIcon name="arrow_clockwise" :size="20" /> 重置背景
                   </button>
                 </section>
 
@@ -213,10 +213,10 @@
                   <h3>数据</h3>
                   <div class="settings-section data-actions">
                     <button type="button" class="btn btn--secondary" @click="exportBackup">
-                      <span class="font-icon">&#xE896;</span> 导出备份
+                      <FluentIcon name="arrow_download" :size="20" /> 导出备份
                     </button>
                     <label class="btn btn--secondary">
-                      <span class="font-icon">&#xE898;</span> 从文件导入
+                      <FluentIcon name="arrow_upload" :size="20" /> 从文件导入
                       <input type="file" accept="application/json,.json" class="visually-hidden-input"
                         @change="importBackup" />
                     </label>
@@ -241,6 +241,7 @@
 </template>
 
 <script setup lang="ts">
+import FluentIcon from '../components/FluentIcon.vue'
 import { computed, nextTick, onMounted, onUnmounted, reactive, ref, watch } from 'vue'
 import { useUiStore } from '../stores/ui'
 import {
@@ -276,12 +277,12 @@ const toastStore = useToastStore()
 
 type SectionId = 'me' | 'look' | 'bg' | 'search' | 'data' | 'about'
 const SECTIONS: { id: SectionId; label: string; icon: string }[] = [
-  { id: 'me', label: '个人', icon: '' },
-  { id: 'look', label: '外观', icon: '' },
-  { id: 'bg', label: '背景', icon: '' },
-  { id: 'search', label: '搜索', icon: '' },
-  { id: 'data', label: '数据', icon: '' },
-  { id: 'about', label: '关于', icon: '' },
+  { id: 'me', label: '个人', icon: 'person' },
+  { id: 'look', label: '外观', icon: 'color' },
+  { id: 'bg', label: '背景', icon: 'image_multiple' },
+  { id: 'search', label: '搜索', icon: 'search' },
+  { id: 'data', label: '数据', icon: 'library' },
+  { id: 'about', label: '关于', icon: 'info' },
 ]
 const THEME_MODES: { value: ThemeMode; label: string }[] = [
   { value: 'system', label: '跟随系统' },
@@ -792,11 +793,6 @@ const importBackup = async (event: Event) => {
     cursor: default;
     transition: background-color 0.1s ease;
 
-    .font-icon {
-      width: 16px;
-      font-size: 16px;
-    }
-
     &:hover,
     &.active {
       background-color: var(--context-menu-hover-bg-color);
@@ -852,7 +848,6 @@ const importBackup = async (event: Event) => {
   border-radius: 50%;
   background: none;
   color: var(--text-secondary-color);
-  font-size: 13px;
   cursor: default;
   transition: background-color 0.15s ease;
 

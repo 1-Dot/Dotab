@@ -1,13 +1,14 @@
 <template>
   <button class="shortcut-item-wrapper add-shortcut-button" @click="$emit('click')">
     <div class="shortcut-icon-container add-icon-bg">
-      <div class="add-icon-symbol font-icon"></div>
+      <FluentIcon name="add" :size="32" class="add-icon-symbol" />
     </div>
     <span class="shortcut-name add-text">{{ label ?? 'Add' }}</span>
   </button>
 </template>
 
 <script setup lang="ts">
+import FluentIcon from './FluentIcon.vue'
 defineProps<{ label?: string }>()
 defineEmits(['click'])
 </script>
@@ -99,11 +100,7 @@ defineEmits(['click'])
 }
 
 .add-icon-symbol {
-  font-size: 26px;
   color: var(--text-primary-color);
-  font-weight: 400;
-  line-height: 1;
-  transform: translate(1.1px, 0.5px);
 }
 
 .shortcut-name.add-text {

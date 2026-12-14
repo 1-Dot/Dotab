@@ -7,7 +7,7 @@
       <template v-for="(row, i) in rows" :key="row.key">
       <!-- 空搜索框时按设备分组，组名不是可选的一行 -->
       <li v-if="groupHead(i)" class="suggest-group" role="presentation">
-        <span class="font-icon" aria-hidden="true">&#xE8CC;</span>{{ groupHead(i) }}
+        <FluentIcon name="phone_laptop" :size="16" />{{ groupHead(i) }}
       </li>
       <li :id="`${listId}-${i}`" class="suggest-row"
         :class="{ 'is-selected': i === selected, 'is-url': row.kind === 'url' }" role="option"
@@ -20,11 +20,11 @@
           <img v-if="row.kind === 'search' && row.image && !failed.has(row.key)" class="row-thumb" draggable="false" :src="row.image"
             alt="" loading="lazy" referrerpolicy="no-referrer" :style="row.color ? { backgroundColor: row.color } : undefined"
             @error="failed.add(row.key)" />
-          <span v-else-if="row.kind === 'search'" class="font-icon">&#xE721;</span>
+          <FluentIcon v-else-if="row.kind === 'search'" name="search" :size="16" />
           <img v-else-if="!failed.has(row.key)" class="row-favicon" draggable="false" :src="faviconOf(row.url)" alt="" loading="lazy"
             @error="failed.add(row.key)" />
-          <span v-else-if="row.kind === 'jump'" class="font-icon is-accent">&#xE8A7;</span>
-          <span v-else class="font-icon">&#xE774;</span>
+          <FluentIcon v-else-if="row.kind === 'jump'" name="open" :size="16" class="is-accent" />
+          <FluentIcon v-else name="globe" :size="16" />
         </span>
         <span class="row-text">
           <template v-if="row.kind === 'search'">
@@ -45,18 +45,18 @@
           </template>
         </span>
         <!-- 同一个网页可能同时是打开的标签页、收藏和浏览记录，只列一次：能切换过去的最有用，星和删除照常 -->
-        <span v-if="row.kind === 'url' && row.bookmarked" class="row-mark font-icon" title="收藏夹"
-          aria-label="收藏夹">&#xE735;</span>
+        <span v-if="row.kind === 'url' && row.bookmarked" class="row-mark" title="收藏夹"
+          aria-label="收藏夹"><FluentIcon name="star" :size="16" filled /></span>
         <span v-if="row.kind === 'url' && row.device && query.trim()" class="row-device" :title="'在 ' + row.device + ' 上开着'">
-          <span class="font-icon" aria-hidden="true">&#xE8CC;</span>{{ row.device }}
+          <FluentIcon name="phone_laptop" :size="16" />{{ row.device }}
         </span>
         <span v-if="row.kind === 'url' && row.source === 'tab'" class="row-tag">
-          <span class="font-icon" aria-hidden="true">&#xE8A7;</span>切换到此标签页
+          <FluentIcon name="open" :size="16" />切换到此标签页
         </span>
         <button v-if="row.kind === 'url' && (row.inHistory || row.picked)" type="button"
-          class="row-remove font-icon" :title="row.inHistory ? '从浏览记录中删除（Shift+Delete）' : '不再推荐（Shift+Delete）'"
+          class="row-remove" :title="row.inHistory ? '从浏览记录中删除（Shift+Delete）' : '不再推荐（Shift+Delete）'"
           :aria-label="row.inHistory ? '从浏览记录中删除' : '不再推荐'"
-          tabindex="-1" @click.stop="emit('remove', row)">&#xE711;</button>
+          tabindex="-1" @click.stop="emit('remove', row)"><FluentIcon name="dismiss" :size="12" /></button>
       </li>
       </template>
     </ul>
@@ -65,6 +65,7 @@
 </template>
 
 <script setup lang="ts">
+import FluentIcon from './FluentIcon.vue'
 import { computed, nextTick, reactive, ref, watch } from 'vue'
 import { displayUrl, queryTerms, SUGGESTION_DRAG_TYPE, type SuggestionRow, type UrlRow } from '../utils/suggest/rank'
 
@@ -277,10 +278,6 @@ const searchSegments = (text: string): Segment[] => {
   justify-content: center;
   color: var(--text-secondary-color);
 
-  .font-icon {
-    font-size: 14px;
-  }
-
   .is-accent {
     color: var(--accent-color);
   }
@@ -365,10 +362,6 @@ const searchSegments = (text: string): Segment[] => {
   &:not(:first-child) {
     margin-top: 4px;
   }
-
-  .font-icon {
-    font-size: 13px;
-  }
 }
 
 .row-device {
@@ -382,10 +375,6 @@ const searchSegments = (text: string): Segment[] => {
   text-overflow: ellipsis;
   font-size: 12.5px;
   color: var(--text-secondary-color);
-
-  .font-icon {
-    font-size: 13px;
-  }
 }
 
 .row-tag {
@@ -396,15 +385,11 @@ const searchSegments = (text: string): Segment[] => {
   font-size: 12.5px;
   font-weight: 600;
   color: var(--accent-color);
-
-  .font-icon {
-    font-size: 12px;
-  }
 }
 
 .row-mark {
   flex: none;
-  font-size: 12px;
+  display: flex;
   color: var(--text-secondary-color);
 }
 
@@ -415,8 +400,10 @@ const searchSegments = (text: string): Segment[] => {
   margin-right: -4px;
   border: none;
   border-radius: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
   background: transparent;
-  font-size: 9px;
   color: var(--text-secondary-color);
   opacity: 0;
   transition:

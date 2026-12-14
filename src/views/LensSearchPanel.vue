@@ -32,10 +32,10 @@
             <button type="button" class="lens-link" @click="clearPreview">换一张</button>
           </template>
           <template v-else>
-            <span class="font-icon drop-icon" aria-hidden="true"></span>
+            <FluentIcon name="image_multiple" :size="32" class="drop-icon" />
             <p class="drop-text">把图片拖到这里，或按 Ctrl+V 粘贴</p>
             <button type="button" class="btn btn--secondary upload-button" @click="triggerFileUpload">
-              <span class="font-icon"></span>上传图片
+              <FluentIcon name="arrow_upload" :size="20" />上传图片
             </button>
           </template>
         </div>
@@ -43,10 +43,10 @@
         <div class="form-group">
           <div class="input-button-group">
             <input ref="urlInputRef" type="text" class="input-field" v-model="imageUrl" placeholder="或者粘贴图片链接" />
-            <span class="input-icon font-icon"></span>
+            <FluentIcon name="link" :size="20" class="input-icon" />
             <button type="button" class="btn btn--secondary input-button circle-button" title="从剪贴板粘贴"
               aria-label="从剪贴板粘贴" @click="pasteFromClipboard">
-              <span class="font-icon"></span>
+              <FluentIcon name="clipboard_paste" :size="20" />
             </button>
           </div>
         </div>
@@ -57,7 +57,7 @@
       <div class="modal-actions">
         <button type="button" class="btn btn--secondary" @click="emit('close')">取消</button>
         <button type="submit" class="btn btn--primary" :disabled="!previewFile && !imageUrl.trim()">
-          <span class="font-icon"></span>搜索
+          <FluentIcon name="search" :size="20" />搜索
         </button>
       </div>
     </form>
@@ -65,6 +65,7 @@
 </template>
 
 <script setup lang="ts">
+import FluentIcon from '../components/FluentIcon.vue'
 import { ref, onMounted, onUnmounted } from 'vue'
 import { useUiStore } from '../stores/ui'
 
@@ -338,7 +339,6 @@ const isImageUrl = (url: string): boolean => {
 }
 
 .drop-icon {
-    font-size: 28px;
     color: var(--text-secondary-color);
 }
 

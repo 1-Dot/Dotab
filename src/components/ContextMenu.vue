@@ -4,25 +4,25 @@
       <!-- 副链接：直接去这个网站的子页面。Ctrl 或中键点击在新标签页打开 -->
       <li v-for="link in subLinks" :key="link.url" class="sub-link" :title="link.url"
         @click="(e: MouseEvent) => emit('open', link.url, e.ctrlKey || e.metaKey || e.shiftKey)"
-        @auxclick="(e: MouseEvent) => e.button === 1 && emit('open', link.url, true)"><span
-          class="font-icon">&#xE8A7;</span><span class="sub-link-name">{{ link.name }}</span></li>
+        @auxclick="(e: MouseEvent) => e.button === 1 && emit('open', link.url, true)"><FluentIcon name="open" :size="20" /><span class="sub-link-name">{{ link.name }}</span></li>
       <hr v-if="subLinks.length">
-      <li v-if="isSearchable" @click="emit('search', shortcut)"><span class="font-icon"></span>搜索</li>
+      <li v-if="isSearchable" @click="emit('search', shortcut)"><FluentIcon name="search" :size="20" />搜索</li>
       <hr v-if="isSearchable">
-      <li @click="emit('edit', shortcut)"><span class="font-icon"></span>编辑</li>
-      <li @click="emit('subLinks', shortcut)"><span class="font-icon">&#xE71B;</span>子页面</li>
-      <li @click="emit('delete', shortcut)"><span class="font-icon"></span>删除</li>
+      <li @click="emit('edit', shortcut)"><FluentIcon name="edit" :size="20" />编辑</li>
+      <li @click="emit('subLinks', shortcut)"><FluentIcon name="link" :size="20" />子页面</li>
+      <li @click="emit('delete', shortcut)"><FluentIcon name="delete" :size="20" />删除</li>
     </ul>
     <!-- 在空白处右键 -->
     <ul v-else>
-      <li @click="emit('add')"><span class="font-icon"></span>添加快捷方式</li>
+      <li @click="emit('add')"><FluentIcon name="add" :size="20" />添加快捷方式</li>
       <hr>
-      <li @click="emit('settings')"><span class="font-icon"></span>设置</li>
+      <li @click="emit('settings')"><FluentIcon name="settings" :size="20" />设置</li>
     </ul>
   </div>
 </template>
 
 <script setup lang="ts">
+import FluentIcon from './FluentIcon.vue'
 import { computed } from 'vue'
 import type { Shortcut } from '../stores/shortcuts'
 import { findSiteSearchPattern } from '../data/siteSearch'
@@ -95,10 +95,6 @@ const isSearchable = computed(() => {
     font-weight: 600;
     color: var(--text-primary-color);
     transition: all 0.08s ease;
-
-    .font-icon {
-      margin-top: 0px;
-    }
 
     &:hover {
       background-color: var(--context-menu-hover-bg-color);

@@ -4,7 +4,7 @@
     <Transition name="chip-pop">
       <div v-if="uiStore.siteSearchContext" ref="chipRef" class="site-search-chip" @click="uiStore.clearSiteSearch()">
         <span class="chip-label">{{ uiStore.siteSearchContext.name }}</span>
-        <span class="chip-close font-icon">&#xE711;</span>
+        <FluentIcon name="dismiss" :size="12" class="chip-close" />
       </div>
     </Transition>
     <!-- 补全的灰字：和输入框同样的字体和内边距，叠在输入框下面 -->
@@ -72,11 +72,11 @@
     <Transition name="clip-fade">
       <div v-if="clipVisible" class="clip-link" :title="clip.link.value ?? ''">
         <button type="button" class="clip-open" @mousedown.prevent @click="openClipLink()">
-          <span class="font-icon" aria-hidden="true">&#xE71B;</span>打开刚复制的链接
+          <FluentIcon name="link" :size="16" />打开刚复制的链接
           <span class="clip-host">{{ clipShort }}</span>
         </button>
-        <button type="button" class="clip-close font-icon" aria-label="不用了" title="不用了" @mousedown.prevent
-          @click="clip.dismiss()">&#xE711;</button>
+        <button type="button" class="clip-close" aria-label="不用了" title="不用了" @mousedown.prevent
+          @click="clip.dismiss()"><FluentIcon name="dismiss" :size="12" /></button>
       </div>
     </Transition>
     <QrPopover v-if="qrOpen && qrTarget" :href="qrTarget" :anchor="wrapperRef" />
@@ -117,14 +117,15 @@
             fill="currentColor" />
         </svg>
       </button>
-      <button class="btn btn--icon search-action-icon font-icon" @click="performSearch()" title="Search">
-        
+      <button class="btn btn--icon search-action-icon" @click="performSearch()" title="Search">
+        <FluentIcon name="search" :size="24" filled />
       </button>
     </div>
   </div>
 </template>
 
 <script setup lang="ts">
+import FluentIcon from './FluentIcon.vue'
 import { ref, watch, nextTick, computed, onMounted, onUnmounted, defineAsyncComponent } from 'vue'
 import { useUiStore } from '../stores/ui'
 import { useShortcutsStore } from '../stores/shortcuts'
@@ -1262,8 +1263,7 @@ defineExpose({
     font-size: 14px;
     font-weight: 500;
 
-    .font-icon {
-      font-size: 14px;
+    .fluent-icon {
       color: var(--accent-color);
     }
 
@@ -1288,10 +1288,12 @@ defineExpose({
 
   .clip-close {
     flex-shrink: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
     width: 28px;
     height: 28px;
     border-radius: 50%;
-    font-size: 10px;
     opacity: 0.7;
 
     &:hover {
@@ -1531,8 +1533,6 @@ defineExpose({
 .search-action-icon {
   corner-shape: round;
   color: var(--text-primary-color); // 使用 CSS 变量
-  font-size: 23px; // 设计稿字体大小
-  font-weight: 590; // 设计稿字重
   background: none;
   border: none;
   width: 46px; // 增大点击区域
@@ -1575,11 +1575,6 @@ defineExpose({
 
   &:active {
     transform: translateY(-50%) scale(0.95);
-  }
-
-  .chip-close {
-    font-size: 10px;
-    line-height: 1;
   }
 }
 

@@ -7,16 +7,16 @@
 
         <div class="form-group">
           <input type="url" id="shortcut-url" class="input-field" v-model="formData.url" placeholder="URL" required />
-          <span class="input-icon font-icon"></span>
+          <FluentIcon name="link" :size="20" class="input-icon" />
         </div>
 
         <div class="form-group">
           <div class="input-button-group">
             <input type="text" id="shortcut-name" class="input-field" v-model="formData.name" placeholder="标签"
               style="max-width: 274px;" required />
-            <span class="input-icon font-icon"></span>
+            <FluentIcon name="rename_a" :size="20" class="input-icon" />
             <button type="button" class="btn btn--secondary input-button" style="flex-grow: 1;" @click="autoFillLabel">
-              <span class="font-icon"></span> 自动
+              <FluentIcon name="sparkle" :size="20" /> 自动
             </button>
           </div>
 
@@ -25,12 +25,12 @@
         <div class="form-group">
           <div class="input-button-group">
             <input type="text" class="input-field" v-model="formData.customFavicon" placeholder="图标 (auto)" />
-            <span class="input-icon font-icon"></span>
+            <FluentIcon name="image" :size="20" class="input-icon" />
             <button type="button" class="btn btn--secondary input-button circle-button" @click="pasteIconFromClipboard">
-              <span class="font-icon"></span>
+              <FluentIcon name="clipboard_paste" :size="20" />
             </button>
             <label for="favicon-upload" class="btn btn--secondary input-button circle-button">
-              <span class="font-icon"></span>
+              <FluentIcon name="arrow_upload" :size="20" />
               <input type="file" id="favicon-upload" @change="handleFaviconUpload" accept="image/*"
                 class="visually-hidden-input" />
             </label>
@@ -41,8 +41,7 @@
 
       <div class="modal-actions">
         <button type="button" class="btn btn--secondary" @click="$emit('close')">取消</button>
-        <button type="submit" class="btn btn--primary"><span class="font-icon">{{ isEditing ? '' : ''
-        }}</span>{{ isEditing ? '保存' : '添加'
+        <button type="submit" class="btn btn--primary"><FluentIcon :name="isEditing ? 'save' : 'add'" :size="20" />{{ isEditing ? '保存' : '添加'
             }}</button>
       </div>
     </form>
@@ -50,6 +49,7 @@
 </template>
 
 <script setup lang="ts">
+import FluentIcon from '../components/FluentIcon.vue'
 import { ref, reactive, watch, computed } from 'vue'
 import { useShortcutsStore, type Shortcut } from '../stores/shortcuts'
 import { useUiStore } from '../stores/ui'

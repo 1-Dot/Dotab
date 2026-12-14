@@ -11,10 +11,9 @@ textarea {
   font-family: $font-primary;
 }
 
-// 图标字体（Segoe Fluent Icons）的通用类
-.font-icon {
-  font-family: $font-icon;
-  font-size: 15px;
-  margin-top: 0.5px;
-  font-weight: 500 !important;
+// 图标：Fluent UI System Icons 的 SVG（见 components/FluentIcon.vue），按原尺寸显示
+.fluent-icon {
+  flex: none;
+  display: inline-block;
+  vertical-align: middle;
 }
