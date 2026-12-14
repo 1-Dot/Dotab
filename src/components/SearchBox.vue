@@ -501,7 +501,10 @@ const maybeInline = () => {
   }
   const typed = typedQuery.value
   if (!typed || fill.text.length <= typed.length || !fill.text.toLowerCase().startsWith(typed.toLowerCase())) return
-  if (completion.value?.shortcut || keywordSite.value || jump.value) return
+  // 快捷方式名字也能补时：同一个网站就用快捷方式；不同网站时，浏览记录里明显更常去的那个优先（像地址栏一样回车就到）
+  const shortcut = completion.value?.shortcut
+  if (shortcut && (suggestions.sameSite(shortcut.url, fill.url) || suggestions.siteWeight(fill.url) <= suggestions.siteWeight(shortcut.url) * 1.5)) return
+  if (keywordSite.value || jump.value) return
   if (smart.value && !current) return
   applyInline(typed, fill)
 }
@@ -736,13 +739,19 @@ const handleInput = (event: Event) => {
   dismissed.value = inputType.startsWith('delete')
   selected.value = -1
   const previous = inline.value
-  inline.value = null
-  typedQuery.value = searchQuery.value
+  // v-model 先改了值，Vue 在两个 input 监听之间就可能已经把这次的补全补进去了（浏览记录已经在手上时）：
+  // 这时输入框里是补全后的整串，你打的字还是 typedQuery，补全留着
+  const justFilled = !!previous && searchQuery.value === previous.full && previous.typed === typedQuery.value && inputType.startsWith('insert')
+  if (!justFilled) {
+    inline.value = null
+    typedQuery.value = searchQuery.value
+  }
   listDismissed.value = false
   updateCaret()
   // 打的字正好是补全里接下来的字：补全留着，不等浏览记录重新查，免得一闪
   const value = searchQuery.value
   if (
+    !justFilled &&
     previous &&
     inputType === 'insertText' &&
     caretAtEnd.value &&
@@ -756,7 +765,7 @@ const handleInput = (event: Event) => {
   // 粘贴进来的文字里有链接就记下；之后再打字就不算了
   pastedInput.value = inputType === 'insertFromPaste' || inputType === 'insertFromDrop'
   if (inputType === 'insertFromPaste' || inputType === 'insertFromDrop') {
-    pastedLink.value = findLinkInText(searchQuery.value)
+    pastedLink.value = findLinkInText(typedQuery.value)
   } else if (pastedLink.value && !findLinkInText(searchQuery.value)) {
     pastedLink.value = null
   } else if (inputType.startsWith('insert')) {

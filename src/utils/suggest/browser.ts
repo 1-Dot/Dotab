@@ -47,6 +47,7 @@ interface ChromeLike {
       { url?: string; title?: string; visitCount?: number; typedCount?: number; lastVisitTime?: number }[]
     >
     deleteUrl(details: { url: string }): Promise<void>
+    getVisits?(details: { url: string }): Promise<{ visitTime?: number; transition?: string }[]>
   }
   bookmarks?: {
     search(query: string): Promise<{ url?: string; title: string }[]>
@@ -84,6 +85,69 @@ export async function searchHistory(text: string): Promise<HistoryEntry[]> {
   } catch {
     return []
   }
+}
+
+// 补全用的浏览记录：最近 90 天里的网页，读一次留着用，打第一个字时不用等查询
+const INDEX_DAYS = 90
+let historyIndex: { at: number; list: HistoryEntry[] } | null = null
+
+export async function loadHistoryIndex(maxAge = 30_000): Promise<HistoryEntry[]> {
+  if (historyIndex && Date.now() - historyIndex.at < maxAge) return historyIndex.list
+  const history = api().history
+  if (!history) return []
+  try {
+    const items = await history.search({ text: '', startTime: Date.now() - INDEX_DAYS * 86400e3, maxResults: 5000 })
+    const list = items
+      .filter((item) => openable(item.url) && /^https?:/i.test(item.url!) && !isSearchResultsUrl(item.url))
+      .map((item) => ({
+        url: item.url!,
+        title: item.title ?? '',
+        visitCount: item.visitCount ?? 0,
+        typedCount: item.typedCount ?? 0,
+        lastVisit: item.lastVisitTime ?? 0,
+      }))
+    historyIndex = { at: Date.now(), list }
+    return list
+  } catch {
+    return historyIndex?.list ?? []
+  }
+}
+
+// 亲手输入、从地址栏选的、首页按钮打开的都算“输入”，和 Chrome 地址栏计 typed 的方式一样
+const TYPED_TRANSITIONS = new Set(['typed', 'generated', 'keyword', 'auto_bookmark'])
+const visitCache = new Map<string, { last: number; visits: { time: number; typed: boolean }[] }>()
+
+// 常去的几十个网页逐次读访问记录（每次是输入的还是点进来的、什么时候），算更准的常用分
+export async function loadVisits(
+  entries: HistoryEntry[],
+  limit = 60,
+): Promise<Map<string, { time: number; typed: boolean }[]>> {
+  const history = api().history
+  const out = new Map<string, { time: number; typed: boolean }[]>()
+  if (!history?.getVisits) return out
+  const top = [...entries]
+    .sort((a, b) => b.typedCount * 20 + b.visitCount - (a.typedCount * 20 + a.visitCount))
+    .slice(0, limit)
+  await Promise.all(
+    top.map(async (entry) => {
+      const cached = visitCache.get(entry.url)
+      if (cached && cached.last === entry.lastVisit) {
+        out.set(entry.url, cached.visits)
+        return
+      }
+      try {
+        const raw = await history.getVisits!({ url: entry.url })
+        const visits = raw
+          .filter((v) => typeof v.visitTime === 'number')
+          .map((v) => ({ time: v.visitTime!, typed: TYPED_TRANSITIONS.has(v.transition ?? '') }))
+        visitCache.set(entry.url, { last: entry.lastVisit, visits })
+        out.set(entry.url, visits)
+      } catch {
+        // 读不到就按次数估
+      }
+    }),
+  )
+  return out
 }
 
 export async function deleteHistoryUrl(url: string): Promise<boolean> {

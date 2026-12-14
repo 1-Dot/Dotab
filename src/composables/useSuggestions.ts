@@ -9,9 +9,12 @@ import {
   guessDefaultEngine,
   listDeviceTabs,
   listTabs,
+  loadHistoryIndex,
+  loadVisits,
   searchBookmarks,
   searchHistory,
   type DeviceTab,
+  type HistoryEntry,
   type TabEntry,
 } from '../utils/suggest/browser'
 import {
@@ -19,7 +22,10 @@ import {
   deviceRows,
   findAutofill,
   rankUrls,
+  siteOf,
+  siteWeights,
   urlKey,
+  visitScore,
   type Autofill,
   type SuggestionRow,
   type UrlCandidate,
@@ -65,6 +71,41 @@ export function useSuggestions(options: {
     },
     { immediate: true },
   )
+
+  // 补全用的浏览记录（最近 90 天，点进搜索框时读一次），常去的网页再逐次读访问记录
+  const index = shallowRef<HistoryEntry[]>([])
+  const indexReady = ref(false)
+  const scores = shallowRef(new Map<string, number>())
+  const refreshIndex = async () => {
+    const list = await loadHistoryIndex()
+    index.value = list
+    indexReady.value = true
+    const visits = await loadVisits(list)
+    const now = Date.now()
+    const map = new Map<string, number>()
+    for (const entry of list) {
+      const v = visits.get(entry.url)
+      if (v?.length) map.set(entry.url, visitScore(v, entry.visitCount, now))
+    }
+    scores.value = map
+  }
+  watch(
+    () => options.active.value && prefs.value.history && prefs.value.autofill,
+    (on) => {
+      if (on) void refreshIndex()
+    },
+    { immediate: true },
+  )
+  const indexCandidates = computed<UrlCandidate[]>(() => {
+    if (!prefs.value.history) return []
+    const map = scores.value
+    return index.value.map((h) => ({ ...h, source: 'history' as const, visitScore: map.get(h.url) }))
+  })
+
+  // 网站有多常用（快捷方式名字补全和网址补全撞上时比一比）
+  const weights = computed(() => siteWeights(indexCandidates.value))
+  const siteWeight = (url: string) => weights.value.get(siteOf(url)) ?? 0
+  const sameSite = (a: string, b: string) => !!siteOf(a) && siteOf(a) === siteOf(b)
 
   // 其他设备的标签页：每次点进搜索框时读一次（Chrome 本地缓存的同步数据，不联网）
   const devices = shallowRef<DeviceTab[]>([])
@@ -187,8 +228,9 @@ export function useSuggestions(options: {
     const text = options.query.value
     if (options.site.value || !prefs.value.autofill || !text.trim() || text !== text.trim()) return null
     // 浏览记录还没跟上这次输入时不补，免得补错
-    if (prefs.value.history && localFor.value.toLowerCase() !== text.toLowerCase()) return null
-    return findAutofill(text, candidates.value, boost)
+    // （常去的网页已经预先读好，打第一个字就能补）
+    if (prefs.value.history && !indexReady.value && localFor.value.toLowerCase() !== text.toLowerCase()) return null
+    return findAutofill(text, [...indexCandidates.value, ...candidates.value], boost)
   })
 
   // 空搜索框点进来时显示的推荐（目前只有其他设备的标签页）
@@ -203,7 +245,15 @@ export function useSuggestions(options: {
     const text = options.query.value.trim()
     if (!text) return emptyRows.value
     if (!anyOn.value) return []
-    const urls = rankUrls(text, candidates.value, Date.now(), boost)
+    const list = [...candidates.value]
+    // 预先读好的常去网页也参与排序，打第一个字时列表里就有它们
+    for (const c of indexCandidates.value) if (c.typedCount || (c.visitCount ?? 0) >= 2) list.push(c)
+    // 补全的是网站首页而首页本身没去过时，也给它一行，回车和点这一行一样
+    const fill = autofill.value
+    if (fill && !list.some((c) => urlKey(c.url) === urlKey(fill.url))) {
+      list.push({ url: fill.url, title: '', source: 'history', typedCount: 1, lastVisit: Date.now() })
+    }
+    const urls = rankUrls(text, list, Date.now(), boost)
     return buildRows(text, urls, prefs.value.engine ? engineList.value : [], { autofill: autofill.value })
   })
 
@@ -211,15 +261,18 @@ export function useSuggestions(options: {
   // 同一个网页在浏览记录里可能有几种写法（http/https、带不带 www 和末尾的 /），都算这一行
   const historyUrlsFor = (url: string): string[] => {
     const key = urlKey(url)
-    const urls = local.value.filter((c) => c.source === 'history' && urlKey(c.url) === key).map((c) => c.url)
-    return urls.length ? urls : [url]
+    const urls = [...local.value, ...index.value.map((h) => ({ ...h, source: 'history' as const }))]
+      .filter((c) => c.source === 'history' && urlKey(c.url) === key)
+      .map((c) => c.url)
+    return urls.length ? [...new Set(urls)] : [url]
   }
   const forget = (url: string) => {
     const key = urlKey(url)
     local.value = local.value.filter((c) => c.source !== 'history' || urlKey(c.url) !== key)
+    index.value = index.value.filter((h) => urlKey(h.url) !== key)
     const left = forgetPicks(picks.value, url)
     if (left.length !== picks.value.length) setPicks(left)
   }
 
-  return { rows, autofill, engine, detectedEngine, forget, historyUrlsFor, anyOn, remember }
+  return { siteWeight, sameSite, rows, autofill, engine, detectedEngine, forget, historyUrlsFor, anyOn, remember }
 }

@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { engineOfResultsUrl, isSearchResultsUrl, suggestUrl, SUGGEST_ORIGINS } from '../../data/searchEngines'
 import { parseSuggestions, plainText } from '../suggest/engine'
-import { buildRows, deviceRows, findAutofill, frecency, matchQuality, rankUrls, type UrlCandidate } from '../suggest/rank'
+import { buildRows, deviceRows, findAutofill, frecency, matchQuality, rankUrls, visitScore, type UrlCandidate } from '../suggest/rank'
 
 describe('search results pages', () => {
   it('recognises the engines', () => {
@@ -234,5 +234,41 @@ describe('other devices (184)', () => {
     const both = rankUrls('b.com', [...list, { url: 'https://b.com/', title: 'B', source: 'tab', tabId: 3, windowId: 1 }])
     expect(both[0].source).toBe('tab')
     expect(both[0].device).toBeUndefined()
+  })
+})
+
+describe('first-letter autofill like the omnibox', () => {
+  const now = Date.UTC(2026, 11, 14)
+  const day = 86400e3
+  it('completes a site you keep revisiting from one letter, even if you never opened its home page', () => {
+    const list: UrlCandidate[] = [
+      { url: 'https://www.bilibili.com/video/BV1', title: 'a', source: 'history', visitCount: 3, lastVisit: now - day },
+      { url: 'https://www.bilibili.com/video/BV2', title: 'b', source: 'history', visitCount: 3, lastVisit: now - day },
+      { url: 'https://baidu.com/', title: 'Baidu', source: 'history', visitCount: 2, lastVisit: now - 40 * day },
+    ]
+    expect(findAutofill('b', list, () => 0, now)).toEqual({ text: 'bilibili.com', url: 'https://www.bilibili.com/' })
+  })
+  it('a site you type beats one you only click into', () => {
+    const list: UrlCandidate[] = [
+      { url: 'https://github.com/', title: 'GitHub', source: 'history', visitCount: 6, typedCount: 4, lastVisit: now - day },
+      { url: 'https://gitee.com/x', title: 'Gitee', source: 'history', visitCount: 30, lastVisit: now - day },
+    ]
+    expect(findAutofill('g', list, () => 0, now)?.text).toBe('github.com')
+  })
+  it('uses per-visit history when it has it', () => {
+    const typed = visitScore([{ time: now - day, typed: true }, { time: now - 2 * day, typed: true }], 2, now)
+    const clicked = visitScore([{ time: now - day, typed: false }, { time: now - 2 * day, typed: false }], 2, now)
+    const old = visitScore([{ time: now - 200 * day, typed: true }], 1, now)
+    expect(typed).toBeGreaterThan(clicked * 10)
+    expect(old).toBeLessThan(typed / 5)
+    const list: UrlCandidate[] = [
+      { url: 'https://news.ycombinator.com/', title: 'HN', source: 'history', visitCount: 5, typedCount: 0, lastVisit: now, visitScore: typed * 3 },
+      { url: 'https://netflix.com/', title: 'Netflix', source: 'history', visitCount: 9, typedCount: 1, lastVisit: now - 60 * day },
+    ]
+    expect(findAutofill('n', list, () => 0, now)?.text).toBe('news.ycombinator.com')
+  })
+  it('does not complete one-off visits', () => {
+    const list: UrlCandidate[] = [{ url: 'https://zhihu.com/q/1', title: '', source: 'history', visitCount: 1, lastVisit: now }]
+    expect(findAutofill('z', list, () => 0, now)).toBeNull()
   })
 })

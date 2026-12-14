@@ -21,6 +21,7 @@ export interface UrlCandidate {
   tabId?: number
   windowId?: number
   device?: string
+  visitScore?: number // 按最近几次访问算出的常用分（见 visitScore）
 }
 
 export interface UrlRow {
@@ -142,7 +143,10 @@ const DAY = 24 * 3600 * 1000
 // - 次数取对数，去过 1000 次的不会把其他一切压下去
 // - 越久没去分越低（两周减半，但最多降到四成），只看次数不看时间的话老网页会一直霸榜
 // - 打开着的标签页、收藏夹、Dotab 快捷方式再加分；打开着的标签页加得多，免得被挤出列表
-export function frecency(c: Pick<Merged, 'visitCount' | 'typedCount' | 'lastVisit' | 'sources'>, now: number): number {
+export function frecency(
+  c: Pick<Merged, 'visitCount' | 'typedCount' | 'lastVisit' | 'sources'> & { visitScore?: number },
+  now: number,
+): number {
   const often = Math.log2(1 + c.typedCount) * 22 + Math.log2(1 + c.visitCount) * 8
   let recency = 0.6
   if (c.lastVisit) {
@@ -150,6 +154,8 @@ export function frecency(c: Pick<Merged, 'visitCount' | 'typedCount' | 'lastVisi
     recency = 0.4 + 0.6 * Math.pow(0.5, days / 14)
   }
   let score = often * recency
+  // 有逐次访问记录时，按最近几次是亲手输入还是点进来的再加一点（visitScore 已经含了时间）
+  if (c.visitScore) score += Math.log2(1 + c.visitScore) * 6
   if (c.lastVisit && now - c.lastVisit < DAY) score += 6
   if (c.sources.has('shortcut')) score += 25
   if (c.sources.has('bookmark')) score += 20
@@ -168,6 +174,29 @@ interface Merged {
   tabId?: number
   windowId?: number
   device?: string
+  visitScore: number
+}
+
+// 照 Chrome 地址栏（HistoryQuick 打分）的思路，用最近 10 次访问算常用分：
+// 亲手输入或从地址栏选的一次顶 20 次点链接进来的，越久以前的越不算数，
+// 再按总访问次数把这 10 次外推回去
+export interface VisitLike {
+  time: number
+  typed: boolean
+}
+const recencyWeight = (days: number): number => {
+  if (days <= 4) return 1
+  if (days <= 14) return 0.7
+  if (days <= 31) return 0.5
+  if (days <= 90) return 0.3
+  return 0.1
+}
+export function visitScore(visits: VisitLike[], visitCount: number, now = Date.now()): number {
+  const recent = [...visits].sort((a, b) => b.time - a.time).slice(0, 10)
+  if (!recent.length) return 0
+  let sum = 0
+  for (const v of recent) sum += (v.typed ? 20 : 1) * recencyWeight(Math.max(0, now - v.time) / DAY)
+  return (sum / recent.length) * Math.max(recent.length, visitCount)
 }
 
 export function mergeCandidates(list: UrlCandidate[]): Merged[] {
@@ -176,7 +205,7 @@ export function mergeCandidates(list: UrlCandidate[]): Merged[] {
     const key = urlKey(c.url)
     let m = byKey.get(key)
     if (!m) {
-      m = { url: c.url, title: c.title, sources: new Set(), visitCount: 0, typedCount: 0, lastVisit: 0 }
+      m = { url: c.url, title: c.title, sources: new Set(), visitCount: 0, typedCount: 0, lastVisit: 0, visitScore: 0 }
       byKey.set(key, m)
     }
     m.sources.add(c.source)
@@ -186,6 +215,7 @@ export function mergeCandidates(list: UrlCandidate[]): Merged[] {
     m.visitCount = Math.max(m.visitCount, c.visitCount ?? 0)
     m.typedCount = Math.max(m.typedCount, c.typedCount ?? 0)
     m.lastVisit = Math.max(m.lastVisit, c.lastVisit ?? 0)
+    m.visitScore = Math.max(m.visitScore, c.visitScore ?? 0)
     if (c.device && !m.device) m.device = c.device
     if (c.tabId !== undefined) {
       m.tabId = c.tabId
@@ -229,41 +259,91 @@ export function rankUrls(
   return rows.sort((a, b) => b.score - a.score)
 }
 
-// 像地址栏一样把域名补全成灰字：只补亲手输入过或常去的网站
-export function findAutofill(query: string, list: UrlCandidate[], boost: (url: string) => number = () => 0): Autofill | null {
+// 像地址栏一样把网址直接补进输入框，参考 Chrome 的 HistoryURL 补全：
+// - 只补亲手输入过的网站，或者常去的（几次以上）、收藏过、你在这里选过的
+// - 打网站开头（忽略 www.）就补；同一个网站的各个页面合起来算，常去某个网站的几个子页面也能把网站补出来
+// - 打到路径了，或者你打这些字时选过某个网页，补整个网址
+// - 多个网站都能补时，选按访问次数、亲手输入次数和远近算下来最常用的那个，一个字也补
+const hostWeight = (m: Merged, now: number): number => {
+  if (m.visitScore) return m.visitScore
+  // 没有逐次访问记录时按次数估：亲手输入一次算 20 次点进来
+  let recency = 0.3
+  if (m.lastVisit) recency = recencyWeight(Math.max(0, now - m.lastVisit) / DAY)
+  return (m.typedCount * 20 + Math.max(m.visitCount - m.typedCount, 0)) * recency
+}
+
+// 每个网站（忽略 www.）有多常用，各页面合起来算
+export function siteWeights(list: UrlCandidate[], now = Date.now()): Map<string, number> {
+  const out = new Map<string, number>()
+  for (const m of mergeCandidates(list)) {
+    const host = hostOf(m.url)
+    if (host) out.set(host, (out.get(host) ?? 0) + hostWeight(m, now))
+  }
+  return out
+}
+
+export const siteOf = hostOf
+
+export function findAutofill(
+  query: string,
+  list: UrlCandidate[],
+  boost: (url: string) => number = () => 0,
+  now = Date.now(),
+): Autofill | null {
   const q = query.toLowerCase()
   if (!q || /\s/.test(q) || /^https?:/.test(q)) return null
-  let best: { m: Merged; text: string; url: string; weight: number } | null = null
-  for (const m of mergeCandidates(list)) {
+  const merged = mergeCandidates(list).filter((m) => /^https?:/i.test(m.url))
+
+  // 打到路径了，或者你打这些字时选过的网页：补整个网址
+  let page: { text: string; url: string; weight: number } | null = null
+  for (const m of merged) {
     const extra = boost(m.url)
-    const trusted = m.typedCount >= 1 || m.visitCount >= 5 || m.sources.has('bookmark') || extra > 0
-    if (!trusted || !/^https?:/i.test(m.url)) continue
-    let text: string
-    let url: string
     const bare = displayUrl(m.url)
-    if (q.includes('/') || (extra > 0 && bare.toLowerCase().startsWith(q))) {
-      // 输到路径了，或者你打这些字时选过这个网页：补全整个网址
-      if (!bare.toLowerCase().startsWith(q)) continue
-      text = bare
-      url = m.url
-    } else {
-      const host = hostOf(m.url)
-      if (!host.startsWith(q)) continue
-      text = host
-      try {
-        url = new URL(m.url).origin + '/'
-      } catch {
-        continue
-      }
-    }
-    const weight = m.typedCount * 10 + m.visitCount + (m.sources.has('bookmark') ? 5 : 0) + extra * 2
-    // 同分时选短的（更像你要去的首页）
-    if (!best || weight > best.weight || (weight === best.weight && text.length < best.text.length)) {
-      best = { m, text, url, weight }
+    if (!bare.toLowerCase().startsWith(q) || bare.length <= q.length) continue
+    if (!q.includes('/') && extra <= 0) continue
+    const trusted = m.typedCount >= 1 || m.visitCount >= 4 || m.sources.has('bookmark') || extra > 0
+    if (!trusted) continue
+    const weight = hostWeight(m, now) + (m.sources.has('bookmark') ? 5 : 0) + extra * 2
+    if (!page || weight > page.weight || (weight === page.weight && bare.length < page.text.length)) {
+      page = { text: bare, url: m.url, weight }
     }
   }
-  if (!best || best.text.length <= q.length) return null
-  return { text: best.text, url: best.url }
+  if (page && q.includes('/')) return { text: page.text, url: page.url }
+
+  // 网站：同一个网站的页面合起来算
+  const hosts = new Map<string, { weight: number; typed: number; visits: number; trusted: boolean; origin: string; root: boolean }>()
+  for (const m of merged) {
+    const host = hostOf(m.url)
+    if (!host.startsWith(q) || host.length <= q.length) continue
+    let origin: string
+    try {
+      origin = new URL(m.url).origin + '/'
+    } catch {
+      continue
+    }
+    const extra = boost(m.url)
+    let h = hosts.get(host)
+    if (!h) hosts.set(host, (h = { weight: 0, typed: 0, visits: 0, trusted: false, origin, root: false }))
+    h.weight += hostWeight(m, now) + (m.sources.has('bookmark') ? 5 : 0) + extra * 2
+    h.typed += m.typedCount
+    h.visits += m.visitCount
+    if (m.sources.has('bookmark') || extra > 0) h.trusted = true
+    // 网站首页本身去过的话用它的写法（http/https、带不带 www）
+    if (urlKey(m.url) === host || urlKey(m.url) === 'www.' + host) {
+      if (!h.root) h.origin = origin
+      h.root = true
+    }
+  }
+  let best: { text: string; url: string; weight: number } | null = null
+  for (const [host, h] of hosts) {
+    if (!(h.trusted || h.typed >= 1 || h.visits >= 4)) continue
+    if (!best || h.weight > best.weight || (h.weight === best.weight && host.length < best.text.length)) {
+      best = { text: host, url: h.origin, weight: h.weight }
+    }
+  }
+  // 选过的网页比网站更常用时补网页
+  if (page && (!best || page.weight >= best.weight)) return { text: page.text, url: page.url }
+  return best ? { text: best.text, url: best.url } : null
 }
 
 export interface BuildOptions {
