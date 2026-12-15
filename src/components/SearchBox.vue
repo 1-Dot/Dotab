@@ -19,7 +19,8 @@
       @keydown="handleKeydown" @input="handleInput" @keyup="updateCaret" @click="updateCaret" @focus="onFocus"
       @mousedown="onInputPress"
       @blur="onBlur" @compositionstart="composing = true" @compositionend="onCompositionEnd" />
-    <div ref="hintRef" class="search-hint" :class="{ 'is-visible': hintVisible }" aria-live="polite">
+    <div ref="hintRef" class="search-hint" :class="{ 'is-visible': hintVisible, 'is-compact': hintCompact }"
+      :style="hintRoom !== null ? { maxWidth: hintRoom + 'px' } : undefined" aria-live="polite">
       <template v-if="smart?.kind === 'color'">
         <span class="hint-swatch" :style="{ '--swatch': smart.css }" aria-hidden="true"></span>
         <span v-for="(item, i) in smart.items" :key="item.format" class="hint-color-item"
@@ -710,14 +711,47 @@ const placeholderText = computed(() => {
   return clipVisible.value ? '' : 'What are you looking for today?'
 })
 
-watch(
-  [hintVisible, smart, completion, activeShortcut, keywordSite, activeAutofill, sureJump],
-  async () => {
+// 右边提示和你打的字放不下时：先收起次要的部分（颜色只留选中的格式、时区只留时间），还放不下就从左边截掉。
+// 放得下时一点不动，和原来一样
+const TEXT_ROOM_MIN = 40
+let measureCtx: CanvasRenderingContext2D | null = null
+const typedWidth = () => {
+  const input = searchInputRef.value
+  if (!input) return 0
+  measureCtx ??= document.createElement('canvas').getContext('2d')
+  if (!measureCtx) return 0
+  const cs = getComputedStyle(input)
+  measureCtx.font = `${cs.fontWeight} ${cs.fontSize} ${cs.fontFamily}`
+  return measureCtx.measureText(input.value).width
+}
+const hintCompact = ref(false)
+const hintRoom = ref<number | null>(null)
+const fitHint = async () => {
+  await nextTick()
+  const hint = hintRef.value
+  const wrapper = wrapperRef.value
+  if (!hint || !wrapper) return
+  const room = Math.max(0, wrapper.clientWidth - 112 - chipPadding.value - 2 - 16 - Math.max(TEXT_ROOM_MIN, typedWidth()))
+  hintCompact.value = false
+  hintRoom.value = null
+  await nextTick()
+  if (hint.scrollWidth > room) {
+    hintCompact.value = true
     await nextTick()
-    hintWidth.value = hintRef.value?.offsetWidth ?? 0
-  },
-  { flush: 'post' },
-)
+    if (hint.scrollWidth > room) hintRoom.value = room
+  }
+  hintWidth.value = Math.min(hint.offsetWidth, room)
+}
+watch([hintVisible, smart, completion, activeShortcut, keywordSite, activeAutofill, sureJump, colorIndex, chipPadding, searchQuery], fitHint, {
+  flush: 'post',
+})
+let hintResize: ResizeObserver | null = null
+onMounted(() => {
+  if (typeof ResizeObserver === 'undefined' || !wrapperRef.value) return
+  hintResize = new ResizeObserver(() => void fitHint())
+  hintResize.observe(wrapperRef.value)
+})
+onUnmounted(() => hintResize?.disconnect())
 
 // 补全命中的快捷方式，图标下亮一个小点
 watch(
@@ -1173,7 +1207,10 @@ defineExpose({
   corner-shape: inherit;
   padding-left: 22px;
   padding-right: 115px;
-  flex-grow: 1;
+  flex: 1 1 0;
+  // 提示很宽时右内边距跟着变大，不写这两行输入框会被撑得比搜索框还宽，蓝色外框就跑出去了
+  min-width: 0;
+  width: 0;
   height: 55px;
   border: none;
   outline: none;
@@ -1331,6 +1368,22 @@ defineExpose({
 
   &.is-visible {
     opacity: 1;
+  }
+
+  // 放不下时从左边截掉，右边的按键提示总留着
+  justify-content: flex-end;
+  overflow: clip;
+  overflow-clip-margin: 4px;
+
+  &.is-compact {
+    .hint-color-item:not(.is-selected):not(.hint-char-glyph),
+    .hint-zone-detail {
+      display: none;
+    }
+  }
+
+  > * {
+    flex-shrink: 0;
   }
 
   .hint-item {
