@@ -1,13 +1,40 @@
 import { describe, expect, it } from 'vitest'
-import { fluentIcons } from '../../utils/fluentIcons'
-import { SUB_LINK_ICONS, guessSubLinkIcon, subLinkIcon } from '../subLinkIcons'
+import {
+  ALL_SUB_LINK_ICONS,
+  SUB_LINK_ICONS,
+  guessSubLinkIcon,
+  isSubLinkIcon,
+  searchSubLinkIcons,
+  subLinkIcon,
+  subLinkIconUrl,
+} from '../subLinkIcons'
 import { parseSubLinks, presetSubLinks } from '../subLinks'
 
 describe('子页面图标', () => {
   it('选择器里的每个图标都有官方 20px SVG，且不重复', () => {
     const names = SUB_LINK_ICONS.map((icon) => icon.name)
     expect(new Set(names).size).toBe(names.length)
-    for (const name of names) expect(fluentIcons[`${name}_20_regular`], name).toBeTruthy()
+    for (const name of names) expect(subLinkIconUrl(name), name).toBeTruthy()
+  })
+
+  it('完整图标库：1289 个，常用的排最前，每个都有文件', () => {
+    expect(ALL_SUB_LINK_ICONS).toHaveLength(1289)
+    expect(new Set(ALL_SUB_LINK_ICONS).size).toBe(1289)
+    expect(ALL_SUB_LINK_ICONS.slice(0, SUB_LINK_ICONS.length)).toEqual(SUB_LINK_ICONS.map((icon) => icon.name))
+    for (const name of ALL_SUB_LINK_ICONS) expect(subLinkIconUrl(name), name).toBeTruthy()
+    expect(isSubLinkIcon('animal_cat')).toBe(true)
+    expect(isSubLinkIcon('text_bold')).toBe(false)
+  })
+
+  it('搜索：英文按词前缀，中文按中文名和对应表，常用的在前', () => {
+    expect(searchSubLinkIcons('')).toBe(ALL_SUB_LINK_ICONS)
+    expect(searchSubLinkIcons('mail')[0]).toBe('mail')
+    expect(searchSubLinkIcons('邮件')).toContain('mail')
+    expect(searchSubLinkIcons('猫')).toContain('animal_cat')
+    expect(searchSubLinkIcons('cat')).toContain('animal_cat')
+    expect(searchSubLinkIcons('稍后')[0]).toBe('clock')
+    expect(searchSubLinkIcons('animal dog')).toContain('animal_dog')
+    expect(searchSubLinkIcons('zzzz')).toEqual([])
   })
 
   it('预设子页面自动配上合适的图标', () => {

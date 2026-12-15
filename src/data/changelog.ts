@@ -7,6 +7,11 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: '0.6.13',
+    date: '2026-12-16',
+    items: ['子页面的图标可选范围扩大到 1289 个 Fluent 图标，面板顶上能搜（中英文都行），常用的仍排最前；图标文件打开面板时才加载'],
+  },
+  {
     version: '0.6.12',
     date: '2026-12-16',
     items: ['默认的谷歌翻译图标换成官方 512px 原图做的版本，不再发糊（只影响新装）'],

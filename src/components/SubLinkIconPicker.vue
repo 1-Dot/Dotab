@@ -2,33 +2,40 @@
   <button ref="triggerRef" type="button" class="icon-trigger" :class="{ 'is-open': open }"
     :title="`图标：${modelValue ? subLinkIconLabel(modelValue) : '自动'}（点一下更换）`" aria-haspopup="dialog"
     :aria-expanded="open" aria-label="选择图标" @click="toggle">
-    <FluentIcon :name="shown" :size="20" />
+    <SubLinkIcon :name="shown" />
   </button>
   <!-- 放进浏览器的顶层（popover），才能盖在对话框上面，也不会被对话框的滚动区域裁掉 -->
   <div ref="panelRef" popover="manual" class="icon-picker" :style="panelStyle" role="dialog" aria-label="选择图标"
     @keydown="onKeydown" @focusout="onFocusOut" @toggle="onToggle">
-    <button type="button" class="auto-option" :class="{ 'is-selected': !modelValue }" :aria-pressed="!modelValue"
-      @click="pick(undefined)">
+    <div class="search">
+      <FluentIcon name="search" :size="16" class="search-icon" />
+      <input ref="searchRef" v-model="query" type="text" class="search-input" placeholder="搜索图标，中英文都行"
+        aria-label="搜索图标" spellcheck="false" autocomplete="off" />
+    </div>
+    <button ref="autoRef" type="button" class="auto-option" :class="{ 'is-selected': !modelValue }"
+      :aria-pressed="!modelValue" @click="pick(undefined)">
       <FluentIcon name="sparkle" :size="20" />
       <span>自动</span>
       <span class="auto-preview">按名称和网址配：</span>
-      <FluentIcon :name="guessed" :size="20" class="auto-guess" />
+      <SubLinkIcon :name="guessed" class="auto-guess" />
     </button>
-    <div class="icon-grid" role="listbox" aria-label="图标">
-      <button v-for="(icon, index) in SUB_LINK_ICONS" :key="icon.name" :ref="(el) => setCell(el, index)" type="button"
-        role="option" class="icon-cell" :class="{ 'is-selected': modelValue === icon.name }"
-        :aria-selected="modelValue === icon.name" :title="icon.label" :aria-label="icon.label"
-        :tabindex="index === focusIndex ? 0 : -1" @click="pick(icon.name)">
-        <FluentIcon :name="icon.name" :size="20" />
+    <div v-if="open" ref="gridRef" class="icon-grid" role="listbox" aria-label="图标">
+      <button v-for="(name, index) in results" :key="name" :ref="(el) => setCell(el, index)" type="button"
+        role="option" class="icon-cell" :class="{ 'is-selected': modelValue === name }"
+        :aria-selected="modelValue === name" :title="subLinkIconLabel(name)" :aria-label="subLinkIconLabel(name)"
+        :tabindex="index === focusIndex ? 0 : -1" @click="pick(name)" @focus="focusIndex = index">
+        <SubLinkIcon :name="name" />
       </button>
+      <p v-if="!results.length" class="empty">没有找到“{{ query.trim() }}”</p>
     </div>
   </div>
 </template>
 
 <script setup lang="ts">
 import FluentIcon from './FluentIcon.vue'
-import { computed, nextTick, onUnmounted, ref } from 'vue'
-import { SUB_LINK_ICONS, guessSubLinkIcon, subLinkIconLabel } from '../data/subLinkIcons'
+import SubLinkIcon from './SubLinkIcon.vue'
+import { computed, nextTick, onUnmounted, ref, watch } from 'vue'
+import { guessSubLinkIcon, searchSubLinkIcons, subLinkIconLabel } from '../data/subLinkIcons'
 
 const props = defineProps<{ modelValue?: string; name: string; url: string }>()
 const emit = defineEmits<{ 'update:modelValue': [value: string | undefined] }>()
@@ -37,6 +44,9 @@ const COLUMNS = 8
 
 const triggerRef = ref<HTMLButtonElement | null>(null)
 const panelRef = ref<HTMLElement | null>(null)
+const searchRef = ref<HTMLInputElement | null>(null)
+const autoRef = ref<HTMLButtonElement | null>(null)
+const gridRef = ref<HTMLElement | null>(null)
 const cells: HTMLButtonElement[] = []
 const setCell = (el: unknown, index: number) => {
   if (el instanceof HTMLButtonElement) cells[index] = el
@@ -45,6 +55,15 @@ const setCell = (el: unknown, index: number) => {
 const open = ref(false)
 const panelStyle = ref<Record<string, string>>({})
 const focusIndex = ref(0)
+const query = ref('')
+const results = computed(() => searchSubLinkIcons(query.value))
+
+// 换了搜索词，回到第一个结果
+watch(results, () => {
+  focusIndex.value = 0
+  cells.length = 0
+  gridRef.value?.scrollTo({ top: 0 })
+})
 
 const guessed = computed(() => guessSubLinkIcon({ name: props.name, url: props.url }))
 const shown = computed(() => props.modelValue ?? guessed.value)
@@ -68,16 +87,18 @@ const place = () => {
 const show = async () => {
   const panel = panelRef.value
   if (!panel || open.value) return
-  const selected = SUB_LINK_ICONS.findIndex((icon) => icon.name === props.modelValue)
-  focusIndex.value = Math.max(0, selected)
+  query.value = ''
   panel.showPopover()
   place()
   window.addEventListener('pointerdown', onWindowPointerDown, true)
   window.addEventListener('resize', closePanel)
   window.addEventListener('scroll', onScroll, true)
   await nextTick()
-  if (props.modelValue) cells[focusIndex.value]?.focus()
-  else panel.querySelector<HTMLElement>('.auto-option')?.focus()
+  // 打开就能打字搜索；选过的图标滚到看得见的地方
+  const selected = props.modelValue ? results.value.indexOf(props.modelValue) : -1
+  focusIndex.value = Math.max(0, selected)
+  cells[selected]?.scrollIntoView({ block: 'center' })
+  searchRef.value?.focus()
 }
 
 const hide = (returnFocus = false) => {
@@ -125,7 +146,8 @@ const pick = (name: string | undefined) => {
 }
 
 const moveFocus = (index: number) => {
-  focusIndex.value = Math.min(Math.max(0, index), SUB_LINK_ICONS.length - 1)
+  if (!results.value.length) return
+  focusIndex.value = Math.min(Math.max(0, index), results.value.length - 1)
   cells[focusIndex.value]?.focus()
 }
 
@@ -137,20 +159,32 @@ const onKeydown = (event: KeyboardEvent) => {
     hide(true)
     return
   }
-  const index = cells.indexOf(document.activeElement as HTMLButtonElement)
-  const onAuto = (document.activeElement as HTMLElement | null)?.classList.contains('auto-option')
+  const active = document.activeElement
+  // 搜索框：↓ 到“自动”，回车直接选第一个结果
+  if (active === searchRef.value) {
+    if (event.key === 'ArrowDown') {
+      event.preventDefault()
+      autoRef.value?.focus()
+    } else if (event.key === 'Enter') {
+      event.preventDefault()
+      if (results.value[0]) pick(results.value[0])
+    }
+    return
+  }
   const step: Record<string, number> = { ArrowLeft: -1, ArrowRight: 1, ArrowUp: -COLUMNS, ArrowDown: COLUMNS }
   if (!(event.key in step) && event.key !== 'Home' && event.key !== 'End') return
   event.preventDefault()
-  if (onAuto) {
-    if (event.key === 'ArrowDown' || event.key === 'ArrowRight') moveFocus(focusIndex.value)
+  if (active === autoRef.value) {
+    if (event.key === 'ArrowUp') searchRef.value?.focus()
+    else if (event.key === 'ArrowDown' || event.key === 'ArrowRight') moveFocus(focusIndex.value)
     return
   }
+  const index = cells.indexOf(active as HTMLButtonElement)
   if (index < 0) return
   if (event.key === 'Home') return moveFocus(0)
-  if (event.key === 'End') return moveFocus(SUB_LINK_ICONS.length - 1)
+  if (event.key === 'End') return moveFocus(results.value.length - 1)
   if (event.key === 'ArrowUp' && index < COLUMNS) {
-    panelRef.value?.querySelector<HTMLElement>('.auto-option')?.focus()
+    autoRef.value?.focus()
     return
   }
   moveFocus(index + step[event.key]!)
@@ -226,6 +260,44 @@ onUnmounted(cleanup)
   }
 }
 
+.search {
+  position: relative;
+  margin-bottom: 4px;
+
+  .search-icon {
+    position: absolute;
+    top: 50%;
+    left: 12px;
+    transform: translateY(-50%);
+    color: var(--text-secondary-color);
+    pointer-events: none;
+  }
+}
+
+// 和其他输入框同一套颜色，小一号
+.search-input {
+  width: 100%;
+  height: 36px;
+  padding: 0 12px 0 36px;
+  border: 0.5px solid var(--search-border-color);
+  border-radius: 13px;
+  corner-shape: superellipse(1.5);
+  background-color: var(--search-bg-color);
+  color: var(--text-primary-color);
+  font: inherit;
+  font-size: 14px;
+  outline: none;
+
+  &::placeholder {
+    color: var(--text-secondary-color);
+  }
+
+  &:focus-visible {
+    border-color: var(--accent-color);
+    box-shadow: 0 0 0 1px var(--accent-color);
+  }
+}
+
 .auto-option {
   display: flex;
   align-items: center;
@@ -259,7 +331,21 @@ onUnmounted(cleanup)
 .icon-grid {
   display: grid;
   grid-template-columns: repeat(8, 36px);
+  grid-auto-rows: 36px;
   gap: 4px;
+  height: 284px; // 7 行，搜索时高度不跳
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+}
+
+.empty {
+  grid-column: 1 / -1;
+  align-self: center;
+  margin: 0;
+  text-align: center;
+  font-size: 13px;
+  color: var(--text-secondary-color);
 }
 
 .icon-cell {

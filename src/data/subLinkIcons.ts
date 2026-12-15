@@ -1,12 +1,27 @@
 // 子页面的图标：Fluent UI System Icons 的 20px Regular（和右键菜单其他项一样）。
-// 用户可以在“子页面”对话框里从这组图标里挑；没挑的按名称和网址自动配，配不上就用“打开”。
+// 用户可以在“子页面”对话框里从图标库里挑（能搜）；没挑的按名称和网址自动配，配不上就用“打开”。
+// 图标库是公开图标里去掉明显用不上的（编辑器工具、箭头、界面控件、设备状态、带角标的变体等）后剩下的，
+// 官方 SVG 原样放在 assets/fluent-icons-all，打包成单独的文件，显示到哪个才加载哪个。
+
+const files = import.meta.glob<string>('../assets/fluent-icons-all/*.svg', {
+  query: '?url&no-inline',
+  import: 'default',
+  eager: true,
+})
+
+const URLS: Record<string, string> = Object.fromEntries(
+  Object.entries(files).map(([path, url]) => [
+    path.slice(path.lastIndexOf('/ic_fluent_') + '/ic_fluent_'.length, -'_20_regular.svg'.length),
+    url,
+  ]),
+)
 
 export interface SubLinkIconOption {
   name: string
   label: string
 }
 
-// 选择器里的顺序：先常用的“动作”（通知、消息、收藏…），再内容类型，最后杂项
+// 常用的排在最前，带中文名：先常用的“动作”（通知、消息、收藏…），再内容类型，最后杂项
 export const SUB_LINK_ICONS: SubLinkIconOption[] = [
   { name: 'open', label: '打开' },
   { name: 'home', label: '首页' },
@@ -57,12 +72,73 @@ export const SUB_LINK_ICONS: SubLinkIconOption[] = [
   { name: 'arrow_shuffle', label: '随机' },
 ]
 
-const NAMES = new Set(SUB_LINK_ICONS.map((icon) => icon.name))
+const COMMON = new Set(SUB_LINK_ICONS.map((icon) => icon.name))
 
-export const isSubLinkIcon = (name: unknown): name is string => typeof name === 'string' && NAMES.has(name)
+// 选择器里的全部图标：常用的在前，其余按名字排
+export const ALL_SUB_LINK_ICONS: string[] = [
+  ...SUB_LINK_ICONS.map((icon) => icon.name).filter((name) => name in URLS),
+  ...Object.keys(URLS)
+    .filter((name) => !COMMON.has(name))
+    .sort(),
+]
+
+export const isSubLinkIcon = (name: unknown): name is string => typeof name === 'string' && name in URLS
+
+export const subLinkIconUrl = (name: string): string | undefined => URLS[name]
 
 export const subLinkIconLabel = (name: string): string =>
-  SUB_LINK_ICONS.find((icon) => icon.name === name)?.label ?? name
+  SUB_LINK_ICONS.find((icon) => icon.name === name)?.label ?? name.replace(/_/g, ' ')
+
+// 搜中文时对应的英文图标名里的词
+const ZH: [string, string[]][] = [
+  ['通知', ['alert']], ['提醒', ['alert', 'reminder']], ['邮件', ['mail']], ['邮箱', ['mail']],
+  ['消息', ['chat', 'comment', 'mail']], ['聊天', ['chat']], ['评论', ['comment']], ['私信', ['chat', 'mail']],
+  ['人', ['person', 'people']], ['朋友', ['people']], ['关注', ['people', 'person']], ['团队', ['people_team', 'group']],
+  ['书签', ['bookmark']], ['收藏', ['bookmark', 'star', 'library', 'collections']], ['星', ['star']],
+  ['喜欢', ['heart', 'thumb_like']], ['心', ['heart']], ['赞', ['thumb_like']], ['历史', ['history']],
+  ['时间', ['clock', 'time', 'timer']], ['时钟', ['clock']], ['稍后', ['clock', 'snooze']], ['日历', ['calendar']],
+  ['日程', ['calendar']], ['热', ['fire']], ['趋势', ['trending']], ['新闻', ['news']], ['动态', ['news', 'feed']],
+  ['订阅', ['rss', 'feed']], ['视频', ['video', 'filmstrip']], ['电影', ['movies', 'filmstrip']], ['电视', ['tv']],
+  ['直播', ['live', 'video']], ['播放', ['play']], ['音乐', ['music']], ['歌', ['music']], ['耳机', ['headphones', 'headset']],
+  ['播客', ['podcast', 'headphones', 'mic']], ['图片', ['image', 'photo']], ['照片', ['image', 'photo']], ['相机', ['camera']],
+  ['书', ['book']], ['阅读', ['book', 'reading']], ['文档', ['document']], ['文件', ['document', 'folder']],
+  ['文件夹', ['folder']], ['代码', ['code']], ['开发', ['code', 'developer', 'window_dev_tools']], ['仓库', ['box']],
+  ['问题', ['bug', 'question']], ['购物', ['shopping', 'cart']], ['购物车', ['cart']], ['商店', ['store', 'shopping']],
+  ['价格', ['tag', 'money']], ['优惠', ['tag', 'ticket']], ['钱', ['money', 'wallet', 'savings']], ['支付', ['payment', 'wallet']],
+  ['礼物', ['gift']], ['游戏', ['games', 'game', 'xbox']], ['奖', ['trophy', 'ribbon', 'medal']], ['设置', ['settings']],
+  ['搜索', ['search']], ['网站', ['globe']], ['地球', ['globe', 'earth']], ['翻译', ['translate']], ['语言', ['translate', 'local_language']],
+  ['地图', ['map', 'location']], ['位置', ['location']], ['灵感', ['lightbulb']], ['笔记', ['note', 'notebook', 'notepad']],
+  ['随机', ['shuffle']], ['首页', ['home']], ['家', ['home']], ['手机', ['phone']], ['电脑', ['laptop', 'desktop']],
+  ['工作', ['briefcase', 'work']], ['学习', ['hat_graduation', 'learning', 'book']], ['学校', ['hat_graduation', 'backpack']],
+  ['健康', ['heart_pulse', 'health']], ['医', ['doctor', 'stethoscope', 'pill']], ['运动', ['sport', 'dumbbell', 'run']],
+  ['旅行', ['airplane', 'luggage', 'globe']], ['飞机', ['airplane']], ['车', ['vehicle']], ['天气', ['weather']],
+  ['食物', ['food']], ['吃', ['food']], ['咖啡', ['drink_coffee']], ['动物', ['animal']], ['猫', ['animal_cat']],
+  ['狗', ['animal_dog']], ['建筑', ['building']], ['公司', ['building', 'organization']], ['云', ['cloud']],
+  ['安全', ['shield', 'lock']], ['锁', ['lock']], ['密码', ['password', 'key']], ['分享', ['share']], ['链接', ['link']],
+  ['下载', ['download']], ['上传', ['upload']], ['数据', ['data', 'database']], ['图表', ['data', 'chart']],
+  ['统计', ['data', 'chart']], ['机器人', ['bot']], ['智能', ['sparkle', 'bot', 'brain']], ['火箭', ['rocket']],
+  ['任务', ['task']], ['列表', ['list']], ['草稿', ['drafts']], ['垃圾', ['delete', 'bin']], ['回收站', ['delete', 'bin']],
+  ['帮助', ['question']], ['信息', ['info']], ['话题', ['number_symbol']], ['标签', ['tag']], ['直播间', ['live']],
+]
+
+const words = (name: string) => name.split('_')
+
+// 按名字搜：英文按图标名里的词（前缀也算），中文按常用图标的中文名和上面的对应表；常用的仍排在前面
+export function searchSubLinkIcons(query: string): string[] {
+  const terms = query.trim().toLowerCase().split(/\s+/).filter(Boolean)
+  if (!terms.length) return ALL_SUB_LINK_ICONS
+  const labels = new Map(SUB_LINK_ICONS.map((icon) => [icon.name, icon.label]))
+  const match = (name: string, term: string) => {
+    if (words(name).some((word) => word.startsWith(term)) || name.includes(term.replace(/\s+/g, '_'))) return true
+    if (labels.get(name)?.includes(term)) return true
+    return ZH.some(
+      ([zh, en]) =>
+        (zh.includes(term) || term.includes(zh)) &&
+        en.some((key) => name === key || name.startsWith(key + '_') || words(name).includes(key)),
+    )
+  }
+  return ALL_SUB_LINK_ICONS.filter((name) => terms.every((term) => match(name, term)))
+}
 
 // 按名称和网址里的词猜图标，先列的先匹配（watchlater 要先于 watch 被认成“稍后”）
 const GUESSES: [RegExp, string][] = [
