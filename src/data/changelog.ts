@@ -7,6 +7,14 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: '0.6.14',
+    date: '2026-12-16',
+    items: [
+      '设置面板打开时重新能看到从右边滑进来，关闭时滑出去，不再"啪"地出现、卡一下再消失',
+      '默认谷歌翻译图标两张卡片交界处的坏点去掉了，图标内部的像素保持原样（只影响新装）',
+    ],
+  },
+  {
     version: '0.6.13',
     date: '2026-12-16',
     items: ['子页面的图标可选范围扩大到 1289 个 Fluent 图标，面板顶上能搜（中英文都行），常用的仍排最前；图标文件打开面板时才加载'],
