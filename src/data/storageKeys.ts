@@ -9,6 +9,9 @@ export const PICKS_KEY = 'dotab-picks'
 // 后台记下的默认搜索引擎（只记引擎名字）
 export const SEARCH_ENGINE_KEY = 'dotab-search-engine'
 
+// 同步的开关和状态（后台脚本管同步，新标签页读这里显示状态）
+export const SYNC_STATE_KEY = 'dotab-sync-state'
+
 // chrome.storage.sync：多设备同步
 export const SYNC_META_KEY = 'dotab-sync-meta'
 export const SYNC_CHUNK_PREFIX = 'dotab-sync-'
@@ -19,6 +22,7 @@ export const LOCAL_KEYS = {
   autoAccent: 'dotab-auto-accent',
   clipboardSeen: 'dotab-clipboard-seen',
   rates: 'dotab-rates',
+  // 以前同步开关存在这里，现在搬到 SYNC_STATE_KEY；只在升级时读一次
   syncEnabled: 'dotab-sync-enabled',
   syncDevice: 'dotab-sync-device',
   syncPending: 'dotab-sync-pending',

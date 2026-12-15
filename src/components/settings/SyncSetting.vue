@@ -24,7 +24,7 @@ const busy = ref(false)
 const toggle = async (event: Event) => {
   const on = (event.target as HTMLInputElement).checked
   if (!on) {
-    syncControls.disable?.()
+    void syncControls.disable?.()
     return
   }
   busy.value = true

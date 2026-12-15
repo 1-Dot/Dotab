@@ -7,6 +7,13 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: '0.6.18',
+    date: '2026-12-16',
+    items: [
+      '多设备同步改由扩展后台统一处理：开着几个新标签页也只有一份在同步，关掉页面时不用再抢着推，改动在页面关掉后也会推上去。原来的同步开关会自动保留',
+    ],
+  },
+  {
     version: '0.6.17',
     date: '2026-12-16',
     items: [

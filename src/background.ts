@@ -4,7 +4,8 @@
 import { defaultShortcutName, findSameUrl, isPageUrl } from './utils/newShortcut'
 import { engineOfResultsUrl } from './data/searchEngines'
 // 这里不引入 store，免得把 Vue 打进后台脚本
-import { READ_LATER_KEY, SEARCH_ENGINE_KEY, SHORTCUTS_KEY } from './data/storageKeys'
+import { READ_LATER_KEY, SEARCH_ENGINE_KEY, SHORTCUTS_KEY, SYNC_META_KEY } from './data/storageKeys'
+import * as sync from './sync/engine'
 
 const MENU_ID = 'dotab-add'
 // 和 stores/readLater.ts 的 MAX_ITEMS 一样
@@ -13,44 +14,6 @@ const READ_LATER_MENU_ID = 'dotab-read-later'
 
 const ENGINE_KEY = SEARCH_ENGINE_KEY
 
-interface Tab {
-  id?: number
-  url?: string
-  title?: string
-}
-
-interface ChromeApi {
-  runtime: {
-    onInstalled: { addListener(cb: () => void): void }
-    onMessage: { addListener(cb: (message: unknown, sender: { tab?: Tab }) => void): void }
-  }
-  tabs: {
-    get(id: number): Promise<Tab>
-    onUpdated: {
-      addListener(cb: (tabId: number, change: { url?: string }) => void): void
-      removeListener(cb: (tabId: number, change: { url?: string }) => void): void
-    }
-  }
-  contextMenus: {
-    create(options: { id: string; title: string; contexts: string[] }): void
-    removeAll(cb?: () => void): void
-    onClicked: { addListener(cb: (info: { linkUrl?: string; pageUrl?: string; menuItemId: string | number }, tab?: Tab) => void): void }
-  }
-  action: {
-    onClicked: { addListener(cb: (tab: Tab) => void): void }
-    setBadgeText(details: { text: string; tabId?: number }): Promise<void>
-    setBadgeBackgroundColor(details: { color: string; tabId?: number }): Promise<void>
-    setTitle(details: { title: string; tabId?: number }): Promise<void>
-  }
-  storage: {
-    local: {
-      get(keys: string[]): Promise<Record<string, unknown>>
-      set(items: Record<string, unknown>): Promise<void>
-    }
-  }
-}
-
-const chrome = (globalThis as unknown as { chrome: ChromeApi }).chrome
 
 
 type Result = 'added' | 'exists' | 'invalid' | 'failed'
@@ -163,4 +126,29 @@ chrome.runtime.onMessage.addListener((message, sender) => {
     .then((tab) => learnFrom(tab.url))
     .then((ok) => ok && stop())
     .catch(() => {})
+})
+
+// --- 多设备同步（设置里打开）---
+chrome.storage.onChanged.addListener((changes, area) => {
+  if (area === 'local' && sync.DATA_KEYS.some((key) => key in changes)) void sync.schedulePush()
+  if (area === 'sync' && SYNC_META_KEY in changes) void sync.onCloudChanged(changes[SYNC_META_KEY].newValue)
+})
+
+chrome.runtime.onStartup.addListener(() => void sync.startup())
+chrome.runtime.onInstalled.addListener(() => void sync.startup())
+
+chrome.runtime.onMessage.addListener((message: unknown, _sender, sendResponse) => {
+  const request = message as sync.SyncRequest | null
+  if (request?.type !== 'dotab-sync') return
+  const task =
+    request.action === 'enable'
+      ? sync.enable()
+      : request.action === 'disable'
+        ? sync.disable()
+        : sync.migrate(request.enabled, request.device, request.pendingAt)
+  task.then(
+    (result) => sendResponse({ ok: true, result }),
+    (error) => sendResponse({ ok: false, error: String((error as Error)?.message ?? error) }),
+  )
+  return true
 })

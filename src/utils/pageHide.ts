@@ -1,17 +1,11 @@
-// 页面关掉、切走或刷新前，把还没写完的改动马上写下去。
-//
-// 两个阶段按顺序跑：先 commit（把还在等待中的改动放进 store 并写进本地存储），
-// 再 sync（把 store 里最新的内容推到云端）。都在同一个同步调用里依次执行，
-// 这样后面的阶段一定能看到前面阶段放进 store 的改动。
+// 页面关掉、切走或刷新前，把还没写完的改动马上写进本地存储。
+// 推到云端（多设备同步）由后台脚本看到本地存储变了以后去做，页面不用等。
 
-type Phase = 'commit' | 'sync'
-
-const hooks: Record<Phase, Set<() => void>> = { commit: new Set(), sync: new Set() }
+const hooks = new Set<() => void>()
 let installed = false
 
 const run = () => {
-  for (const fn of hooks.commit) fn()
-  for (const fn of hooks.sync) fn()
+  for (const fn of hooks) fn()
 }
 
 const install = () => {
@@ -23,8 +17,8 @@ const install = () => {
   })
 }
 
-export function onPageHide(fn: () => void, phase: Phase = 'commit'): () => void {
+export function onPageHide(fn: () => void): () => void {
   install()
-  hooks[phase].add(fn)
-  return () => hooks[phase].delete(fn)
+  hooks.add(fn)
+  return () => hooks.delete(fn)
 }
