@@ -7,6 +7,15 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: '0.6.10',
+    date: '2026-12-16',
+    items: [
+      '设置里的勾选框和下拉框重新设计，下拉列表和右键菜单同一套样子',
+      '头像的焦点描边和悬停阴影不再被裁掉一截',
+      '默认的谷歌翻译换成现在的新图标（只影响新装）',
+    ],
+  },
+  {
     version: '0.6.8',
     date: '2026-12-16',
     items: ['子页面带上 Fluent 图标：常用网站自动配好，也可以在“子页面”里点名称前的图标自己挑'],

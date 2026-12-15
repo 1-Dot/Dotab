@@ -17,3 +17,99 @@ textarea {
   display: inline-block;
   vertical-align: middle;
 }
+
+// 设置里的勾选：整行和右键菜单的选项一样，悬停浅底、按下微缩；
+// 方框是输入框的浅底细描边，勾上后填强调色，Fluent 的对勾从左往右画出来
+.check-row {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 0 -10px;
+  padding: 7px 10px;
+  border-radius: 15px;
+  corner-shape: superellipse(1.5);
+  font-size: 13px;
+  color: var(--text-primary-color);
+  cursor: default;
+  transition:
+    background-color 0.08s ease,
+    transform 0.08s ease;
+
+  &:hover {
+    background-color: var(--context-menu-hover-bg-color);
+  }
+
+  &:active {
+    transform: scale(0.985);
+  }
+
+  &:has(.check-input:disabled) {
+    color: var(--text-secondary-color);
+    background-color: transparent;
+    transform: none;
+  }
+}
+
+.check-input {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: 0;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.check-box {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  border-radius: 7px;
+  corner-shape: superellipse(1.5);
+  background-color: var(--input-bg-color);
+  outline: 1px solid var(--input-border-color);
+  outline-offset: -1px;
+  color: var(--button-primary-text-color);
+  transition:
+    background-color 0.15s ease,
+    outline-color 0.15s ease,
+    transform 0.25s cubic-bezier(0.34, 1.56, 0.64, 1);
+
+  .fluent-icon {
+    clip-path: inset(0 100% 0 0);
+    transition: clip-path 0.12s ease;
+  }
+
+  .check-row:active & {
+    transform: scale(0.86);
+    transition-duration: 0.15s, 0.15s, 0.08s;
+  }
+
+  .check-input:checked + & {
+    background-color: var(--accent-color);
+    outline-color: var(--accent-color);
+
+    .fluent-icon {
+      clip-path: inset(0 0 0 0);
+      transition: clip-path 0.22s cubic-bezier(0.17, 0.84, 0.44, 1) 0.04s;
+    }
+  }
+
+  .check-input:focus-visible + & {
+    outline: 2px solid var(--accent-color);
+    outline-offset: 2px;
+  }
+
+  .check-input:disabled + & {
+    opacity: 0.45;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .check-box,
+  .check-box .fluent-icon {
+    transition: none !important;
+  }
+}

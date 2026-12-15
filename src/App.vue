@@ -569,6 +569,10 @@ onUnmounted(() => {
   overflow-x: hidden;
   overflow-y: auto;
   position: relative;
+  // 页面按内容高度居中，上沿正好贴着头像。多留 16px 再用负外边距抵回去，
+  // 位置不变，头像的焦点描边和悬停阴影就不会被这里的 overflow 裁掉
+  padding-top: 16px;
+  margin-top: -16px;
 }
 
 // 入场：问候、搜索框、图标依次淡入并上升 8px，前后差 0.05 秒。设置里可以关掉

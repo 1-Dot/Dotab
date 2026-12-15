@@ -1,7 +1,8 @@
 <template>
   <div class="sync">
     <label class="check-row">
-      <input type="checkbox" :checked="syncEnabled" :disabled="!syncAvailable || busy" @change="toggle" />
+      <input type="checkbox" :checked="syncEnabled" :disabled="!syncAvailable || busy" @change="toggle" class="check-input" />
+      <span class="check-box" aria-hidden="true"><FluentIcon name="checkmark" :size="12" filled /></span>
       <span>在电脑之间同步</span>
     </label>
     <p class="sync-note">
@@ -15,6 +16,7 @@
 
 <script setup lang="ts">
 import { computed, ref } from 'vue'
+import FluentIcon from '../FluentIcon.vue'
 import { syncAvailable, syncControls, syncEnabled, syncError, syncLastAt } from '../../composables/useSync'
 
 const busy = ref(false)
@@ -44,30 +46,15 @@ const lastText = computed(() => {
 </script>
 
 <style lang="scss" scoped>
-.check-row {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  font-size: 13px;
-  color: var(--text-primary-color);
-
-  input {
-    width: 16px;
-    height: 16px;
-    margin: 0;
-    accent-color: var(--accent-color);
-  }
-}
-
 .sync-note {
-  margin: 8px 0 0 24px;
+  margin: 8px 0 0 30px;
   font-size: 12.5px;
   line-height: 1.6;
   color: var(--text-secondary-color);
 }
 
 .sync-status {
-  margin: 6px 0 0 24px;
+  margin: 6px 0 0 30px;
   font-size: 12.5px;
   color: var(--text-secondary-color);
 

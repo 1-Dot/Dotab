@@ -83,13 +83,15 @@
                   </div>
                   <div class="settings-section">
                     <label class="check-row">
-                      <input v-model="form.entranceAnimation" type="checkbox" />
+                      <input v-model="form.entranceAnimation" type="checkbox" class="check-input" />
+                      <span class="check-box" aria-hidden="true"><FluentIcon name="checkmark" :size="12" filled /></span>
                       <span>入场动画</span>
                     </label>
                   </div>
                   <div class="settings-section">
                     <label class="check-row">
-                      <input v-model="form.focusSearchOnOpen" type="checkbox" />
+                      <input v-model="form.focusSearchOnOpen" type="checkbox" class="check-input" />
+                      <span class="check-box" aria-hidden="true"><FluentIcon name="checkmark" :size="12" filled /></span>
                       <span>新标签页打开时光标进搜索框 <span class="experimental">实验</span></span>
                     </label>
                     <p v-if="form.focusSearchOnOpen" class="section-note">打开新标签页时会换一次标签页，地址栏会显示扩展地址。下次打开新标签页时生效。</p>
@@ -135,7 +137,8 @@
 
                   <div v-if="form.bgType === 'image'" class="settings-section bg-image-section">
                     <label class="check-row">
-                      <input v-model="form.bgImageSeparate" type="checkbox" />
+                      <input v-model="form.bgImageSeparate" type="checkbox" class="check-input" />
+                      <span class="check-box" aria-hidden="true"><FluentIcon name="checkmark" :size="12" filled /></span>
                       <span>分别设置浅色和深色背景图</span>
                     </label>
                     <div class="bg-image-cards">
@@ -162,39 +165,42 @@
                   <div class="settings-section check-list">
                     <span class="section-label">搜索框下面的推荐</span>
                     <label class="check-row">
-                      <input v-model="form.suggest.engine" type="checkbox" />
+                      <input v-model="form.suggest.engine" type="checkbox" class="check-input" />
+                      <span class="check-box" aria-hidden="true"><FluentIcon name="checkmark" :size="12" filled /></span>
                       <span>搜索引擎联想</span>
                     </label>
-                    <label v-if="form.suggest.engine" class="select-row">
+                    <div v-if="form.suggest.engine" class="select-row">
                       <span>联想来源</span>
-                      <select v-model="form.suggest.source" class="select-field">
-                        <option value="auto">跟随默认搜索引擎（{{ detectedName }}）</option>
-                        <option v-for="engine in ENGINES" :key="engine.id" :value="engine.id">{{ engine.name }}{{
-                          engine.suggest ? '' : '（用 Google 的联想）' }}</option>
-                      </select>
-                    </label>
+                      <DSelect v-model="form.suggest.source" :options="suggestSourceOptions" aria-label="联想来源" />
+                    </div>
                     <label class="check-row">
-                      <input v-model="form.suggest.tabs" type="checkbox" />
+                      <input v-model="form.suggest.tabs" type="checkbox" class="check-input" />
+                      <span class="check-box" aria-hidden="true"><FluentIcon name="checkmark" :size="12" filled /></span>
                       <span>已打开的标签页</span>
                     </label>
                     <label class="check-row">
-                      <input v-model="form.suggest.devices" type="checkbox" />
+                      <input v-model="form.suggest.devices" type="checkbox" class="check-input" />
+                      <span class="check-box" aria-hidden="true"><FluentIcon name="checkmark" :size="12" filled /></span>
                       <span>其他设备上的标签页（要在 Chrome 里登录并开启同步）</span>
                     </label>
                     <label class="check-row">
-                      <input v-model="form.suggest.bookmarks" type="checkbox" />
+                      <input v-model="form.suggest.bookmarks" type="checkbox" class="check-input" />
+                      <span class="check-box" aria-hidden="true"><FluentIcon name="checkmark" :size="12" filled /></span>
                       <span>收藏夹</span>
                     </label>
                     <label class="check-row">
-                      <input v-model="form.suggest.history" type="checkbox" />
+                      <input v-model="form.suggest.history" type="checkbox" class="check-input" />
+                      <span class="check-box" aria-hidden="true"><FluentIcon name="checkmark" :size="12" filled /></span>
                       <span>浏览过的网页</span>
                     </label>
                     <label class="check-row">
-                      <input v-model="form.suggest.autofill" type="checkbox" />
+                      <input v-model="form.suggest.autofill" type="checkbox" class="check-input" />
+                      <span class="check-box" aria-hidden="true"><FluentIcon name="checkmark" :size="12" filled /></span>
                       <span>自动补全常去的网址</span>
                     </label>
                     <label class="check-row">
-                      <input v-model="form.suggest.learnPicks" type="checkbox" />
+                      <input v-model="form.suggest.learnPicks" type="checkbox" class="check-input" />
+                      <span class="check-box" aria-hidden="true"><FluentIcon name="checkmark" :size="12" filled /></span>
                       <span>记住我选过的网页，同样的开头下次排第一</span>
                     </label>
                     <button v-if="form.suggest.learnPicks && pickCount" type="button" class="btn btn--secondary picks-clear"
@@ -203,7 +209,8 @@
                   <div class="settings-section check-list">
                     <span class="section-label">打开链接</span>
                     <label class="check-row">
-                      <input v-model="form.suggest.stripTracking" type="checkbox" />
+                      <input v-model="form.suggest.stripTracking" type="checkbox" class="check-input" />
+                      <span class="check-box" aria-hidden="true"><FluentIcon name="checkmark" :size="12" filled /></span>
                       <span>去掉链接里的跟踪参数（utm_、fbclid 等）</span>
                     </label>
                   </div>
@@ -242,6 +249,7 @@
 
 <script setup lang="ts">
 import FluentIcon from '../components/FluentIcon.vue'
+import DSelect from '../components/DSelect.vue'
 import { computed, nextTick, onMounted, onUnmounted, reactive, ref, watch } from 'vue'
 import { useUiStore } from '../stores/ui'
 import {
@@ -303,6 +311,10 @@ const BG_TYPES: { value: BackgroundSetting['type']; label: string }[] = [
 const detectedEngine = ref<EngineId | null>(null)
 void guessDefaultEngine().then((id) => (detectedEngine.value = id))
 const detectedName = computed(() => (detectedEngine.value ? engineById(detectedEngine.value).name : '还没认出来，先用 Google'))
+const suggestSourceOptions = computed<{ value: 'auto' | EngineId; label: string }[]>(() => [
+  { value: 'auto', label: `跟随默认搜索引擎（${detectedName.value}）` },
+  ...ENGINES.map((engine) => ({ value: engine.id, label: engine.name + (engine.suggest ? '' : '（用 Google 的联想）') })),
+])
 
 const DEFAULT_LIGHT_COLOR = '#f9fafb'
 const DEFAULT_DARK_COLOR = '#202124'
@@ -1144,33 +1156,19 @@ label.btn {
   color: var(--text-secondary-color);
 }
 
-.check-row {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  font-size: 13px;
-  color: var(--text-primary-color);
-
-  input {
-    width: 16px;
-    height: 16px;
-    margin: 0;
-    accent-color: var(--accent-color);
-  }
-}
 
 .check-list {
   display: flex;
   flex-direction: column;
-  gap: 12px;
+  gap: 2px;
 
   .picks-clear {
     align-self: flex-start;
-    margin-left: 24px;
+    margin: 4px 0 4px 30px;
   }
 
   .section-label {
-    margin-bottom: 0;
+    margin-bottom: 4px;
   }
 }
 
@@ -1178,29 +1176,11 @@ label.btn {
   display: flex;
   align-items: center;
   gap: 10px;
-  padding-left: 24px;
+  padding: 2px 0 6px 30px;
   font-size: 13px;
   color: var(--text-secondary-color);
 }
 
-.select-field {
-  min-width: 0;
-  height: 32px;
-  padding: 0 10px;
-  border: 0.5px solid var(--input-border-color);
-  border-radius: 8px;
-  corner-shape: superellipse(1.5);
-  background: var(--input-bg-color);
-  font-family: var(--font-primary);
-  font-size: 13px;
-  color: var(--text-primary-color);
-  outline: none;
-
-  &:focus-visible {
-    border-color: var(--accent-color);
-    box-shadow: 0 0 0 1px var(--accent-color);
-  }
-}
 
 .bg-color-dual {
   display: flex;
