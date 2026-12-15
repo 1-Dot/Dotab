@@ -1,6 +1,6 @@
 <template>
   <Teleport to="body">
-    <Transition name="pane" @enter="onEnter" @after-leave="onAfterLeave">
+    <Transition :css="false" @enter="onEnter" @leave="onLeave" @enter-cancelled="stopMotion" @after-leave="onAfterLeave">
       <!-- 原生 <dialog> 充当遮罩：showModal() 把焦点困在侧栏里，背后的页面不能操作 -->
       <dialog v-if="uiStore.isSettingsModalOpen" ref="dialogRef" class="settings-layer" :class="{ 'is-aside': aside }"
         aria-label="设置" @click.self="close()" @cancel.prevent="close()" @close="onNativeClose">
@@ -526,13 +526,75 @@ const handleBgImageUpload = (event: Event, target: 'light' | 'dark' | 'both') =>
 }
 
 // --- 打开和关闭 ---
-const onEnter = (el: Element) => {
+// 侧栏从右边滑进来、滑出去。用 JS 驱动（Web Animations），而不是 CSS 过渡：
+// 设置面板第一帧要排版和绘制整块侧栏（圆角、阴影、几十个控件），这一帧很慢。
+// CSS 过渡在这一帧开始前就计时了，等画面出来时滑入已经播完，看起来就是"啪"地出现；
+// 关闭时也一样，侧栏要先单独成层才能动，结果卡住再直接消失。
+// 现在先让侧栏停在屏幕外画好第一帧，确认画出来以后再开始滑；关闭也改成同样的动画，开始时间从真正画出第一帧算起。
+// 侧栏不能常驻 will-change / transform：里面的下拉列表是 position: fixed，会被它截住。
+const ENTER = { duration: 420, easing: 'cubic-bezier(0.17, 0.84, 0.44, 1)' }
+const LEAVE = { duration: 240, easing: 'cubic-bezier(0.9, 0.03, 0.69, 0.22)' }
+const OFFSCREEN = 'translateX(calc(100% + 24px))'
+const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)')
+let motion: Animation[] = []
+
+const stopMotion = () => {
+  motion.forEach((a) => a.cancel())
+  motion = []
+}
+
+const afterPaint = () =>
+  new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve())))
+
+const onEnter = (el: Element, done: () => void) => {
   const dialog = el as HTMLDialogElement
+  const pane = dialog.querySelector<HTMLElement>('.pane')
   if (!dialog.open) dialog.showModal()
   void nextTick(() => {
     moveIndicator(false)
     navRef.value?.querySelector<HTMLElement>('button.active')?.focus({ preventScroll: true })
   })
+  if (!pane || reducedMotion.matches) {
+    document.documentElement.classList.toggle('settings-aside', aside.value)
+    done()
+    return
+  }
+  // 先停在起点（屏幕外、背景透明）把第一帧画好
+  const backdrop = getComputedStyle(dialog).backgroundColor
+  pane.style.transform = OFFSCREEN
+  dialog.style.backgroundColor = 'transparent'
+  void afterPaint().then(() => {
+    if (!dialog.isConnected || !uiStore.isSettingsModalOpen) return
+    pane.style.transform = ''
+    dialog.style.backgroundColor = ''
+    // 页面往左让位和侧栏滑入同一刻开始
+    document.documentElement.classList.toggle('settings-aside', aside.value)
+    const slide = pane.animate([{ transform: OFFSCREEN }, { transform: 'none' }], ENTER)
+    motion = [slide, dialog.animate([{ backgroundColor: 'transparent' }, { backgroundColor: backdrop }], { duration: 300, easing: 'ease' })]
+    slide.finished.then(() => {
+      motion = []
+      done()
+    }, () => {})
+  })
+}
+
+const onLeave = (el: Element, done: () => void) => {
+  const dialog = el as HTMLDialogElement
+  const pane = dialog.querySelector<HTMLElement>('.pane')
+  // 还没滑到位就关：从当前位置往回滑
+  const from = pane ? getComputedStyle(pane).transform : 'none'
+  const backdrop = getComputedStyle(dialog).backgroundColor
+  stopMotion()
+  if (!pane || reducedMotion.matches) {
+    done()
+    return
+  }
+  const slide = pane.animate([{ transform: from === 'none' ? 'none' : from }, { transform: OFFSCREEN }], { ...LEAVE, fill: 'forwards' })
+  motion = [slide, dialog.animate([{ backgroundColor: backdrop }, { backgroundColor: 'transparent' }], { ...LEAVE, fill: 'forwards' })]
+  slide.finished.then(() => {
+    motion = []
+    done()
+  }, () => done())
 }
 
 let returnFocus: HTMLElement | null = null
@@ -546,7 +608,7 @@ watch(
       section.value = 'me'
       aside.value = WIDE.matches
       fillForm()
-      document.documentElement.classList.toggle('settings-aside', aside.value)
+      // settings-aside（页面左移让位）在 onEnter 里、侧栏真正开始滑的那一刻再加
     } else {
       document.documentElement.classList.remove('settings-aside')
     }
@@ -741,30 +803,6 @@ const importBackup = async (event: Event) => {
   overflow: hidden;
 }
 
-// 进出场：侧栏从右边滑进来
-.pane-enter-active,
-.pane-leave-active {
-  transition: background-color 0.3s ease;
-
-  .pane {
-    transition: transform 0.42s cubic-bezier(0.17, 0.84, 0.44, 1);
-  }
-}
-
-.pane-leave-active,
-.pane-leave-active .pane {
-  transition-duration: 0.24s;
-  transition-timing-function: cubic-bezier(0.9, 0.03, 0.69, 0.22);
-}
-
-.pane-enter-from,
-.pane-leave-to {
-  background-color: transparent;
-
-  .pane {
-    transform: translateX(calc(100% + 24px));
-  }
-}
 
 .pside {
   display: flex;
@@ -910,8 +948,6 @@ const importBackup = async (event: Event) => {
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .pane-enter-active .pane,
-  .pane-leave-active .pane,
   .section-enter-active {
     transition: none;
   }
