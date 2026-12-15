@@ -3,6 +3,7 @@ import { toRaw } from 'vue'
 import { readJson, writeJson } from '../utils/storage'
 import { useToastStore } from './toast'
 import { parseSubLinks, type SubLink } from '../data/subLinks'
+import { SHORTCUTS_KEY } from '../data/storageKeys'
 
 export interface Shortcut {
   id: string
@@ -17,7 +18,7 @@ interface ShortcutsState {
   shortcuts: Shortcut[]
 }
 
-export const STORAGE_KEY = 'dotab-shortcuts'
+export const STORAGE_KEY = SHORTCUTS_KEY
 
 // 只保留结构完整的快捷方式，损坏的数据当作空列表
 export const parseShortcuts = (raw: unknown): Shortcut[] => {

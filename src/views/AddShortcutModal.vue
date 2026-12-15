@@ -6,7 +6,8 @@
         <h2>{{ isEditing ? '编辑快捷方式' : '添加快捷方式' }}</h2>
 
         <div class="form-group">
-          <input type="url" id="shortcut-url" class="input-field" v-model="formData.url" placeholder="URL" required />
+          <input ref="urlInputRef" type="text" inputmode="url" autocomplete="off" spellcheck="false" id="shortcut-url"
+            class="input-field" v-model="formData.url" placeholder="URL" required @input="clearUrlError" />
           <FluentIcon name="link" :size="20" class="input-icon" />
         </div>
 
@@ -53,11 +54,16 @@ import FluentIcon from '../components/FluentIcon.vue'
 import { ref, reactive, watch, computed } from 'vue'
 import { useShortcutsStore, type Shortcut } from '../stores/shortcuts'
 import { useUiStore } from '../stores/ui'
+import { useToastStore } from '../stores/toast'
+import { shrinkIcon } from '../utils/imageResize'
+import { findSameUrl, shortcutUrlFromInput } from '../utils/newShortcut'
 
 const emit = defineEmits(['close'])
 
 const shortcutsStore = useShortcutsStore()
 const uiStore = useUiStore()
+const toastStore = useToastStore()
+const urlInputRef = ref<HTMLInputElement | null>(null)
 
 const isEditing = computed(() => !!uiStore.editingShortcut)
 
@@ -108,6 +114,15 @@ const autoFillLabel = () => {
   if (name) formData.name = name
 }
 
+// 网址认不出来时用浏览器自带的提示气泡，和原来 type="url" 的效果一样
+const clearUrlError = () => urlInputRef.value?.setCustomValidity('')
+const showUrlError = (message: string) => {
+  const input = urlInputRef.value
+  if (!input) return
+  input.setCustomValidity(message)
+  input.reportValidity()
+}
+
 const pasteIconFromClipboard = async () => {
   try {
     const items = await navigator.clipboard.read()
@@ -116,12 +131,8 @@ const pasteIconFromClipboard = async () => {
       const imageType = item.types.find((type) => type.startsWith('image/'))
       if (imageType) {
         const blob = await item.getType(imageType)
-        const reader = new FileReader()
-        reader.onload = (e) => {
-          formData.customFavicon = e.target?.result as string
-          faviconFileName.value = '(clipboard image)'
-        }
-        reader.readAsDataURL(blob)
+        formData.customFavicon = await shrinkIcon(blob)
+        faviconFileName.value = '(clipboard image)'
         return
       }
     }
@@ -146,21 +157,26 @@ const pasteIconFromClipboard = async () => {
 }
 
 const handleSubmit = async () => {
-  let finalFaviconUrl = formData.customFavicon
-
-  if (formData.faviconFile) {
-    finalFaviconUrl = await new Promise<string>((resolve, reject) => {
-      // Added reject for safety
-      const reader = new FileReader()
-      reader.onload = (e) => resolve(e.target?.result as string)
-      reader.onerror = () => reject(new Error('File reading failed')) // Added error handling
-      reader.readAsDataURL(formData.faviconFile!)
-    })
+  // github.com 这样不带 https:// 的也认
+  const url = shortcutUrlFromInput(formData.url)
+  if (!url) {
+    showUrlError('请输入网址，比如 github.com')
+    return
   }
+  const editingId = isEditing.value ? uiStore.editingShortcut?.id : undefined
+  const existing = findSameUrl(shortcutsStore.shortcuts, url, editingId)
+  if (existing) {
+    toastStore.show(`“${existing.name}”已经在这里了`)
+    return
+  }
+
+  let finalFaviconUrl = formData.customFavicon
+  // 上传的图标缩到图标用得上的大小再存
+  if (formData.faviconFile) finalFaviconUrl = await shrinkIcon(formData.faviconFile)
 
   const shortcutData = {
     name: formData.name,
-    url: formData.url,
+    url,
     customFavicon: finalFaviconUrl,
   }
 

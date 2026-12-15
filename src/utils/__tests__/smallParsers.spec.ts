@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { findPlace, glance } from '../timezone'
 import { findLinkInText, shortLink } from '../linkText'
 import { renderGreeting, hasGreetingTokens, nextPeriodChange } from '../greeting'
-import { findKeyword } from '../../data/keywords'
+import { findKeyword, keywordBySpace } from '../../data/keywords'
 import { presetSubLinks, subLinksOf } from '../../data/subLinks'
 
 describe('timezone', () => {
@@ -56,6 +56,10 @@ describe('keywords and sub links', () => {
     expect(findKeyword('yt')?.name).toBe('YouTube')
     expect(findKeyword('B')?.name).toBe('bilibili')
     expect(findKeyword('a')).toBeNull()
+    // 常用单词只能按 Tab 进入
+    expect(keywordBySpace('yt')).toBe(true)
+    expect(keywordBySpace('so')).toBe(false)
+    expect(keywordBySpace('Pin')).toBe(false)
   })
 
   it('offers presets only for the main site', () => {

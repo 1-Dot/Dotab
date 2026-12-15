@@ -63,7 +63,7 @@
           smart.glance.diff }}</span>
       </template>
       <template v-else>
-        <span v-if="keywordSite" class="hint-item"><kbd>空格</kbd>在 {{ keywordSite.name }} 中搜索</span>
+        <span v-if="keywordSite" class="hint-item"><kbd>{{ keywordKey }}</kbd>在 {{ keywordSite.name }} 中搜索</span>
         <span v-else-if="completion?.site" class="hint-item"><kbd>Tab</kbd>在 {{ completion.site.name }} 中搜索</span>
         <span v-if="activeShortcut || activeAutofill || sureJump" class="hint-item"><kbd>↵</kbd>打开</span>
         <span v-else-if="qrTarget && !keywordSite && !completion?.site" class="hint-item"><kbd>Tab</kbd>二维码</span>
@@ -133,7 +133,7 @@ import { useShortcutsStore } from '../stores/shortcuts'
 import { useToastStore } from '../stores/toast'
 import { useSettingsStore } from '../stores/settings'
 import { stripTracking } from '../utils/cleanUrl'
-import { findKeyword } from '../data/keywords'
+import { findKeyword, keywordBySpace } from '../data/keywords'
 import { isWebUrl, resolveInput, urlWithTld, type ResolvedInput } from '../utils/url'
 import { searchWeb } from '../utils/search'
 import { findCompletion } from '../utils/completion'
@@ -221,6 +221,9 @@ const keywordSite = computed(() => {
   if (text.length < 2 || text !== searchQuery.value) return null
   return findKeyword(text)
 })
+
+// so、pin 这类本身是常用单词的关键词只能按 Tab 进入
+const keywordKey = computed(() => (keywordBySpace(searchQuery.value.trim()) ? '空格' : 'Tab'))
 
 const enterKeyword = (keyword: string) => {
   const site = findKeyword(keyword)
@@ -813,7 +816,7 @@ const handleInput = (event: Event) => {
     (inputEvent.data === ' ' || inputEvent.data === '　')
   ) {
     const m = /^(\S+)[ 　]$/.exec(searchQuery.value)
-    if (m) enterKeyword(m[1])
+    if (m && keywordBySpace(m[1])) enterKeyword(m[1])
   }
 }
 

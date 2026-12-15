@@ -1,19 +1,17 @@
 // 扩展的后台脚本：工具栏上点 Dotab 图标，或在网页上右键“添加到 Dotab”，
 // 把当前页（右键在链接上时是那个链接）存成快捷方式。已经打开的新标签页会自动出现新图标。
 // 右键“放进 Dotab 稍后读”则放到新标签页底部的稍后读架上。
-import { nameFromUrl } from './utils/shortcutName'
+import { defaultShortcutName, findSameUrl, isPageUrl } from './utils/newShortcut'
 import { engineOfResultsUrl } from './data/searchEngines'
+// 这里不引入 store，免得把 Vue 打进后台脚本
+import { READ_LATER_KEY, SEARCH_ENGINE_KEY, SHORTCUTS_KEY } from './data/storageKeys'
 
-// 和 stores/shortcuts.ts 的 STORAGE_KEY 一样。这里不引入 store，免得把 Vue 打进后台脚本
-const SHORTCUTS_KEY = 'dotab-shortcuts'
 const MENU_ID = 'dotab-add'
-// 和 stores/readLater.ts 的 STORAGE_KEY、MAX_ITEMS 一样
-const READ_LATER_KEY = 'dotab-read-later'
+// 和 stores/readLater.ts 的 MAX_ITEMS 一样
 const READ_LATER_MAX = 30
 const READ_LATER_MENU_ID = 'dotab-read-later'
 
-// 和 utils/suggest/browser.ts 的 LEARNED_ENGINE_KEY 一样
-const ENGINE_KEY = 'dotab-search-engine'
+const ENGINE_KEY = SEARCH_ENGINE_KEY
 
 interface Tab {
   id?: number
@@ -54,16 +52,12 @@ interface ChromeApi {
 
 const chrome = (globalThis as unknown as { chrome: ChromeApi }).chrome
 
-const isWebUrl = (url: string | undefined): url is string => !!url && /^https?:\/\//i.test(url)
-
-// 和添加对话框里的“自动”一样，用网站名做标签
-const labelFor = (url: string): string => nameFromUrl(url) ?? new URL(url).hostname
 
 type Result = 'added' | 'exists' | 'invalid' | 'failed'
 type Target = 'shortcut' | 'readLater'
 
 async function addReadLater(url: string | undefined, title: string): Promise<Result> {
-  if (!isWebUrl(url)) return 'invalid'
+  if (!isPageUrl(url)) return 'invalid'
   try {
     const href = new URL(url).href
     const stored = await chrome.storage.local.get([READ_LATER_KEY])
@@ -78,15 +72,12 @@ async function addReadLater(url: string | undefined, title: string): Promise<Res
 }
 
 async function addShortcut(url: string | undefined): Promise<Result> {
-  if (!isWebUrl(url)) return 'invalid'
+  if (!isPageUrl(url)) return 'invalid'
   try {
     const stored = await chrome.storage.local.get([SHORTCUTS_KEY])
-    const list = Array.isArray(stored[SHORTCUTS_KEY]) ? (stored[SHORTCUTS_KEY] as { url?: string }[]) : []
-    const normalized = (value: string) => value.replace(/\/$/, '')
-    if (list.some((item) => typeof item?.url === 'string' && normalized(item.url) === normalized(url))) {
-      return 'exists'
-    }
-    const next = [...list, { id: crypto.randomUUID(), name: labelFor(url), url }]
+    const list = Array.isArray(stored[SHORTCUTS_KEY]) ? (stored[SHORTCUTS_KEY] as { url: string }[]) : []
+    if (findSameUrl(list, url)) return 'exists'
+    const next = [...list, { id: crypto.randomUUID(), name: defaultShortcutName(url), url }]
     await chrome.storage.local.set({ [SHORTCUTS_KEY]: next })
     return 'added'
   } catch {

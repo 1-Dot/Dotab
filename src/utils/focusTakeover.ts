@@ -5,6 +5,8 @@
 // 焦点会落在页面里。用“开新的再关旧的”而不是原地跳转，是为了不在返回键里留下一条
 // 会再次跳走的记录。第一次加载不挂载页面，入场动画只在新标签页里播一次。
 
+import { SESSION_KEYS } from '../data/storageKeys'
+
 interface TabLike {
   id?: number
   index: number
@@ -36,7 +38,7 @@ interface ChromeLike {
 
 const MARK = 'focus'
 // 记在这个标签页自己的 sessionStorage 里：刷新时不再跳一次
-const SESSION_KEY = 'dotab-focus-taken'
+const SESSION_KEY = SESSION_KEYS.focusTaken
 
 // 测试环境的类型里没有 DOM，这里只用到地址和历史记录
 interface PageLike {

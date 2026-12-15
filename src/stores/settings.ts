@@ -3,6 +3,7 @@ import { readJson, writeJson } from '../utils/storage'
 import { DEFAULT_ACCENT, isAccentId } from '../data/accents'
 import { useToastStore } from './toast'
 import { isEngineId, type EngineId } from '../data/searchEngines'
+import { SETTINGS_KEY } from '../data/storageKeys'
 
 export interface BackgroundSetting {
   type: 'default' | 'color' | 'image'
@@ -78,7 +79,7 @@ export interface SettingsState {
 const isThemeMode = (value: unknown): value is ThemeMode =>
   value === 'system' || value === 'light' || value === 'dark'
 
-export const STORAGE_KEY = 'dotab-settings'
+export const STORAGE_KEY = SETTINGS_KEY
 export const DEFAULT_GREETING = 'Hello, User'
 export const DEFAULT_AVATAR = '/images/avatar.png'
 

@@ -256,6 +256,7 @@
 </template>
 
 <script setup lang="ts">
+import { shrinkAvatar, shrinkBackground } from '../utils/imageResize'
 import FluentIcon from '../components/FluentIcon.vue'
 import DSelect from '../components/DSelect.vue'
 import { computed, nextTick, onMounted, onUnmounted, reactive, ref, watch } from 'vue'
@@ -505,11 +506,8 @@ const handleAvatarUpload = (event: Event) => {
   const file = input.files?.[0]
   input.value = ''
   if (!file) return
-  const reader = new FileReader()
-  reader.onload = (e) => {
-    form.avatarUrl = e.target?.result as string
-  }
-  reader.readAsDataURL(file)
+  // 存之前缩到头像用得上的大小
+  void shrinkAvatar(file).then((url) => (form.avatarUrl = url)).catch(() => undefined)
 }
 
 const imageSlots = computed(() =>
@@ -526,14 +524,14 @@ const handleBgImageUpload = (event: Event, target: 'light' | 'dark' | 'both') =>
   const file = input.files?.[0]
   input.value = ''
   if (!file) return
-  const reader = new FileReader()
-  reader.onload = (e) => {
-    const result = e.target?.result as string
-    if (!isImage(result)) return
-    if (target !== 'dark') form.bgImageLight = result
-    if (target !== 'light') form.bgImageDark = result
-  }
-  reader.readAsDataURL(file)
+  // 存之前缩到屏幕的实际像素，原图太大会拖慢每次打开和同步
+  void shrinkBackground(file)
+    .then((result) => {
+      if (!isImage(result)) return
+      if (target !== 'dark') form.bgImageLight = result
+      if (target !== 'light') form.bgImageDark = result
+    })
+    .catch(() => undefined)
 }
 
 // --- 打开和关闭 ---

@@ -12,6 +12,7 @@ import {
   splitChunks,
   type SyncPayload,
 } from '../utils/syncPayload'
+import { LOCAL_KEYS, SYNC_CHUNK_PREFIX, SYNC_META_KEY, localGet, localSet } from '../data/storageKeys'
 
 // 多设备同步：快捷方式和设置存一份到 chrome.storage.sync，登录同一个 Google 账号、
 // 开着 Chrome 同步的电脑之间会自动传过去。开关只管这一台电脑。
@@ -36,14 +37,14 @@ interface ChromeApi {
   }
 }
 
-const META_KEY = 'dotab-sync-meta'
-const CHUNK_PREFIX = 'dotab-sync-'
-const ENABLED_KEY = 'dotab-sync-enabled'
-const DEVICE_KEY = 'dotab-sync-device'
+const META_KEY = SYNC_META_KEY
+const CHUNK_PREFIX = SYNC_CHUNK_PREFIX
+const ENABLED_KEY = LOCAL_KEYS.syncEnabled
+const DEVICE_KEY = LOCAL_KEYS.syncDevice
 const PUSH_DELAY = 1500
 // 这台电脑上还没推上去的改动是什么时候做的。存在 localStorage 里（同步写入），
 // 页面在推上去之前就关掉了也记得住；下次打开时本地比云端新，就推本地的，不拿云端的旧数据盖掉
-const PENDING_KEY = 'dotab-sync-pending'
+const PENDING_KEY = LOCAL_KEYS.syncPending
 
 interface Meta {
   chunks: number
@@ -55,21 +56,8 @@ interface Meta {
 const syncArea = (): SyncArea | null =>
   (globalThis as { chrome?: ChromeApi }).chrome?.storage?.sync ?? null
 
-const readLocal = (key: string) => {
-  try {
-    return localStorage.getItem(key)
-  } catch {
-    return null
-  }
-}
-const writeLocal = (key: string, value: string | null) => {
-  try {
-    if (value === null) localStorage.removeItem(key)
-    else localStorage.setItem(key, value)
-  } catch {
-    // 忽略
-  }
-}
+const readLocal = localGet
+const writeLocal = localSet
 
 const deviceId = (() => {
   let id = readLocal(DEVICE_KEY)

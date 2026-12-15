@@ -41,6 +41,12 @@ const KEYWORDS: Record<string, string> = {
   163: 'music.163.com',
 }
 
+// 本身就是常用英文单词的关键词（so what、pin code）：空格不进站内搜索，只提示按 Tab 进入
+const TAB_ONLY = new Set(['so', 'pin'])
+
+// 打完这个关键词后，按空格也能进站内搜索；否则只能按 Tab
+export const keywordBySpace = (text: string): boolean => !TAB_ONLY.has(text.toLowerCase())
+
 const byPattern = new Map(SITE_SEARCH_PATTERNS.map((p) => [p.pattern, p]))
 
 export function findKeyword(text: string): SiteSearchPattern | null {

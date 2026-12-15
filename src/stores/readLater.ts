@@ -1,5 +1,6 @@
 import { defineStore } from 'pinia'
 import { readJson, writeJson } from '../utils/storage'
+import { READ_LATER_KEY } from '../data/storageKeys'
 
 // 稍后读架：拖进来的链接先放在页面底部，打开过就从架子上拿掉
 
@@ -10,7 +11,7 @@ export interface ReadLaterItem {
   addedAt: number
 }
 
-export const STORAGE_KEY = 'dotab-read-later'
+export const STORAGE_KEY = READ_LATER_KEY
 // 架子只是临时放一放，太多就失去意义了；满了以后挤掉最早放进来的
 export const MAX_ITEMS = 30
 

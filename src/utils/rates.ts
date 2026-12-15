@@ -3,6 +3,8 @@
 // 主用 ExchangeRate-API 的免费接口（open.er-api.com，不需要 key，覆盖 160 多种货币），
 // 取不到时退回 Frankfurter（欧洲央行数据，货币少一些）。
 
+import { LOCAL_KEYS, localGetJson, localSet } from '../data/storageKeys'
+
 export interface RateTable {
   base: 'USD'
   rates: Record<string, number> // 1 USD = rates[X] X
@@ -11,27 +13,15 @@ export interface RateTable {
   source: 'ExchangeRate-API' | 'Frankfurter'
 }
 
-const CACHE_KEY = 'dotab-rates'
 const MAX_AGE = 12 * 60 * 60 * 1000
 
 const readCache = (): RateTable | null => {
-  try {
-    const raw = localStorage.getItem(CACHE_KEY)
-    if (!raw) return null
-    const parsed = JSON.parse(raw) as RateTable
-    return parsed && parsed.rates && typeof parsed.fetchedAt === 'number' ? parsed : null
-  } catch {
-    return null
-  }
+  const parsed = localGetJson<RateTable>(LOCAL_KEYS.rates)
+  return parsed && parsed.rates && typeof parsed.fetchedAt === 'number' ? parsed : null
 }
 
-const writeCache = (table: RateTable) => {
-  try {
-    localStorage.setItem(CACHE_KEY, JSON.stringify(table))
-  } catch {
-    // 存不下就下次再取
-  }
-}
+// 存不下就下次再取
+const writeCache = (table: RateTable) => localSet(LOCAL_KEYS.rates, JSON.stringify(table))
 
 const fetchJson = async (url: string): Promise<unknown> => {
   const controller = new AbortController()

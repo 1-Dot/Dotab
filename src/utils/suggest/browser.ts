@@ -1,5 +1,6 @@
 // 读浏览器里的东西：浏览记录、收藏夹、打开的标签页。不在扩展里（开发模式）时都返回空。
 import { isSearchResultsUrl, isEngineId, engineOfResultsUrl, type EngineId } from '../../data/searchEngines'
+import { SEARCH_ENGINE_KEY } from '../../data/storageKeys'
 
 export interface HistoryEntry {
   url: string
@@ -261,7 +262,7 @@ export async function openInThisTab(url: string): Promise<boolean> {
 
 // --- 默认搜索引擎是哪个 ---
 // 后台在你搜索后记下的（最准）；没有时按最近一个月浏览记录里最常出现的搜索引擎猜
-export const LEARNED_ENGINE_KEY = 'dotab-search-engine'
+export const LEARNED_ENGINE_KEY = SEARCH_ENGINE_KEY
 
 let guessed: Promise<EngineId | null> | null = null
 

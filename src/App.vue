@@ -63,10 +63,7 @@ import SearchBox from './components/SearchBox.vue'
 import ShortcutItem from './components/ShortcutItem.vue'
 import AddShortcutButton from './components/AddShortcutButton.vue'
 import ModalDialog from './components/ModalDialog.vue'
-import AddShortcutModal from './views/AddShortcutModal.vue'
-import SettingsPane from './views/SettingsPane.vue'
 
-import LensSearchPanel from './views/LensSearchPanel.vue'
 import { scanQrCode } from './utils/qrScan'
 import { qrWebLink } from './utils/linkText'
 import ContextMenu from './components/ContextMenu.vue'
@@ -100,14 +97,26 @@ import { findSiteSearchPattern } from './data/siteSearch'
 import { useContextMenu } from './composables/useContextMenu'
 import { SHORTCUT_DRAG_TYPE, useShortcutReorder } from './composables/useShortcutReorder'
 import { useTheme } from './composables/useTheme'
-import { DEFAULT_SHORTCUTS } from './data/defaultShortcuts'
 import { onExternalChange } from './utils/storage'
 import { useSync } from './composables/useSync'
-import { nameFromUrl } from './utils/shortcutName'
+import { defaultShortcutName, findSameUrl } from './utils/newShortcut'
 import { useModifierHint } from './composables/useModifierHint'
 
 // 子页面编辑框用到时再加载
-const SubLinksModal = defineAsyncComponent(() => import('./views/SubLinksModal.vue'))
+// 对话框和设置面板不在第一屏，单独打包，页面先显示出来；空闲时预先加载，第一次打开不用等
+const loadAddShortcut = () => import('./views/AddShortcutModal.vue')
+const loadSettings = () => import('./views/SettingsPane.vue')
+const loadLens = () => import('./views/LensSearchPanel.vue')
+const loadSubLinks = () => import('./views/SubLinksModal.vue')
+const AddShortcutModal = defineAsyncComponent(loadAddShortcut)
+const SettingsPane = defineAsyncComponent(loadSettings)
+const LensSearchPanel = defineAsyncComponent(loadLens)
+const SubLinksModal = defineAsyncComponent(loadSubLinks)
+const preloadPanels = () => {
+  for (const load of [loadSettings, loadAddShortcut, loadLens, loadSubLinks]) void load().catch(() => undefined)
+  // 以前存的原图缩小一次
+  void import('./utils/shrinkStoredImages').then(({ shrinkStoredImages }) => shrinkStoredImages()).catch(() => undefined)
+}
 
 const uiStore = useUiStore()
 const settingsStore = useSettingsStore()
@@ -147,8 +156,11 @@ watchEffect(() => {
   applyBackground(bg)
 })
 
+// 第一次用（没有快捷方式）时放几个默认的。默认图标是内嵌图片，比较大，只在这时才加载
 if (shortcutsStore.shortcuts.length === 0) {
-  void shortcutsStore.addShortcuts(DEFAULT_SHORTCUTS)
+  void import('./data/defaultShortcuts').then(({ DEFAULT_SHORTCUTS }) => {
+    if (shortcutsStore.shortcuts.length === 0) void shortcutsStore.addShortcuts(DEFAULT_SHORTCUTS)
+  })
 }
 
 // 登录同一个 Google 账号的电脑之间同步（设置里打开）
@@ -504,12 +516,12 @@ const addLink = (raw: string) => {
     toastStore.show('只能添加网页链接')
     return
   }
-  const existing = shortcutsStore.shortcuts.find((s) => s.url === url.href || s.url === raw.trim())
+  const existing = findSameUrl(shortcutsStore.shortcuts, url.href)
   if (existing) {
     toastStore.show(`“${existing.name}”已经在这里了`)
     return
   }
-  const shortcut: Shortcut = { id: crypto.randomUUID(), name: nameFromUrl(url.href) ?? url.hostname, url: url.href }
+  const shortcut: Shortcut = { id: crypto.randomUUID(), name: defaultShortcutName(url.href), url: url.href }
   void shortcutsStore.restoreShortcut(shortcut, shortcutsStore.shortcuts.length)
   toastStore.show(`已添加“${shortcut.name}”`, {
     actionLabel: '撤销',
@@ -551,6 +563,10 @@ const onWindowDragEnd = () => {
 }
 
 onMounted(() => {
+  const idle = (globalThis as { requestIdleCallback?: (cb: () => void, options?: { timeout: number }) => void })
+    .requestIdleCallback
+  if (idle) idle(preloadPanels, { timeout: 2000 })
+  else setTimeout(preloadPanels, 500)
   window.addEventListener('keydown', onWindowKeydown)
   window.addEventListener('paste', onWindowPaste)
   window.addEventListener('dragenter', onWindowDragEnter)

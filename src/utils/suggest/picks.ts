@@ -5,8 +5,9 @@
 import { shallowRef, type ShallowRef } from 'vue'
 import { readJson, writeJson } from '../storage'
 import { urlKey, type UrlCandidate } from './rank'
+import { PICKS_KEY } from '../../data/storageKeys'
 
-export const PICKS_KEY = 'dotab-picks'
+export { PICKS_KEY }
 
 export interface PickEntry {
   text: string // 你打的字（小写）

@@ -1,27 +1,14 @@
 import { onMounted, onUnmounted, ref } from 'vue'
 import { clipboardLink } from '../utils/linkText'
+import { LOCAL_KEYS, localGet, localSet } from '../data/storageKeys'
 
 // 打开新标签页时，剪贴板里如果正好是一个网址，就提示“打开刚复制的链接”。
 // 同一个链接只提示一次：提示过、关掉或打开过都记下来，下一个新标签页不再出现。
 // 读不到剪贴板（没有权限、页面没有焦点等）就什么也不显示。
 
-const SEEN_KEY = 'dotab-clipboard-seen'
-
-const readSeen = (): string | null => {
-  try {
-    return localStorage.getItem(SEEN_KEY)
-  } catch {
-    return null
-  }
-}
-
-const writeSeen = (href: string) => {
-  try {
-    localStorage.setItem(SEEN_KEY, href)
-  } catch {
-    // 存不下也无所谓，最多再提示一次
-  }
-}
+const readSeen = () => localGet(LOCAL_KEYS.clipboardSeen)
+// 存不下也无所谓，最多再提示一次
+const writeSeen = (href: string) => localSet(LOCAL_KEYS.clipboardSeen, href)
 
 // 新标签页刚打开时焦点在地址栏，页面本身没有焦点，navigator.clipboard 会拒绝。
 // 扩展有 clipboardRead 权限时，可以用一个不可见的输入框执行粘贴来读

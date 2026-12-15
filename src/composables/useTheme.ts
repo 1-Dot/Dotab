@@ -2,17 +2,15 @@ import { computed, onMounted, onUnmounted, ref, watchEffect } from 'vue'
 import { useSettingsStore } from '../stores/settings'
 import { ACCENT_VARIABLE_NAMES, AUTO_ACCENT, accentVariables } from '../data/accents'
 import { autoAccent, useAutoAccent } from './useAutoAccent'
+import { LOCAL_KEYS, localGet, localSet } from '../data/storageKeys'
 
 // 下次打开时在数据读出来之前就用上，避免先闪一下系统配色
-export const THEME_HINT_KEY = 'dotab-theme-mode'
+export const THEME_HINT_KEY = LOCAL_KEYS.themeHint
 
 export function applyThemeHint() {
-  try {
-    const mode = localStorage.getItem(THEME_HINT_KEY)
-    if (mode === 'light' || mode === 'dark') document.documentElement.dataset.theme = mode
-  } catch {
-    // 读不到就跟随系统
-  }
+  // 读不到就跟随系统
+  const mode = localGet(THEME_HINT_KEY)
+  if (mode === 'light' || mode === 'dark') document.documentElement.dataset.theme = mode
 }
 
 // 深浅色和强调色
@@ -51,11 +49,8 @@ export function useTheme() {
   })
 
   watchEffect(() => {
-    try {
-      localStorage.setItem(THEME_HINT_KEY, settingsStore.themeMode)
-    } catch {
-      // 只是加速用的提示，存不下没关系
-    }
+    // 只是加速用的提示，存不下没关系
+    localSet(THEME_HINT_KEY, settingsStore.themeMode)
   })
 
   return { isDark }

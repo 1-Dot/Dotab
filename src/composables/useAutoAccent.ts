@@ -2,35 +2,23 @@ import { ref, watch, type Ref } from 'vue'
 import type { BackgroundSetting } from '../stores/settings'
 import { parseColor, rgbToOklch } from '../utils/color'
 import { deriveAccent, pickSeed, sourceKey, type AccentPair } from '../utils/autoAccent'
+import { LOCAL_KEYS, localGetJson, localSet } from '../data/storageKeys'
 
 // “跟随背景”算出来的强调色。设置里的色块也读它
 export const autoAccent = ref<AccentPair | null>(null)
 
-const CACHE_KEY = 'dotab-auto-accent'
 
 interface Cached extends AccentPair {
   key: string
 }
 
+// 缓存坏了就重新算；存不下也没关系，只是加速用的
 const readCache = (): Cached | null => {
-  try {
-    const raw = JSON.parse(localStorage.getItem(CACHE_KEY) ?? 'null')
-    if (raw && typeof raw.key === 'string' && typeof raw.light === 'string' && typeof raw.dark === 'string') {
-      return raw
-    }
-  } catch {
-    // 缓存坏了就重新算
-  }
-  return null
+  const raw = localGetJson<Cached>(LOCAL_KEYS.autoAccent)
+  return raw && typeof raw.key === 'string' && typeof raw.light === 'string' && typeof raw.dark === 'string' ? raw : null
 }
 
-const writeCache = (value: Cached) => {
-  try {
-    localStorage.setItem(CACHE_KEY, JSON.stringify(value))
-  } catch {
-    // 只是加速用的，存不下没关系
-  }
-}
+const writeCache = (value: Cached) => localSet(LOCAL_KEYS.autoAccent, JSON.stringify(value))
 
 const SAMPLE = 64
 

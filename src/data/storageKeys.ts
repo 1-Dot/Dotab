@@ -1,0 +1,61 @@
+// Dotab 存数据用到的所有键，集中在这里，免得两处各写一份、改了一处忘了另一处。
+// 这个文件只有常量，后台脚本也引用它。
+
+// chrome.storage.local：跟着扩展走的正式数据（开发模式和测试里退回 localStorage）
+export const SHORTCUTS_KEY = 'dotab-shortcuts'
+export const SETTINGS_KEY = 'dotab-settings'
+export const READ_LATER_KEY = 'dotab-read-later'
+export const PICKS_KEY = 'dotab-picks'
+// 后台记下的默认搜索引擎（只记引擎名字）
+export const SEARCH_ENGINE_KEY = 'dotab-search-engine'
+
+// chrome.storage.sync：多设备同步
+export const SYNC_META_KEY = 'dotab-sync-meta'
+export const SYNC_CHUNK_PREFIX = 'dotab-sync-'
+
+// localStorage：只在这台电脑上、丢了也没关系的小东西（同步读写，页面一打开就能用）
+export const LOCAL_KEYS = {
+  themeHint: 'dotab-theme-mode',
+  autoAccent: 'dotab-auto-accent',
+  clipboardSeen: 'dotab-clipboard-seen',
+  rates: 'dotab-rates',
+  syncEnabled: 'dotab-sync-enabled',
+  syncDevice: 'dotab-sync-device',
+  syncPending: 'dotab-sync-pending',
+  imagesShrunk: 'dotab-images-shrunk',
+} as const
+
+// sessionStorage：只对这一个标签页
+export const SESSION_KEYS = {
+  focusTaken: 'dotab-focus-taken',
+} as const
+
+type LocalKey = (typeof LOCAL_KEYS)[keyof typeof LOCAL_KEYS]
+
+// 读写 localStorage。隐私模式、存储满了之类读写失败时当作没有
+export const localGet = (key: LocalKey): string | null => {
+  try {
+    return localStorage.getItem(key)
+  } catch {
+    return null
+  }
+}
+
+export const localSet = (key: LocalKey, value: string | null): void => {
+  try {
+    if (value === null) localStorage.removeItem(key)
+    else localStorage.setItem(key, value)
+  } catch {
+    // 存不下就算了
+  }
+}
+
+export const localGetJson = <T = unknown>(key: LocalKey): T | null => {
+  const raw = localGet(key)
+  if (raw === null) return null
+  try {
+    return JSON.parse(raw) as T
+  } catch {
+    return null
+  }
+}
