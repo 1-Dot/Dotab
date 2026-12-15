@@ -27,6 +27,7 @@ describe('loading saved settings', () => {
       entranceAnimation: true,
       openAnimation: 'off',
       focusSearchOnOpen: false,
+      switchToOpenTab: true,
       suggest: { engine: true, source: 'auto', tabs: true, devices: true, bookmarks: true, history: true, autofill: true, learnPicks: true, stripTracking: true },
     })
   })

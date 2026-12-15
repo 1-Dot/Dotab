@@ -7,6 +7,15 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: '0.6.15',
+    date: '2026-12-16',
+    items: [
+      '网站已经开在别的标签页时，图标下面有一道短横，点它直接切过去，不再开重复的；设置 → 外观里可以关。按住 Alt 点击仍在当前页打开',
+      '按住 Ctrl、Shift 或 Alt 一小会儿，每个图标上会浮出小标签，说明这时点下去是后台打开、新标签页、新窗口还是当前页打开',
+      '拖动快捷方式时图标会随拖动速度轻轻倾斜，停下或松手后回正',
+    ],
+  },
+  {
     version: '0.6.14',
     date: '2026-12-16',
     items: [

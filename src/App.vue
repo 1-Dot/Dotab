@@ -10,7 +10,7 @@
           :data-shortcut-id="shortcut.id" :class="{
             'is-drag-placeholder': drag.active && drag.id === shortcut.id,
             'is-match': uiStore.matchedShortcutId === shortcut.id,
-          }" link-drag @pointerdown="onPointerDown" @dragstart="(event: DragEvent) => onDragStart(event, shortcut)"
+          }" :mod-hint="modHint" link-drag @pointerdown="onPointerDown" @dragstart="(event: DragEvent) => onDragStart(event, shortcut)"
           @contextmenu="(event: MouseEvent) => openContextMenu(event, shortcut)" />
         <AddShortcutButton key="add" :label="linkOver ? '松开添加' : 'Add'" @click="uiStore.openAddShortcutModal()" />
       </TransitionGroup>
@@ -43,7 +43,9 @@
         :style="{ width: `${drag.width}px`, height: `${drag.height}px`, transform: `translate3d(${drag.x}px, ${drag.y}px, 0)` }"
         aria-hidden="true" @transitionend="onGhostTransitionEnd">
         <div class="drag-ghost-inner">
-          <ShortcutItem :shortcut="draggedShortcut" tabindex="-1" />
+          <div class="drag-ghost-tilt" :style="{ transform: `rotate(${drag.tilt}deg)` }">
+            <ShortcutItem :shortcut="draggedShortcut" tabindex="-1" />
+          </div>
         </div>
       </div>
     </Teleport>
@@ -102,6 +104,7 @@ import { DEFAULT_SHORTCUTS } from './data/defaultShortcuts'
 import { onExternalChange } from './utils/storage'
 import { useSync } from './composables/useSync'
 import { nameFromUrl } from './utils/shortcutName'
+import { useModifierHint } from './composables/useModifierHint'
 
 // 子页面编辑框用到时再加载
 const SubLinksModal = defineAsyncComponent(() => import('./views/SubLinksModal.vue'))
@@ -312,6 +315,15 @@ const onGridKeydown = (event: KeyboardEvent) => {
 
 const isTextField = (el: Element | null) =>
   !!el && (el instanceof HTMLInputElement || el instanceof HTMLTextAreaElement || (el as HTMLElement).isContentEditable)
+
+// 190 修饰键预览：弹窗、右键菜单、拖动时不出现；光标在输入框里时，只有鼠标停在快捷方式上才出现（免得打大写字母时闪）
+const { hint: modHint } = useModifierHint(
+  () =>
+    isModalOpen() ||
+    contextMenu.visible ||
+    drag.active ||
+    (isTextField(document.activeElement) && !document.querySelector('.shortcut-item-wrapper:hover')),
+)
 
 const onWindowKeydown = (event: KeyboardEvent) => {
   if (isModalOpen() || contextMenu.visible || drag.active) return
@@ -690,6 +702,15 @@ onUnmounted(() => {
 
   &.is-lifted .drag-ghost-inner {
     transform: scale(1.08);
+  }
+
+  // 拖动中角度每帧由脚本给，不加过渡；松手落位时才用过渡慢慢回正
+  .drag-ghost-tilt {
+    transform-origin: 50% 30%;
+  }
+
+  &.is-landing .drag-ghost-tilt {
+    transition: transform 0.32s cubic-bezier(0.17, 0.84, 0.44, 1);
   }
 
   // 拖出窗口（去书签栏、别的窗口）时副本先隐去

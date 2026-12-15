@@ -10,6 +10,13 @@
       </div>
     </div>
     <span class="shortcut-name">{{ shortcut.name }}</span>
+    <span v-if="openTab" class="open-indicator" aria-hidden="true" />
+    <Transition name="mod-badge">
+      <span v-if="badge" :key="modHint ?? ''" class="mod-badge" aria-hidden="true">
+        <FluentIcon :name="badge.icon" :size="16" />
+        <span>{{ badge.label }}</span>
+      </span>
+    </Transition>
   </a>
 </template>
 
@@ -19,11 +26,18 @@ import type { Shortcut } from '../stores/shortcuts'
 import { useUiStore } from '../stores/ui' // 导入 UI store
 import { useSettingsStore } from '../stores/settings'
 import { playOpenAnimation } from '../utils/openAnimation'
+import FluentIcon from './FluentIcon.vue'
+import { useOpenTabs } from '../composables/useOpenTabs'
+import { pickOpenTab } from '../utils/openTabMatch'
+import { switchToTab } from '../utils/suggest/browser'
+import type { ModifierHint } from '../composables/useModifierHint'
 
 const props = defineProps<{
   shortcut: Shortcut
   // 可以拖出页面：拖到书签栏、别的窗口或应用里就是一个真链接
   linkDrag?: boolean
+  // 190 修饰键预览：按住修饰键时，点下去会怎样
+  modHint?: ModifierHint | null
 }>()
 
 defineEmits(['contextmenu'])
@@ -35,6 +49,22 @@ const faviconLoadFailed = ref(false)
 
 const isClicked = computed(() => uiStore.activeShortcutId === props.shortcut.id) // 计算属性，判断是否为活动快捷方式
 
+// 189 已打开就切过去：这个网站已经开在别的标签页里时，图标下有一道短横，点击切过去
+const { openTabs, ownWindowId } = useOpenTabs()
+const openTab = computed(() =>
+  settingsStore.switchToOpenTab ? pickOpenTab(props.shortcut.url, openTabs.value, ownWindowId.value) : null,
+)
+
+const BADGES: Record<ModifierHint, { icon: string; label: string }> = {
+  background: { icon: 'tab_desktop_multiple', label: '后台打开' },
+  newTab: { icon: 'tab_desktop', label: '新标签页' },
+  window: { icon: 'window_new', label: '新窗口' },
+  here: { icon: 'arrow_enter', label: '当前页打开' },
+}
+const badge = computed(() => {
+  return props.modHint ? BADGES[props.modHint] : null
+})
+
 const handleMouseDown = () => {
   // 如果当前有活动的快捷方式，并且不是当前项，则清除它
   if (uiStore.activeShortcutId && uiStore.activeShortcutId !== props.shortcut.id) {
@@ -45,6 +75,25 @@ const handleMouseDown = () => {
 const handleClick = (event: MouseEvent) => {
   // isClicked.value = true // 移除旧逻辑
   uiStore.setActiveShortcut(props.shortcut.id) // 设置当前快捷方式为活动状态
+  if (event.defaultPrevented || event.button !== 0) return
+  const plain = !event.ctrlKey && !event.metaKey && !event.shiftKey && !event.altKey
+  // Alt 点击：浏览器默认会下载链接，这里改成在当前页打开（已开着也不切过去）
+  if (event.altKey && !event.ctrlKey && !event.metaKey && !event.shiftKey) {
+    event.preventDefault()
+    window.location.href = props.shortcut.url
+    return
+  }
+  const tab = openTab.value
+  if (plain && tab) {
+    event.preventDefault()
+    const url = props.shortcut.url
+    void switchToTab({ url: tab.url, title: '', tabId: tab.id, windowId: tab.windowId }).then((ok) => {
+      // 标签页刚好关了：照常在这里打开
+      if (!ok) window.location.href = url
+      else uiStore.setActiveShortcut(null)
+    })
+    return
+  }
   // 实验功能：打开动画。关闭时、按着修饰键或不是普通点击时，保持原来的打开方式
   if (
     settingsStore.openAnimation !== 'off' &&
@@ -101,6 +150,38 @@ const onFaviconError = (event: Event) => {
 
 @use '../styles/variables' as *;
 @use '../styles/mixins' as *;
+
+@keyframes open-indicator-in {
+  from {
+    transform: scaleX(0);
+    opacity: 0;
+  }
+}
+
+.mod-badge-enter-active {
+  transition:
+    opacity 0.15s ease-out,
+    transform 0.2s cubic-bezier(0.17, 0.84, 0.44, 1);
+}
+
+.mod-badge-leave-active {
+  transition: opacity 0.1s ease-in;
+}
+
+.mod-badge-enter-from {
+  opacity: 0;
+  transform: translateX(-50%) translateY(4px) scale(0.92);
+}
+
+.mod-badge-leave-to {
+  opacity: 0;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .mod-badge-enter-from {
+    transform: translateX(-50%);
+  }
+}
 
 @keyframes match-dot-in {
   from {
@@ -170,6 +251,43 @@ const onFaviconError = (event: Event) => {
     border-radius: 50%;
     background-color: var(--accent-color);
     animation: match-dot-in 0.25s cubic-bezier(0.34, 1.56, 0.64, 1);
+  }
+
+  .open-indicator {
+    position: absolute;
+    left: 50%;
+    top: 14px + $shortcut-icon-container-size + 2px;
+    width: 8px;
+    height: 3px;
+    margin-left: -4px;
+    border-radius: 1.5px;
+    background-color: var(--text-secondary-color);
+    opacity: 0.7;
+    pointer-events: none;
+    animation: open-indicator-in 0.25s cubic-bezier(0.17, 0.84, 0.44, 1);
+  }
+
+  .mod-badge {
+    position: absolute;
+    left: 50%;
+    top: 2px;
+    z-index: 2;
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    height: 24px;
+    padding: 0 8px 0 6px;
+    white-space: nowrap;
+    font-size: 11px;
+    font-weight: 500;
+    color: var(--text-primary-color);
+    background-color: var(--context-menu-bg-color);
+    border: 0.5px solid var(--search-border-color);
+    border-radius: 12px;
+    box-shadow: $contextMenu-shadow;
+    backdrop-filter: blur(10px);
+    transform: translateX(-50%);
+    pointer-events: none;
   }
 
   &.persist-active {

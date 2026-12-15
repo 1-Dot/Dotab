@@ -31,6 +31,8 @@ interface DragState {
   height: number
   overSearch: boolean
   outside: boolean
+  // 199 拖动带惯性：副本随横向拖动速度轻轻倾斜（角度），停下或松手回正
+  tilt: number
 }
 
 // 用指针事件实现的拖拽排序：
@@ -54,7 +56,35 @@ export function useShortcutReorder(gridRef: Ref<HTMLElement | null>) {
     height: 0,
     overSearch: false,
     outside: false,
+    tilt: 0,
   })
+
+  // 每帧按横向速度算一个目标角度，再慢慢追过去；指针停住时速度归零，自然回正
+  const TILT_MAX = 6 // 度
+  const TILT_PER_SPEED = 3.5 // 每 1px/ms 的横向速度倾斜多少度
+  const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)')
+  let tiltFrame = 0
+  const runTilt = () => {
+    cancelAnimationFrame(tiltFrame)
+    drag.tilt = 0
+    if (reduceMotion.matches) return
+    let lastX = drag.x
+    let lastT = performance.now()
+    let speed = 0
+    const step = (now: number) => {
+      if (!drag.active || drag.landing) return
+      const dt = Math.max(now - lastT, 1)
+      const v = (drag.x - lastX) / dt
+      lastX = drag.x
+      lastT = now
+      speed = speed * 0.8 + v * 0.2
+      const target = Math.max(-TILT_MAX, Math.min(TILT_MAX, speed * TILT_PER_SPEED))
+      const next = drag.tilt + (target - drag.tilt) * 0.22
+      drag.tilt = Math.abs(next) < 0.05 && Math.abs(target) < 0.05 ? 0 : next
+      tiltFrame = requestAnimationFrame(step)
+    }
+    tiltFrame = requestAnimationFrame(step)
+  }
 
   const displayShortcuts = computed<Shortcut[]>(() => {
     if (!drag.order) return shortcutsStore.shortcuts
@@ -133,6 +163,7 @@ export function useShortcutReorder(gridRef: Ref<HTMLElement | null>) {
     requestAnimationFrame(() => requestAnimationFrame(() => {
       if (drag.active && !drag.landing) drag.lifted = true
     }))
+    runTilt()
   }
 
   const onPointerMove = (event: PointerEvent) => {
@@ -178,12 +209,16 @@ export function useShortcutReorder(gridRef: Ref<HTMLElement | null>) {
     drag.order = null
     drag.id = null
     drag.overSearch = false
+    drag.tilt = 0
+    cancelAnimationFrame(tiltFrame)
   }
 
   // 副本飞回 id 对应的格子
   const land = async () => {
     drag.landing = true
     drag.lifted = false
+    // 松手：倾斜跟着落位动画一起回正（见 App.vue 的 .drag-ghost-tilt）
+    drag.tilt = 0
     drag.overSearch = false
     uiStore.setShortcutDragOverSearch(false)
     await nextTick()

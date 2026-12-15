@@ -97,6 +97,14 @@
                     <p v-if="form.focusSearchOnOpen" class="section-note">打开新标签页时会换一次标签页，地址栏会显示扩展地址。下次打开新标签页时生效。</p>
                   </div>
                   <div class="settings-section">
+                    <label class="check-row">
+                      <input v-model="form.switchToOpenTab" type="checkbox" class="check-input" />
+                      <span class="check-box" aria-hidden="true"><FluentIcon name="checkmark" :size="12" filled /></span>
+                      <span>网站已经开着时，点快捷方式切过去</span>
+                    </label>
+                    <p v-if="form.switchToOpenTab" class="section-note">开着的网站图标下面有一道短横。按住 Alt 点击仍在当前页打开。</p>
+                  </div>
+                  <div class="settings-section">
                     <span class="section-label">打开动画 <span class="experimental">实验</span></span>
                     <div class="segmented" role="radiogroup" aria-label="打开动画">
                       <button v-for="opt in OPEN_ANIMATIONS" :key="opt.value" type="button" role="radio"
@@ -377,6 +385,7 @@ const form = reactive({
   entranceAnimation: true,
   openAnimation: 'off' as OpenAnimation,
   focusSearchOnOpen: false,
+  switchToOpenTab: true,
   suggest: defaultSuggest() as SuggestSettings,
   bgType: 'default' as BackgroundSetting['type'],
   bgLight: DEFAULT_LIGHT_COLOR,
@@ -402,6 +411,7 @@ const fillForm = () => {
     entranceAnimation: s.entranceAnimation,
     openAnimation: s.openAnimation,
     focusSearchOnOpen: s.focusSearchOnOpen,
+    switchToOpenTab: s.switchToOpenTab,
     suggest: { ...s.suggest },
     bgType: type,
     bgLight: type === 'color' && isColor(s.backgroundLight.value) ? s.backgroundLight.value : DEFAULT_LIGHT_COLOR,
@@ -446,6 +456,7 @@ const buildPatch = (): Partial<SettingsState> => {
     entranceAnimation: form.entranceAnimation,
     openAnimation: form.openAnimation,
     focusSearchOnOpen: form.focusSearchOnOpen,
+    switchToOpenTab: form.switchToOpenTab,
     suggest: { ...form.suggest },
     ...backgrounds(),
   }

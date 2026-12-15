@@ -70,6 +70,8 @@ export interface SettingsState {
   openAnimation: OpenAnimation
   // 新标签页打开时光标进搜索框（实验，默认关闭）
   focusSearchOnOpen: boolean
+  // 点快捷方式时，如果这个网站已经开着，就切到那个标签页（默认打开）
+  switchToOpenTab: boolean
   suggest: SuggestSettings
 }
 
@@ -112,6 +114,7 @@ export const parseSettings = (raw: unknown): SettingsState => {
     entranceAnimation: typeof parsed.entranceAnimation === 'boolean' ? parsed.entranceAnimation : true,
     openAnimation: isOpenAnimation(parsed.openAnimation) ? parsed.openAnimation : 'off',
     focusSearchOnOpen: parsed.focusSearchOnOpen === true,
+    switchToOpenTab: parsed.switchToOpenTab !== false,
     suggest: parseSuggest(parsed.suggest),
   }
 }
