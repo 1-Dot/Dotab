@@ -31,6 +31,8 @@ const readByPaste = (): string | null => {
   area.setAttribute('aria-hidden', 'true')
   area.tabIndex = -1
   area.style.cssText = 'position:fixed;top:0;left:0;width:1px;height:1px;opacity:0;pointer-events:none;'
+  // 这次粘贴只是为了读文字，别让页面当成用户在粘贴（剪贴板里是图片时会直接打开识图）
+  area.addEventListener('paste', (event) => event.stopPropagation())
   document.body.appendChild(area)
   try {
     area.focus({ preventScroll: true })

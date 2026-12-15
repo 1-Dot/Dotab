@@ -7,6 +7,16 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: '0.6.16',
+    date: '2026-12-16',
+    items: [
+      '把文字或链接拖到搜索框上，会放进搜索框里（以前链接会被加成快捷方式，文字什么也不发生）',
+      '剪贴板里是图片时，新标签页打开不会再自己弹出识图',
+      '快捷方式图标访问不了 Google 时改用 Chrome 缓存的网站图标；改了网址后图标会重新加载，不再一直显示首字母',
+      '稍后读架上的图标优先用 Chrome 缓存的，不联网',
+    ],
+  },
+  {
     version: '0.6.15',
     date: '2026-12-16',
     items: [

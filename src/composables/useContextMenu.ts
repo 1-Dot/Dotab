@@ -58,13 +58,6 @@ export function useContextMenu<T>() {
 
 
     nextTick(() => {
-      // const listenerElement = event.currentTarget as HTMLElement | null;
-      // if (listenerElement && typeof listenerElement.blur === 'function') {
-      //   listenerElement.blur(); void listenerElement.offsetHeight;
-      //   listenerElement.style.setProperty('background-color', 'transparent', 'important');
-      //   console.log(listenerElement);
-      // }
-
       const contextMenuElement = document.querySelector('.context-menu-content') as HTMLElement;
       if (contextMenuElement) {
         const bezierP1x = 0.17;

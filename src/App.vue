@@ -456,10 +456,13 @@ const onWindowDragOver = (event: DragEvent) => {
   const kind = dragKind(event)
   if (!kind) return
   event.preventDefault()
-  const overShelf = kind === 'link' && !!(event.target as HTMLElement | null)?.closest?.('.read-later')
+  const target = event.target as HTMLElement | null
+  const overShelf = kind === 'link' && !!target?.closest?.('.read-later')
+  // 停在搜索框上：松手是把链接放进搜索框，不是加快捷方式
+  const overSearch = kind === 'link' && !!target?.closest?.('.search-box-wrapper')
   linkDragging.value = kind === 'link'
   shelfOver.value = overShelf
-  linkOver.value = kind === 'link' && !overShelf
+  linkOver.value = kind === 'link' && !overShelf && !overSearch
 }
 
 const shortReadLaterTitle = (title: string) => (title.length > 24 ? `${title.slice(0, 24)}…` : title)
@@ -531,6 +534,8 @@ const onWindowDrop = (event: DragEvent) => {
     return
   }
   if (kind === 'link' || wasLink) {
+    // 搜索框自己接住了（放进搜索框）
+    if ((event.target as HTMLElement | null)?.closest?.('.search-box-wrapper')) return
     event.preventDefault()
     const url = (dt.getData('text/uri-list') || '').split(/\r?\n/).find((line) => line && !line.startsWith('#'))
     if (!url) return

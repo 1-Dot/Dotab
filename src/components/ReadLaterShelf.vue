@@ -10,7 +10,7 @@
             @click="onOpen($event, item)" @auxclick="onAuxOpen($event, item)" @keydown="onKeydown($event, item)">
             <span class="rl-icon">
               <img v-if="!failedIcons.has(item.id)" :src="faviconOf(item.url)" alt="" draggable="false"
-                @error="failedIcons.add(item.id)" />
+                @error="failedIcons.add(item.id)" @load="onIconLoad($event, item.id)" />
               <span v-else class="rl-letter">{{ letterOf(item) }}</span>
             </span>
             <span class="rl-title">{{ displayTitle(item) }}</span>
@@ -28,6 +28,7 @@
 </template>
 
 <script setup lang="ts">
+import { isDefaultChromeFavicon, localFirstFavicon } from '../utils/favicon'
 import FluentIcon from './FluentIcon.vue'
 import { computed, nextTick, reactive, ref, watch, watchEffect, onUnmounted, type ComponentPublicInstance } from 'vue'
 import { displayTitle, useReadLaterStore, type ReadLaterItem } from '../stores/readLater'
@@ -54,12 +55,14 @@ watchEffect(() => {
 })
 onUnmounted(() => document.documentElement.style.removeProperty('--shelf-space'))
 
-const faviconOf = (url: string) => {
-  try {
-    return `https://www.google.com/s2/favicons?domain=${new URL(url).hostname}&sz=64`
-  } catch {
-    return ''
-  }
+// 稍后读里多是去过的网页，先用 Chrome 缓存的图标，不联网
+const faviconOf = (url: string) => localFirstFavicon(url, 64)
+
+// Chrome 缓存里没有这个网站的图标时给的是默认地球，那就和拿不到一样显示首字母
+const onIconLoad = (event: Event, id: string) => {
+  const img = event.target as HTMLImageElement
+  if (!img.src.includes('/_favicon/')) return
+  void isDefaultChromeFavicon(img, 64).then((isDefault) => isDefault && failedIcons.add(id))
 }
 
 const letterOf = (item: ReadLaterItem) => displayTitle(item).trim().charAt(0).toUpperCase() || '·'

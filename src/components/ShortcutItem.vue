@@ -3,7 +3,7 @@
     @mousedown="handleMouseDown" @click="handleClick" @contextmenu.prevent="$emit('contextmenu', $event)"
     :draggable="linkDrag ? 'true' : 'false'">
     <div class="shortcut-icon-container">
-      <img v-if="displayFaviconUrl" :src="displayFaviconUrl" :alt="shortcut.name" @error="onFaviconError"
+      <img v-if="displayFaviconUrl" :src="displayFaviconUrl" :alt="shortcut.name" @error="onFaviconError" @load="onFaviconLoad"
         class="favicon-img" draggable="false" />
       <div v-else class="favicon-placeholder">
         {{ shortcut.name.substring(0, 1).toUpperCase() }}
@@ -21,9 +21,9 @@
 </template>
 
 <script setup lang="ts">
-import { computed, ref } from 'vue'
+import { computed, ref, watch } from 'vue'
 import type { Shortcut } from '../stores/shortcuts'
-import { useUiStore } from '../stores/ui' // 导入 UI store
+import { useUiStore } from '../stores/ui'
 import { useSettingsStore } from '../stores/settings'
 import { playOpenAnimation } from '../utils/openAnimation'
 import FluentIcon from './FluentIcon.vue'
@@ -31,6 +31,7 @@ import { useOpenTabs } from '../composables/useOpenTabs'
 import { pickOpenTab } from '../utils/openTabMatch'
 import { switchToTab } from '../utils/suggest/browser'
 import type { ModifierHint } from '../composables/useModifierHint'
+import { chromeFavicon, googleFavicon, isDefaultChromeFavicon } from '../utils/favicon'
 
 const props = defineProps<{
   shortcut: Shortcut
@@ -42,12 +43,10 @@ const props = defineProps<{
 
 defineEmits(['contextmenu'])
 
-const uiStore = useUiStore() // 使用 UI store
+const uiStore = useUiStore()
 const settingsStore = useSettingsStore()
-const faviconLoadFailed = ref(false)
-// const isClicked = ref(false) // 移除本地 isClicked状态
 
-const isClicked = computed(() => uiStore.activeShortcutId === props.shortcut.id) // 计算属性，判断是否为活动快捷方式
+const isClicked = computed(() => uiStore.activeShortcutId === props.shortcut.id)
 
 // 189 已打开就切过去：这个网站已经开在别的标签页里时，图标下有一道短横，点击切过去
 const { openTabs, ownWindowId } = useOpenTabs()
@@ -68,13 +67,12 @@ const badge = computed(() => {
 const handleMouseDown = () => {
   // 如果当前有活动的快捷方式，并且不是当前项，则清除它
   if (uiStore.activeShortcutId && uiStore.activeShortcutId !== props.shortcut.id) {
-    uiStore.setActiveShortcut(null);
+    uiStore.setActiveShortcut(null)
   }
 }
 
 const handleClick = (event: MouseEvent) => {
-  // isClicked.value = true // 移除旧逻辑
-  uiStore.setActiveShortcut(props.shortcut.id) // 设置当前快捷方式为活动状态
+  uiStore.setActiveShortcut(props.shortcut.id)
   if (event.defaultPrevented || event.button !== 0) return
   const plain = !event.ctrlKey && !event.metaKey && !event.shiftKey && !event.altKey
   // Alt 点击：浏览器默认会下载链接，这里改成在当前页打开（已开着也不切过去）
@@ -107,42 +105,39 @@ const handleClick = (event: MouseEvent) => {
       event.preventDefault()
     }
   }
-  // Optional: if you want the link to still navigate,
-  // you might need to manually trigger navigation if event.preventDefault() was used elsewhere
-  // or ensure this click handler doesn't prevent default navigation.
-  // For a simple <a> tag, it should navigate by default.
-  /*if (props.shortcut.url) {
-    window.open(props.shortcut.url, '_self'); // 在当前标签页中打开链接
-  }*/
 }
 
-const defaultFaviconServiceUrl = (url: string) => {
-  try {
-    const domain = new URL(url).hostname
-    return `https://www.google.com/s2/favicons?domain=${domain}&sz=128` // Request larger favicon
-  } catch (error) {
-    console.warn(`Invalid URL for favicon: ${url}`, error)
-    return ''
+// 图标依次试：自己设的图标、Google 的图标服务、Chrome 缓存的图标，都拿不到就显示首字母
+const ICON_SIZE = 128
+const sources = computed(() => {
+  const { customFavicon, url } = props.shortcut
+  const list: string[] = []
+  if (customFavicon) list.push(customFavicon)
+  if (url) {
+    const google = googleFavicon(url, ICON_SIZE)
+    if (google) list.push(google)
+    const local = chromeFavicon(url, ICON_SIZE)
+    if (local) list.push(local)
   }
-}
-
-const displayFaviconUrl = computed(() => {
-  if (faviconLoadFailed.value) return ''
-  if (props.shortcut.customFavicon) {
-    return props.shortcut.customFavicon
-  }
-  if (!props.shortcut.url) return ''
-  return defaultFaviconServiceUrl(props.shortcut.url)
+  return list
 })
+const sourceIndex = ref(0)
+// 改了网址或图标就从头再试
+watch(sources, () => (sourceIndex.value = 0))
 
-const onFaviconError = (event: Event) => {
-  // Prevent broken image icon, fallback to placeholder
-  ; (event.target as HTMLImageElement).style.display = 'none' // Hide broken image
-  // Or better, trigger placeholder by setting faviconLoadFailed,
-  // but need to ensure placeholder is visible when img is hidden.
-  // For simplicity, we'll rely on the v-else for placeholder.
-  // To re-trigger placeholder, we need to make displayFaviconUrl return empty.
-  faviconLoadFailed.value = true
+const displayFaviconUrl = computed(() => sources.value[sourceIndex.value] ?? '')
+
+const onFaviconError = () => {
+  sourceIndex.value++
+}
+
+const onFaviconLoad = (event: Event) => {
+  const img = event.target as HTMLImageElement
+  if (!img.src.includes('/_favicon/')) return
+  const src = img.src
+  void isDefaultChromeFavicon(img, ICON_SIZE).then((isDefault) => {
+    if (isDefault && displayFaviconUrl.value === src) sourceIndex.value++
+  })
 }
 </script>
 

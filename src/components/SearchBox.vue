@@ -133,7 +133,6 @@ import { useShortcutsStore } from '../stores/shortcuts'
 import { useToastStore } from '../stores/toast'
 import { useSettingsStore } from '../stores/settings'
 import { stripTracking } from '../utils/cleanUrl'
-import { findSiteSearchPattern } from '../data/siteSearch'
 import { findKeyword } from '../data/keywords'
 import { isWebUrl, resolveInput, urlWithTld, type ResolvedInput } from '../utils/url'
 import { searchWeb } from '../utils/search'
@@ -900,22 +899,29 @@ const handleDragLeave = () => {
   isDragOver.value = false
 }
 
+// 拖进来的文字或链接放进搜索框，和在浏览器地址栏里拖放一样。
+// 图片交给页面去识图；快捷方式自己拖到搜索框上由拖动排序那边处理，不会到这里
 const handleDrop = (event: DragEvent) => {
-  event.preventDefault()
   isDragOver.value = false
+  const dt = event.dataTransfer
+  if (!dt) return
+  const types = Array.from(dt.types)
   // 推荐拖起来又放回搜索框：什么都不做（别加成快捷方式）
-  if (event.dataTransfer?.types.includes(SUGGESTION_DRAG_TYPE)) {
+  if (types.includes(SUGGESTION_DRAG_TYPE)) {
+    event.preventDefault()
     event.stopPropagation()
     return
   }
-  const shortcutId = event.dataTransfer?.getData('text/plain')
-  if (!shortcutId) return
-  const shortcut = shortcutsStore.shortcuts.find(s => s.id === shortcutId)
-  if (!shortcut) return
-  const matched = findSiteSearchPattern(shortcut.url)
-  if (matched) {
-    uiStore.activateSiteSearch({ name: matched.name, urlTemplate: matched.urlTemplate })
-  }
+  if (types.includes('Files')) return
+  event.preventDefault()
+  const link = (dt.getData('text/uri-list') || '').split(/\r?\n/).find((line) => line && !line.startsWith('#'))
+  const text = (link ?? dt.getData('text/plain')).trim()
+  const input = searchInputRef.value
+  if (!text || !input) return
+  input.focus({ preventScroll: true })
+  input.value = text
+  // 走一遍正常输入的处理，和拖进输入框里一样（会记下拖进来的链接）
+  input.dispatchEvent(new InputEvent('input', { bubbles: true, inputType: 'insertFromDrop', data: text }))
 }
 
 const handleKeydown = (event: KeyboardEvent) => {

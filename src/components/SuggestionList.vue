@@ -65,6 +65,7 @@
 </template>
 
 <script setup lang="ts">
+import { localFirstFavicon } from '../utils/favicon'
 import FluentIcon from './FluentIcon.vue'
 import { computed, nextTick, reactive, ref, watch } from 'vue'
 import { displayUrl, queryTerms, SUGGESTION_DRAG_TYPE, type SuggestionRow, type UrlRow } from '../utils/suggest/rank'
@@ -136,16 +137,7 @@ const onListMouseDown = (event: MouseEvent) => {
 }
 
 // 扩展里用 Chrome 自己缓存的网站图标（不联网）；开发模式里借用 Google 的图标服务
-const faviconOf = (url: string): string => {
-  const runtime = (globalThis as { chrome?: { runtime?: { id?: string; getURL(path: string): string } } }).chrome
-    ?.runtime
-  if (runtime?.id) return runtime.getURL(`/_favicon/?pageUrl=${encodeURIComponent(url)}&size=32`)
-  try {
-    return `https://www.google.com/s2/favicons?domain=${new URL(url).hostname}&sz=32`
-  } catch {
-    return ''
-  }
-}
+const faviconOf = (url: string): string => localFirstFavicon(url, 32)
 
 const terms = computed(() => queryTerms(props.query))
 
