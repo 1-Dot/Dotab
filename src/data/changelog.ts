@@ -7,6 +7,11 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: '0.6.20',
+    date: '2026-12-16',
+    items: ['内部整理：搜索框认出颜色、算式、换算、JSON、字符等的顺序，以及回车、Tab 各做什么，集中到一处并加了测试，用法没有变化'],
+  },
+  {
     version: '0.6.19',
     date: '2026-12-16',
     items: ['内部整理：新标签页主文件拆成几块（背景、键盘、粘贴拖放、跨页同步），外观和用法都没有变化'],

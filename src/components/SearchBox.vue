@@ -137,11 +137,8 @@ import { findKeyword, keywordBySpace } from '../data/keywords'
 import { isWebUrl, resolveInput, urlWithTld, type ResolvedInput } from '../utils/url'
 import { searchWeb } from '../utils/search'
 import { findCompletion } from '../utils/completion'
-import { evaluateExpression } from '../utils/calc'
-import { detectFormat, formatColor, formatHex, parseColor, type ColorFormat } from '../utils/color'
-import { formatAmount, parseConversion, plainAmount, CURRENCIES } from '../utils/convert'
-import { cachedRates, convertCurrency, loadRates, type RateTable } from '../utils/rates'
-import { findPlace, glance, type ZoneGlance } from '../utils/timezone'
+import { parseConversion } from '../utils/convert'
+import { cachedRates, loadRates, type RateTable } from '../utils/rates'
 import { findLinkInText, shortLink } from '../utils/linkText'
 import { useClipboardLink } from '../composables/useClipboardLink'
 import { useSuggestions } from '../composables/useSuggestions'
@@ -151,8 +148,9 @@ import { deleteHistoryUrl, openInNewTab, openInThisTab, switchToTab } from '../u
 import { SUGGESTION_DRAG_TYPE, type SuggestionRow, type UrlRow } from '../utils/suggest/rank'
 import { findDirectJump } from '../utils/directJump'
 import { focusRequested } from '../utils/focusTakeover'
-import { findCodec, parseJsonInput, parseTimestamp, type JsonResult } from '../utils/devTools'
-import { describeChars, describeName, isAscii, isInvisible, loadCharNames, parseCharQuery } from '../utils/charInfo'
+import { findCodec, parseJsonInput } from '../utils/devTools'
+import { describeName, loadCharNames } from '../utils/charInfo'
+import { clip40, detectSmart, smartEnter, smartTab, type Smart, type SmartAction } from '../search/smartHint'
 // 二维码库只在按 Tab 时才加载，不拖慢新标签页打开
 const QrPopover = defineAsyncComponent(() => import('./QrPopover.vue'))
 
@@ -245,39 +243,19 @@ let ratesRequested = false
 const now = ref(new Date())
 let clock: ReturnType<typeof setInterval> | null = null
 
-// --- 颜色：Tab 在几种写法间切换，回车复制选中的那种 ---
-const COLOR_FORMATS: { format: ColorFormat; label: string }[] = [
-  { format: 'hex', label: 'HEX' },
-  { format: 'rgb', label: 'RGB' },
-  { format: 'oklch', label: 'OKLCH' },
-]
-const colorIndex = ref(0)
-
-type Smart =
-  | { kind: 'color'; css: string; items: { format: ColorFormat; text: string }[] }
-  | { kind: 'calc'; value: string }
-  | { kind: 'convert'; text: string; copy: string | null; explicit: boolean; source: string }
-  | { kind: 'link'; href: string; short: string; onlyLink: boolean }
-  | { kind: 'zone'; glance: ZoneGlance }
-  | { kind: 'json'; result: JsonResult }
-  | {
-      kind: 'char'
-      items: { label: string; text: string; display: string }[]
-      // 回车复制选中的一项；否则回车照常搜索，Tab 复制码点
-      explicit: boolean
-      pendingName: boolean
-    }
-
+// --- 颜色、字符：Tab 在几种写法间切换，回车复制选中的那种 ---
 // --- 字符查找：名称表第一次用到时才读，读好后让提示刷新 ---
 const charIndex = ref(0)
 const charNamesVersion = ref(0)
 const pastedInput = ref(false)
 let charNamesRequested = false
 
-const charSmart = (text: string, fromCode: boolean): Smart => {
+const colorIndex = ref(0)
+
+// 字符名称；名称表还没读就去读，读好后让提示刷新
+const charName = (codePoints: number[]) => {
   void charNamesVersion.value
-  const details = describeChars(text)
-  const name = describeName(details.codePoints)
+  const name = describeName(codePoints)
   if (name === null && !charNamesRequested) {
     charNamesRequested = true
     void loadCharNames().then((table) => {
@@ -285,117 +263,48 @@ const charSmart = (text: string, fromCode: boolean): Smart => {
       charNamesVersion.value++
     })
   }
-  const glyph = isInvisible(text) ? '看不见的字符' : text
-  const items = [
-    { label: '字符', text, display: glyph },
-    { label: '码点', text: details.code, display: details.code },
-    { label: 'UTF-8', text: details.utf8, display: details.utf8 },
-  ]
-  if (name) items.push({ label: '名称', text: name, display: name })
-  // 粘贴进来的字母、数字（比如“猫”）回车还是搜索
-  const explicit = fromCode || !(/[\p{L}\p{N}]/u.test(text) || isAscii(text))
-  return { kind: 'char', items, explicit, pendingName: name === null && charNamesRequested }
+  return { name, pending: charNamesRequested }
 }
 
-// 输入框右边的“智能”提示，按优先级只显示一种
+// 输入框右边的“智能”提示，按优先级只显示一种（顺序在 search/smartHint.ts）
 const smart = computed<Smart | null>(() => {
   if (uiStore.siteSearchContext || composing.value || previewing.value) return null
-  if (!searchQuery.value) return null
-
-  // 字符查找：u+2764，或者单个符号、emoji、粘贴进来的单个字
-  const charQuery = parseCharQuery(searchQuery.value, pastedInput.value)
-  if (charQuery) return charSmart(charQuery.text, charQuery.fromCode)
-
-  const text = searchQuery.value.trim()
-  if (!text) return null
-
-  const json = parseJsonInput(text)
-  if (json) return { kind: 'json', result: json }
-
-  // 写明了 base64、url 的转换：回车复制
-  const codec = findCodec(text)
-  if (codec?.explicit) {
-    return { kind: 'convert', text: '= ' + clip40(codec.value), copy: codec.value, explicit: true, source: codec.label }
-  }
-
-  const color = parseColor(text)
-  if (color) {
-    const inputFormat = detectFormat(text)
-    return {
-      kind: 'color',
-      css: formatHex(color),
-      // 和输入相同的写法排到最后，回车默认复制另一种
-      items: [...COLOR_FORMATS]
-        .sort((a, b) => Number(a.format === inputFormat) - Number(b.format === inputFormat))
-        .map(({ format }) => ({ format, text: formatColor(color, format) })),
-    }
-  }
-
-  const calc = evaluateExpression(text)
-  if (calc !== null) return { kind: 'calc', value: calc }
-
-  const conversion = parseConversion(text)
-  if (conversion?.kind === 'unit') {
-    return {
-      kind: 'convert',
-      text: `= ${formatAmount(conversion.result)} ${conversion.to}`,
-      copy: plainAmount(conversion.result),
-      explicit: conversion.explicit,
-      source: '',
-    }
-  }
-  if (conversion?.kind === 'currency') {
-    const table = rates.value
-    const value = table ? convertCurrency(table, conversion.amount, conversion.from, conversion.to) : null
-    const name = CURRENCIES[conversion.to] ?? conversion.to
-    if (value === null) {
-      const waiting = !ratesFailed.value && (!table || !(conversion.from in table.rates))
-      return {
-        kind: 'convert',
-        text: table && !waiting ? `没有 ${conversion.from} 或 ${conversion.to} 的汇率` : ratesFailed.value ? '没能取到汇率' : '正在取汇率…',
-        copy: null,
-        explicit: conversion.explicit,
-        source: '',
-      }
-    }
-    const date = new Date(table!.updatedAt).toLocaleDateString('zh-CN', { month: 'numeric', day: 'numeric' })
-    return {
-      kind: 'convert',
-      text: `≈ ${formatAmount(value, true)} ${conversion.to}`,
-      copy: plainAmount(value, true),
-      explicit: conversion.explicit,
-      source: `${name}，汇率来自 ${table!.source}，${date} 更新`,
-    }
-  }
-
-  const stamp = parseTimestamp(text, now.value.getTime())
-  if (stamp) {
-    return {
-      kind: 'convert',
-      text: `= ${stamp.text} ${stamp.weekday}`,
-      copy: stamp.text,
-      explicit: false,
-      source: `按${stamp.unit}算，${stamp.relative}`,
-    }
-  }
-
-  if (pastedLink.value) {
-    const onlyLink = resolveInput(text).kind === 'url'
-    return { kind: 'link', href: pastedLink.value, short: shortLink(pastedLink.value), onlyLink }
-  }
-
-  // 认出来的网址编码、base64：显示解码结果，Tab 复制
-  if (codec) {
-    return { kind: 'convert', text: '= ' + clip40(codec.value), copy: codec.value, explicit: false, source: codec.label }
-  }
-
-  // 有补全或关键词时让给它们
-  if (completion.value || keywordSite.value) return null
-  const place = findPlace(text)
-  if (place) return { kind: 'zone', glance: glance(place, now.value) }
-  return null
+  return detectSmart({
+    query: searchQuery.value,
+    pasted: pastedInput.value,
+    rates: rates.value,
+    ratesFailed: ratesFailed.value,
+    now: now.value,
+    pastedLink: pastedLink.value,
+    // 有补全或关键词时让给它们
+    yieldToSuggest: () => !!completion.value || !!keywordSite.value,
+    charName,
+  })
 })
 
+// 回车、Tab 交给提示时
+const runSmart = (action: SmartAction, newTab = false) => {
+  switch (action.type) {
+    case 'copy':
+      copyText(action.text, action.message)
+      return
+    case 'fill':
+      searchQuery.value = action.text
+      return
+    case 'cycle':
+      if (smart.value?.kind === 'color' && action.which === 'color') {
+        colorIndex.value = (colorIndex.value + 1) % smart.value.items.length
+      } else if (smart.value?.kind === 'char' && action.which === 'char') {
+        charIndex.value = (charIndex.value + 1) % smart.value.items.length
+      }
+      return
+    case 'open':
+      go(action.href, newTab)
+      return
+    case 'stop':
+      return
+  }
+}
 watch(
   () => searchQuery.value,
   () => {
@@ -438,7 +347,6 @@ watch(
 onUnmounted(() => clock && clearInterval(clock))
 
 // --- 地址栏式推荐 ---
-const clip40 = (value: string) => (value.length > 40 ? value.slice(0, 39) + '…' : value)
 
 // JSON、要编码解码的文字可能有密钥之类的，不发给搜索引擎
 const sensitive = computed(() => {
@@ -1002,37 +910,13 @@ const handleKeydown = (event: KeyboardEvent) => {
       performSearch({ newTab })
       return
     }
-    case 'Tab':
+    case 'Tab': {
       if (!plain || event.shiftKey) return
-      if (current?.kind === 'json') {
+      const action = smartTab(current)
+      if (action === 'pass') return
+      if (action) {
         event.preventDefault()
-        if (current.result.ok) copyText(current.result.minified, '已复制压缩的 JSON')
-        return
-      }
-      if (current?.kind === 'color') {
-        // 在几种写法间切换
-        event.preventDefault()
-        colorIndex.value = (colorIndex.value + 1) % current.items.length
-        return
-      }
-      if (current?.kind === 'char') {
-        event.preventDefault()
-        // 回车复制的：Tab 在字符、码点、UTF-8、名称间切换；否则 Tab 直接复制码点
-        if (current.explicit) charIndex.value = (charIndex.value + 1) % current.items.length
-        else copyText(current.items[1].text, '已复制码点 ' + current.items[1].text)
-        return
-      }
-      if (current?.kind === 'calc') {
-        // 把结果填回去接着算
-        event.preventDefault()
-        searchQuery.value = current.value
-        return
-      }
-      if (current?.kind === 'convert') {
-        if (current.copy !== null) {
-          event.preventDefault()
-          copyText(current.copy)
-        }
+        runSmart(action)
         return
       }
       if (!uiStore.siteSearchContext && enterKeyword(searchQuery.value.trim())) {
@@ -1050,6 +934,7 @@ const handleKeydown = (event: KeyboardEvent) => {
         qrOpen.value = !qrOpen.value
       }
       return
+    }
     case 'ArrowRight':
       if (ghostRest.value && plain && !event.shiftKey) {
         if (activeShortcut.value) {
@@ -1114,32 +999,10 @@ const performSearch = (options: { ignoreLink?: boolean; newTab?: boolean } = {})
     return
   }
 
-  const current = smart.value
-  if (current?.kind === 'json') {
-    if (current.result.ok) copyText(current.result.pretty, '已复制格式化的 JSON')
-    return
-  }
-  // 颜色、算式、写了目标单位的换算：复制结果，输入框保持不变
-  if (current?.kind === 'color') {
-    copyText(current.items[colorIndex.value].text)
-    return
-  }
-  if (current?.kind === 'char' && current.explicit) {
-    const item = current.items[Math.min(charIndex.value, current.items.length - 1)]
-    copyText(item.text, '已复制' + item.label + (item.label === '字符' ? '' : ' ' + clip40(item.text)))
-    return
-  }
-  if (current?.kind === 'calc') {
-    copyText(current.value)
-    return
-  }
-  if (current?.kind === 'convert' && current.explicit) {
-    if (current.copy !== null) copyText(current.copy)
-    return
-  }
-  // 粘贴的文字里有链接：打开链接
-  if (current?.kind === 'link' && !options.ignoreLink) {
-    go(current.href, newTab)
+  // 颜色、算式、写了目标单位的换算等：复制结果，输入框保持不变；粘贴的文字里有链接：打开链接
+  const action = smartEnter(smart.value, { color: colorIndex.value, char: charIndex.value }, options.ignoreLink)
+  if (action) {
+    runSmart(action, newTab)
     return
   }
 
