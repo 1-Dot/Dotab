@@ -3,11 +3,12 @@
     <form @submit.prevent="handleSubmit">
       <div class="modal-body">
         <h2>子页面</h2>
-        <p class="hint">右键“{{ shortcut?.name }}”时可以直接打开这些页面，按住 Ctrl 点击在新标签页打开。</p>
+        <p class="hint">右键“{{ shortcut?.name }}”时可以直接打开这些页面，按住 Ctrl 点击在新标签页打开。点名称前的图标可以换一个。</p>
 
         <TransitionGroup name="row" tag="div" class="rows">
           <div v-for="(row, index) in rows" :key="row.key" class="row">
             <div class="form-group name-group">
+              <SubLinkIconPicker v-model="row.icon" :name="row.name" :url="row.url" />
               <input v-model="row.name" type="text" class="input-field name-input" placeholder="名称"
                 aria-label="名称" @focus="fillName(row)" />
             </div>
@@ -46,6 +47,7 @@
 
 <script setup lang="ts">
 import FluentIcon from '../components/FluentIcon.vue'
+import SubLinkIconPicker from '../components/SubLinkIconPicker.vue'
 import { computed, nextTick, ref, watch } from 'vue'
 import { useShortcutsStore } from '../stores/shortcuts'
 import { useUiStore } from '../stores/ui'
@@ -93,15 +95,18 @@ watch(
 
 const cleaned = (): SubLink[] =>
   rows.value
-    .map((row) => ({ name: row.name.trim(), url: row.url.trim() }))
+    .map((row) => ({ name: row.name.trim(), url: row.url.trim(), icon: row.icon }))
     .filter((row) => row.url)
-    .map((row) => {
+    .map((row): SubLink => {
       const url = normalizeUrl(row.url) ?? row.url
-      return { name: row.name || subLinkName(url), url }
+      const link: SubLink = { name: row.name || subLinkName(url), url }
+      // 没选过图标的不存，菜单里按名称和网址自动配
+      return row.icon ? { ...link, icon: row.icon } : link
     })
 
 const sameLinks = (a: SubLink[], b: SubLink[]) =>
-  a.length === b.length && a.every((link, i) => link.name === b[i].name && link.url === b[i].url)
+  a.length === b.length &&
+  a.every((link, i) => link.name === b[i].name && link.url === b[i].url && link.icon === b[i].icon)
 
 const matchesPresets = computed(() => sameLinks(cleaned(), presets.value))
 
@@ -210,11 +215,12 @@ const handleSubmit = async () => {
     }
   }
 
+  // 名称前面是可以点的图标
   .name-group {
-    flex: 0 0 104px;
+    flex: 0 0 132px;
 
     .name-input {
-      padding-left: 16px;
+      padding-left: 42px;
     }
   }
 

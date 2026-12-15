@@ -1,10 +1,12 @@
 import { matchDomain } from './siteSearch'
+import { isSubLinkIcon } from './subLinkIcons'
 
 // 快捷方式的副链接：右键图标可以直接去它的子页面。
 // 常用网站有预设；用户改过之后存在快捷方式自己的 subLinks 里，预设就不再用。
 export interface SubLink {
   name: string
   url: string
+  icon?: string // Fluent 图标名；没有就按名称和网址自动配（见 subLinkIcons）
 }
 
 interface Preset {
@@ -97,7 +99,7 @@ const PRESETS: Preset[] = [
   {
     pattern: 'wikipedia.org',
     links: () => [
-      { name: '中文维基', url: 'https://zh.wikipedia.org/' },
+      { name: '中文维基', url: 'https://zh.wikipedia.org/', icon: 'globe' },
       { name: '随机条目', url: 'https://en.wikipedia.org/wiki/Special:Random' },
     ],
   },
@@ -151,5 +153,5 @@ export const parseSubLinks = (raw: unknown): SubLink[] | undefined => {
       (item): item is SubLink =>
         !!item && typeof item === 'object' && typeof item.name === 'string' && typeof item.url === 'string',
     )
-    .map(({ name, url }) => ({ name, url }))
+    .map(({ name, url, icon }) => (isSubLinkIcon(icon) ? { name, url, icon } : { name, url }))
 }

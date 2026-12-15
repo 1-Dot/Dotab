@@ -4,7 +4,7 @@
       <!-- 副链接：直接去这个网站的子页面。Ctrl 或中键点击在新标签页打开 -->
       <li v-for="link in subLinks" :key="link.url" class="sub-link" :title="link.url"
         @click="(e: MouseEvent) => emit('open', link.url, e.ctrlKey || e.metaKey || e.shiftKey)"
-        @auxclick="(e: MouseEvent) => e.button === 1 && emit('open', link.url, true)"><FluentIcon name="open" :size="20" /><span class="sub-link-name">{{ link.name }}</span></li>
+        @auxclick="(e: MouseEvent) => e.button === 1 && emit('open', link.url, true)"><FluentIcon :name="subLinkIcon(link)" :size="20" /><span class="sub-link-name">{{ link.name }}</span></li>
       <hr v-if="subLinks.length">
       <li v-if="isSearchable" @click="emit('search', shortcut)"><FluentIcon name="search" :size="20" />搜索</li>
       <hr v-if="isSearchable">
@@ -27,6 +27,7 @@ import { computed } from 'vue'
 import type { Shortcut } from '../stores/shortcuts'
 import { findSiteSearchPattern } from '../data/siteSearch'
 import { subLinksOf } from '../data/subLinks'
+import { subLinkIcon } from '../data/subLinkIcons'
 
 const props = defineProps<{
   visible: boolean

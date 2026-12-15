@@ -7,6 +7,11 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: '0.6.8',
+    date: '2026-12-16',
+    items: ['子页面带上 Fluent 图标：常用网站自动配好，也可以在“子页面”里点名称前的图标自己挑'],
+  },
+  {
     version: '0.6.6',
     date: '2026-12-15',
     items: ['图标换成微软公开的 Fluent UI System Icons，按官方尺寸使用，不再打包 Segoe Fluent Icons 字体'],

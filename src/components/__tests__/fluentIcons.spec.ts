@@ -29,9 +29,10 @@ describe('Fluent 图标', () => {
         const attrs = m[1]!
         const size = attrs.match(/:size="(\d+)"/)?.[1] ?? '20'
         const variant = /\bfilled\b/.test(attrs) ? 'filled' : 'regular'
-        const names = attrs.match(/\bname="([a-z_]+)"/)?.[1]
-          ? [attrs.match(/\bname="([a-z_]+)"/)![1]!]
-          : [...attrs.matchAll(/'([a-z_]+)'/g)].map((x) => x[1]!)
+        // name="x" 直接写死；:name="a ? 'x' : 'y'" 取里面写死的几个；其他动态的另外测
+        const names = attrs.match(/(?<!:)\bname="([a-z_0-9]+)"/)?.[1]
+          ? [attrs.match(/(?<!:)\bname="([a-z_0-9]+)"/)![1]!]
+          : [...(attrs.match(/:name="([^"]*)"/)?.[1] ?? '').matchAll(/'([a-z_0-9]+)'/g)].map((x) => x[1]!)
         for (const name of names) used.add(`${name}_${size}_${variant}`)
       }
     }
