@@ -57,50 +57,31 @@
 </template>
 
 <script setup lang="ts">
-import { ref, watchEffect, onMounted, onUnmounted, nextTick, defineAsyncComponent } from 'vue'
+import { ref, onMounted, onUnmounted, defineAsyncComponent } from 'vue'
 import UserGreeting from './components/UserGreeting.vue'
 import SearchBox from './components/SearchBox.vue'
 import ShortcutItem from './components/ShortcutItem.vue'
 import AddShortcutButton from './components/AddShortcutButton.vue'
 import ModalDialog from './components/ModalDialog.vue'
-
-import { scanQrCode } from './utils/qrScan'
-import { qrWebLink } from './utils/linkText'
 import ContextMenu from './components/ContextMenu.vue'
 import ToastHost from './components/ToastHost.vue'
 import ReadLaterShelf from './components/ReadLaterShelf.vue'
-import {
-  STORAGE_KEY as READ_LATER_KEY,
-  parseReadLater,
-  displayTitle as readLaterTitle,
-  useReadLaterStore,
-} from './stores/readLater'
-import { titleFromDropHtml } from './utils/dropTitle'
 import { stripTracking } from './utils/cleanUrl'
 import { pinForLeave } from './utils/pinLeave'
 
 import { useUiStore } from './stores/ui'
-import {
-  parseSettings,
-  STORAGE_KEY as SETTINGS_KEY,
-  useSettingsStore,
-  type BackgroundSetting,
-} from './stores/settings'
-import {
-  parseShortcuts,
-  STORAGE_KEY as SHORTCUTS_KEY,
-  useShortcutsStore,
-  type Shortcut,
-} from './stores/shortcuts'
+import { useSettingsStore } from './stores/settings'
+import { useShortcutsStore, type Shortcut } from './stores/shortcuts'
 import { useToastStore } from './stores/toast'
 import { findSiteSearchPattern } from './data/siteSearch'
 import { useContextMenu } from './composables/useContextMenu'
-import { SHORTCUT_DRAG_TYPE, useShortcutReorder } from './composables/useShortcutReorder'
-import { useTheme } from './composables/useTheme'
-import { onExternalChange } from './utils/storage'
+import { useShortcutReorder } from './composables/useShortcutReorder'
 import { useSync } from './composables/useSync'
-import { defaultShortcutName, findSameUrl } from './utils/newShortcut'
 import { useModifierHint } from './composables/useModifierHint'
+import { usePageBackground } from './composables/usePageBackground'
+import { useExternalData } from './composables/useExternalData'
+import { useGridKeyboard } from './composables/useGridKeyboard'
+import { usePageDrop } from './composables/usePageDrop'
 
 // 子页面编辑框用到时再加载
 // 对话框和设置面板不在第一屏，单独打包，页面先显示出来；空闲时预先加载，第一次打开不用等
@@ -124,37 +105,9 @@ const settingsStore = useSettingsStore()
 const cleanLink = (url: string) => (settingsStore.suggest.stripTracking ? stripTracking(url) : url)
 const shortcutsStore = useShortcutsStore()
 const toastStore = useToastStore()
-const readLaterStore = useReadLaterStore()
 
 // --- 深浅色、强调色和自定义背景 ---
-const { isDark } = useTheme()
-
-const applyBackground = (bg: BackgroundSetting) => {
-  const body = document.body
-  if (bg.type === 'color') {
-    body.style.backgroundColor = bg.value
-    body.style.backgroundImage = ''
-  } else if (bg.type === 'image') {
-    body.style.backgroundImage = `url(${bg.value})`
-    body.style.backgroundSize = 'cover'
-    body.style.backgroundPosition = 'center'
-    body.style.backgroundRepeat = 'no-repeat'
-    body.style.backgroundAttachment = 'fixed'
-  } else {
-    // default: 清除自定义背景，使用 CSS 变量
-    body.style.backgroundColor = ''
-    body.style.backgroundImage = ''
-    body.style.backgroundSize = ''
-    body.style.backgroundPosition = ''
-    body.style.backgroundRepeat = ''
-    body.style.backgroundAttachment = ''
-  }
-}
-
-watchEffect(() => {
-  const bg = isDark.value ? settingsStore.backgroundDark : settingsStore.backgroundLight
-  applyBackground(bg)
-})
+usePageBackground()
 
 // 第一次用（没有快捷方式）时放几个默认的。默认图标是内嵌图片，比较大，只在这时才加载
 if (shortcutsStore.shortcuts.length === 0) {
@@ -167,12 +120,9 @@ if (shortcutsStore.shortcuts.length === 0) {
 useSync()
 
 // 别的新标签页改了数据，这里跟着更新
-const stopSync = onExternalChange((key, value) => {
-  if (key === SHORTCUTS_KEY) void shortcutsStore.replaceAll(parseShortcuts(value), false)
-  if (key === SETTINGS_KEY) settingsStore.replaceAll(parseSettings(value))
-  if (key === READ_LATER_KEY) void readLaterStore.replaceAll(parseReadLater(value), false)
-})
-onUnmounted(stopSync)
+useExternalData()
+
+const isModalOpen = () => uiStore.isAnyModalOpen
 
 const { contextMenu, openContextMenu, closeContextMenu } = useContextMenu<Shortcut | null>()
 
@@ -247,83 +197,10 @@ const gridElement = (): HTMLElement | null => {
   return el instanceof HTMLElement ? el : null
 }
 
-// 网格里能聚焦的格子：快捷方式加最后的“添加”按钮（不算正在移除的）
-const gridItems = (): HTMLElement[] =>
-  Array.from(
-    gridElement()?.querySelectorAll<HTMLElement>(':scope > .shortcut-item-wrapper:not(.shortcut-leave-active)') ?? [],
-  )
-
-const focusGridItem = (index: number) => {
-  const items = gridItems()
-  if (items.length === 0) return
-  items[Math.min(Math.max(index, 0), items.length - 1)].focus()
-}
-
-// 一行有几格，按实际布局算
-const columnCount = (items: HTMLElement[]) => {
-  if (items.length === 0) return 1
-  const top = items[0].offsetTop
-  const count = items.findIndex((el) => el.offsetTop !== top)
-  return count === -1 ? items.length : count
-}
-
-const isModalOpen = () =>
-  uiStore.isAddShortcutModalOpen ||
-  uiStore.isSettingsModalOpen ||
-  uiStore.isLensModalOpen ||
-  !!uiStore.subLinksShortcutId
-
-const onGridKeydown = (event: KeyboardEvent) => {
-  if (event.ctrlKey || event.metaKey || event.altKey) return
-  const items = gridItems()
-  const index = items.indexOf(document.activeElement as HTMLElement)
-  if (index === -1) return
-  const cols = columnCount(items)
-  let next: number | null = null
-
-  switch (event.key) {
-    case 'ArrowRight':
-      next = Math.min(index + 1, items.length - 1)
-      break
-    case 'ArrowLeft':
-      next = Math.max(index - 1, 0)
-      break
-    case 'ArrowDown':
-      next = index + cols < items.length ? index + cols : index
-      break
-    case 'ArrowUp':
-      if (index < cols) {
-        event.preventDefault()
-        searchBoxRef.value?.focus()
-        return
-      }
-      next = index - cols
-      break
-    case 'Home':
-      next = 0
-      break
-    case 'End':
-      next = items.length - 1
-      break
-    case 'Escape':
-      event.preventDefault()
-      searchBoxRef.value?.focus()
-      return
-    case 'Delete':
-    case 'Backspace': {
-      const shortcut = shortcutsStore.shortcuts.find((s) => s.id === items[index].dataset.shortcutId)
-      if (!shortcut) return
-      event.preventDefault()
-      handleDeleteShortcut(shortcut)
-      void nextTick(() => focusGridItem(index))
-      return
-    }
-  }
-  if (next !== null) {
-    event.preventDefault()
-    items[next].focus()
-  }
-}
+const { focusGridItem, onGridKeydown } = useGridKeyboard(gridElement, {
+  focusSearch: () => searchBoxRef.value?.focus(),
+  deleteShortcut: handleDeleteShortcut,
+})
 
 const isTextField = (el: Element | null) =>
   !!el && (el instanceof HTMLInputElement || el instanceof HTMLTextAreaElement || (el as HTMLElement).isContentEditable)
@@ -366,201 +243,8 @@ const onWindowKeydown = (event: KeyboardEvent) => {
   }
 }
 
-// --- 粘贴或拖进图片：有二维码先给二维码，没有就识图 ---
-const clipText = (text: string, max = 48) => (text.length > max ? text.slice(0, max - 1) + '…' : text)
-
-const handleImage = async (file: File) => {
-  const text = await scanQrCode(file)
-  if (!text) {
-    uiStore.openLensWithImage(file)
-    return
-  }
-  const lens = () => uiStore.openLensWithImage(file)
-  const link = qrWebLink(text)
-  if (link) {
-    // 显示完整的域名，打开前看得清是哪个网站
-    const shown = link.host + (link.pathname === '/' ? '' : link.pathname) + link.search
-    toastStore.show(`二维码：${link.protocol === 'http:' ? 'http://' : ''}${clipText(shown, 56)}`, {
-      actionLabel: '打开链接',
-      action: () => {
-        window.location.href = cleanLink(link.href)
-      },
-      secondaryLabel: '识图',
-      secondaryAction: lens,
-      duration: 12000,
-    })
-    return
-  }
-  toastStore.show(`二维码：${clipText(text.replace(/\s+/g, ' '))}`, {
-    actionLabel: '复制',
-    action: () => {
-      navigator.clipboard.writeText(text).then(
-        () => toastStore.show('已复制二维码内容'),
-        () => toastStore.show('复制失败'),
-      )
-    },
-    secondaryLabel: '识图',
-    secondaryAction: lens,
-    duration: 12000,
-  })
-}
-
-// --- 粘贴图片直接识图 ---
-const imageFromClipboard = (event: ClipboardEvent): File | null => {
-  const items = Array.from(event.clipboardData?.items ?? [])
-  const image = items.find((item) => item.kind === 'file' && item.type.startsWith('image/'))
-  return image?.getAsFile() ?? null
-}
-
-const onWindowPaste = (event: ClipboardEvent) => {
-  // 打开的对话框自己处理粘贴（识图面板、添加快捷方式的图标）
-  if (isModalOpen()) return
-  const types = Array.from(event.clipboardData?.types ?? [])
-  // 在输入框里粘贴时，剪贴板有文字就当普通粘贴
-  if (isTextField(document.activeElement) && types.includes('text/plain')) return
-  const file = imageFromClipboard(event)
-  if (!file) return
-  event.preventDefault()
-  void handleImage(file)
-}
-
-// --- 拖进图片识图、拖进链接加快捷方式 ---
-const linkOver = ref(false)
-// 拖着链接时底部出现稍后读架，停在架子上就放进稍后读
-const linkDragging = ref(false)
-const shelfOver = ref(false)
-let dragDepth = 0
-
-const resetLinkDrag = () => {
-  linkOver.value = false
-  linkDragging.value = false
-  shelfOver.value = false
-}
-
-const dragKind = (event: DragEvent): 'image' | 'link' | null => {
-  const dt = event.dataTransfer
-  if (!dt) return null
-  const types = Array.from(dt.types)
-  if (types.includes(SHORTCUT_DRAG_TYPE)) return null
-  if (types.includes('Files')) {
-    const items = Array.from(dt.items ?? [])
-    // 拖动中能看到文件类型时只接图片；看不到时先接，松手再判断
-    if (items.length === 0 || items.some((item) => item.kind === 'file' && item.type.startsWith('image/'))) {
-      return 'image'
-    }
-    return null
-  }
-  if (types.includes('text/uri-list')) return 'link'
-  return null
-}
-
-const onWindowDragEnter = () => {
-  dragDepth++
-}
-
-const onWindowDragLeave = () => {
-  dragDepth = Math.max(dragDepth - 1, 0)
-  if (dragDepth === 0) resetLinkDrag()
-}
-
-const onWindowDragOver = (event: DragEvent) => {
-  if (isModalOpen()) return
-  const kind = dragKind(event)
-  if (!kind) return
-  event.preventDefault()
-  const target = event.target as HTMLElement | null
-  const overShelf = kind === 'link' && !!target?.closest?.('.read-later')
-  // 停在搜索框上：松手是把链接放进搜索框，不是加快捷方式
-  const overSearch = kind === 'link' && !!target?.closest?.('.search-box-wrapper')
-  linkDragging.value = kind === 'link'
-  shelfOver.value = overShelf
-  linkOver.value = kind === 'link' && !overShelf && !overSearch
-}
-
-const shortReadLaterTitle = (title: string) => (title.length > 24 ? `${title.slice(0, 24)}…` : title)
-
-const addToReadLater = async (raw: string, title: string) => {
-  const result = await readLaterStore.add(raw, title)
-  if (result.status === 'invalid') {
-    toastStore.show('只能把网页链接放进稍后读')
-  } else if (result.status === 'failed') {
-    toastStore.show('没能放进稍后读，存储出了问题')
-  } else if (result.status === 'exists') {
-    toastStore.show(`“${shortReadLaterTitle(readLaterTitle(result.item))}”已经在稍后读里了`)
-  } else {
-    const { item, dropped } = result
-    toastStore.show(
-      dropped
-        ? `已放进稍后读，最早的“${shortReadLaterTitle(readLaterTitle(dropped))}”被挤出去了`
-        : `已放进稍后读“${shortReadLaterTitle(readLaterTitle(item))}”`,
-      {
-        actionLabel: '撤销',
-        action: async () => {
-          await readLaterStore.remove(item.id)
-          if (dropped) await readLaterStore.restore(dropped, 0)
-        },
-      },
-    )
-  }
-}
-
-const addLink = (raw: string) => {
-  let url: URL
-  try {
-    url = new URL(cleanLink(raw.trim()))
-  } catch {
-    toastStore.show('这个链接认不出来')
-    return
-  }
-  if (url.protocol !== 'http:' && url.protocol !== 'https:') {
-    toastStore.show('只能添加网页链接')
-    return
-  }
-  const existing = findSameUrl(shortcutsStore.shortcuts, url.href)
-  if (existing) {
-    toastStore.show(`“${existing.name}”已经在这里了`)
-    return
-  }
-  const shortcut: Shortcut = { id: crypto.randomUUID(), name: defaultShortcutName(url.href), url: url.href }
-  void shortcutsStore.restoreShortcut(shortcut, shortcutsStore.shortcuts.length)
-  toastStore.show(`已添加“${shortcut.name}”`, {
-    actionLabel: '撤销',
-    action: () => shortcutsStore.deleteShortcut(shortcut.id),
-  })
-}
-
-const onWindowDrop = (event: DragEvent) => {
-  dragDepth = 0
-  const wasLink = linkDragging.value
-  const toShelf = shelfOver.value
-  resetLinkDrag()
-  if (isModalOpen()) return
-  const dt = event.dataTransfer
-  if (!dt) return
-  const kind = dragKind(event)
-  if (kind === 'image') {
-    event.preventDefault()
-    const file = Array.from(dt.files).find((f) => f.type.startsWith('image/'))
-    if (file) void handleImage(file)
-    else toastStore.show('只能拖入图片文件')
-    return
-  }
-  if (kind === 'link' || wasLink) {
-    // 搜索框自己接住了（放进搜索框）
-    if ((event.target as HTMLElement | null)?.closest?.('.search-box-wrapper')) return
-    event.preventDefault()
-    const url = (dt.getData('text/uri-list') || '').split(/\r?\n/).find((line) => line && !line.startsWith('#'))
-    if (!url) return
-    if (toShelf) void addToReadLater(url, titleFromDropHtml(dt.getData('text/html'), url))
-    else addLink(url)
-  }
-}
-
-// 在页面里拖起又放回原处（或按 Esc）时，收起落点
-const onWindowDragEnd = () => {
-  dragDepth = 0
-  resetLinkDrag()
-}
+// --- 粘贴、拖进图片识图，拖进链接加快捷方式或放进稍后读 ---
+const { linkOver, linkDragging, shelfOver } = usePageDrop({ isModalOpen, isTextField, cleanLink })
 
 onMounted(() => {
   const idle = (globalThis as { requestIdleCallback?: (cb: () => void, options?: { timeout: number }) => void })
@@ -568,22 +252,10 @@ onMounted(() => {
   if (idle) idle(preloadPanels, { timeout: 2000 })
   else setTimeout(preloadPanels, 500)
   window.addEventListener('keydown', onWindowKeydown)
-  window.addEventListener('paste', onWindowPaste)
-  window.addEventListener('dragenter', onWindowDragEnter)
-  window.addEventListener('dragleave', onWindowDragLeave)
-  window.addEventListener('dragover', onWindowDragOver)
-  window.addEventListener('drop', onWindowDrop)
-  window.addEventListener('dragend', onWindowDragEnd)
 })
 
 onUnmounted(() => {
   window.removeEventListener('keydown', onWindowKeydown)
-  window.removeEventListener('paste', onWindowPaste)
-  window.removeEventListener('dragenter', onWindowDragEnter)
-  window.removeEventListener('dragleave', onWindowDragLeave)
-  window.removeEventListener('dragover', onWindowDragOver)
-  window.removeEventListener('drop', onWindowDrop)
-  window.removeEventListener('dragend', onWindowDragEnd)
 })
 </script>
 

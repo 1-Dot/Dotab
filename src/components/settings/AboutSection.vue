@@ -40,9 +40,7 @@ const REPO_URL = 'https://github.com/1-Dot/Dotab'
 
 const manifestVersion = (): string | null => {
   try {
-    const runtime = (globalThis as { chrome?: { runtime?: { getManifest?: () => { version?: string } } } }).chrome
-      ?.runtime
-    return runtime?.getManifest?.().version ?? null
+    return globalThis.chrome?.runtime?.getManifest?.().version ?? null
   } catch {
     return null
   }

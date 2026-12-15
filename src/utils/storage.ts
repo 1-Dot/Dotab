@@ -6,25 +6,9 @@
 // - 第一次启动时把以前存在 localStorage 里的数据搬过去，搬完删掉旧的。
 // - 开发模式（vite dev、单元测试）里没有 chrome.storage，直接用 localStorage。
 
-interface StorageChange {
-  oldValue?: unknown
-  newValue?: unknown
-}
-
-interface ChromeStorageArea {
-  get(keys: string[]): Promise<Record<string, unknown>>
-  set(items: Record<string, unknown>): Promise<void>
-}
-
-interface ChromeStorageApi {
-  local: ChromeStorageArea
-  onChanged: {
-    addListener(callback: (changes: Record<string, StorageChange>, areaName: string) => void): void
-  }
-}
-
-const chromeStorage = (): ChromeStorageApi | null => {
-  const api = (globalThis as { chrome?: { storage?: ChromeStorageApi } }).chrome?.storage
+// 开发模式和测试里 chrome 不存在
+const chromeStorage = (): typeof chrome.storage | null => {
+  const api = globalThis.chrome?.storage
   return api?.local ? api : null
 }
 

@@ -4,8 +4,7 @@
 //   没有时给一个灰色地球。
 // 快捷方式先用 Google 的，拿不到再用 Chrome 缓存的；缓存里也没有（是那个地球）就显示首字母。
 
-const runtime = () =>
-  (globalThis as { chrome?: { runtime?: { id?: string; getURL(path: string): string } } }).chrome?.runtime
+const runtime = () => globalThis.chrome?.runtime
 
 export const googleFavicon = (url: string, size: number): string => {
   try {

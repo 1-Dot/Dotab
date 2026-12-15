@@ -32,6 +32,11 @@ export const useUiStore = defineStore('ui', {
     matchedShortcutId: null,
     pendingLensImage: null,
   }),
+  getters: {
+    // 有对话框或设置面板开着时，页面上的快捷键、粘贴和拖放都交给它
+    isAnyModalOpen: (state): boolean =>
+      state.isAddShortcutModalOpen || state.isSettingsModalOpen || state.isLensModalOpen || !!state.subLinksShortcutId,
+  },
   actions: {
     openAddShortcutModal() {
       this.isAddShortcutModalOpen = true
