@@ -308,8 +308,9 @@ const onFaviconLoad = (event: Event) => {
     line-height: 16px;
     text-align: center;
     font-variant-numeric: tabular-nums;
-    color: var(--unread-badge-text-color);
-    background-color: var(--unread-badge-bg-color);
+    // 主题色底，字色和主按钮一样（浅色白字、深色深字），换强调色时跟着变
+    color: var(--button-primary-text-color);
+    background-color: var(--accent-color);
     cursor: pointer;
     animation: match-dot-in 0.3s cubic-bezier(0.34, 1.56, 0.64, 1);
 

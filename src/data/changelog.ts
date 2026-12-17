@@ -7,6 +7,11 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: '0.6.25',
+    date: '2026-12-18',
+    items: ['B站快捷方式上的未读数字改用主题色做底，换强调色时跟着变'],
+  },
+  {
     version: '0.6.24',
     date: '2026-12-17',
     items: [

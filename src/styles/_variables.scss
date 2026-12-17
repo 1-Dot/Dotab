@@ -95,9 +95,6 @@ $_theme-color-tokens: (
     modal-body-border-color: #e5e5e5,
     greeting-avatar-bg-color: #202124,
     greeting-avatar-text-color: #ffffff,
-    // 未读数角标：WinUI InfoBadge 的 Critical 色
-    unread-badge-bg-color: #c42b1c,
-    unread-badge-text-color: #ffffff,
   ),
   dark: (
     bg-color: #202124,
@@ -133,8 +130,6 @@ $_theme-color-tokens: (
     modal-body-border-color: #3c4043,
     greeting-avatar-bg-color: #f1f3f4,
     greeting-avatar-text-color: #202124,
-    unread-badge-bg-color: #ff99a4,
-    unread-badge-text-color: #1a1a1a,
   ),
 );
 
