@@ -9,6 +9,10 @@ export const PICKS_KEY = 'dotab-picks'
 // 后台记下的默认搜索引擎（只记引擎名字）
 export const SEARCH_ENGINE_KEY = 'dotab-search-engine'
 
+// B站未读消息：开关只在这台电脑上（权限也是一台一台给的），数字由后台写
+export const BILI_NOTIFY_KEY = 'dotab-bili-notify'
+export const BILI_UNREAD_KEY = 'dotab-bili-unread'
+
 // 同步的开关和状态（后台脚本管同步，新标签页读这里显示状态）
 export const SYNC_STATE_KEY = 'dotab-sync-state'
 

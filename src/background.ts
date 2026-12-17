@@ -6,6 +6,7 @@ import { engineOfResultsUrl } from './data/searchEngines'
 // 这里不引入 store，免得把 Vue 打进后台脚本
 import { READ_LATER_KEY, SEARCH_ENGINE_KEY, SHORTCUTS_KEY, SYNC_META_KEY } from './data/storageKeys'
 import * as sync from './sync/engine'
+import { registerBiliPolling } from './bili/poll'
 
 const MENU_ID = 'dotab-add'
 // 和 stores/readLater.ts 的 MAX_ITEMS 一样
@@ -152,3 +153,6 @@ chrome.runtime.onMessage.addListener((message: unknown, _sender, sendResponse) =
   )
   return true
 })
+
+// --- B站未读消息（设置里打开，快捷方式上显示数字）---
+registerBiliPolling()

@@ -11,6 +11,10 @@
     </div>
     <span class="shortcut-name">{{ shortcut.name }}</span>
     <span v-if="openTab" class="open-indicator" aria-hidden="true" />
+    <!-- B站未读消息：图标右上角的数字，点它打开消息中心（点图标本身照常打开快捷方式） -->
+    <span v-if="unreadBadge" class="unread-badge" role="link" :title="unreadBadge.title"
+      :aria-label="unreadBadge.title" @pointerdown="stopPrimary" @mousedown="stopPrimary" @click.stop.prevent="openMessages"
+      @auxclick="openMessages">{{ unreadBadge.text }}</span>
     <Transition name="mod-badge">
       <span v-if="badge" :key="modHint ?? ''" class="mod-badge" aria-hidden="true">
         <FluentIcon :name="badge.icon" :size="16" />
@@ -32,6 +36,8 @@ import { pickOpenTab } from '../utils/openTabMatch'
 import { switchToTab } from '../utils/suggest/browser'
 import type { ModifierHint } from '../composables/useModifierHint'
 import { chromeFavicon, googleFavicon, isDefaultChromeFavicon } from '../utils/favicon'
+import { useBiliUnread } from '../composables/useBiliUnread'
+import { badgeText, describe, isBiliUrl, messageCenterUrl } from '../model/biliUnread'
 
 const props = defineProps<{
   shortcut: Shortcut
@@ -53,6 +59,27 @@ const { openTabs, ownWindowId } = useOpenTabs()
 const openTab = computed(() =>
   settingsStore.switchToOpenTab ? pickOpenTab(props.shortcut.url, openTabs.value, ownWindowId.value) : null,
 )
+
+// B站未读数（设置 → 外观里打开）
+const { biliUnread } = useBiliUnread()
+const unreadBadge = computed(() => {
+  const unread = biliUnread.value
+  if (!unread || unread.total <= 0 || !isBiliUrl(props.shortcut.url)) return null
+  return { text: badgeText(unread.total), title: describe(unread.counts), url: messageCenterUrl(unread.counts) }
+})
+// 左键按在数字上不算拖动快捷方式；右键照常弹出快捷方式的菜单
+const stopPrimary = (event: MouseEvent) => {
+  if (event.button === 0) event.stopPropagation()
+}
+const openMessages = (event: MouseEvent) => {
+  const target = unreadBadge.value
+  if (!target || (event.type === 'auxclick' && event.button !== 1)) return
+  event.preventDefault()
+  event.stopPropagation()
+  // 中键或按着 Ctrl/⌘ 时在新标签页打开，和普通链接一样
+  if (event.button === 1 || event.ctrlKey || event.metaKey) window.open(target.url, '_blank')
+  else window.location.href = target.url
+}
 
 const BADGES: Record<ModifierHint, { icon: string; label: string }> = {
   background: { icon: 'tab_desktop_multiple', label: '后台打开' },
@@ -176,6 +203,10 @@ const onFaviconLoad = (event: Event) => {
   .mod-badge-enter-from {
     transform: translateX(-50%);
   }
+
+  .shortcut-item-wrapper .unread-badge {
+    animation: none;
+  }
 }
 
 @keyframes match-dot-in {
@@ -260,6 +291,34 @@ const onFaviconLoad = (event: Event) => {
     opacity: 0.7;
     pointer-events: none;
     animation: open-indicator-in 0.25s cubic-bezier(0.17, 0.84, 0.44, 1);
+  }
+
+  .unread-badge {
+    position: absolute;
+    top: 14px - 5px;
+    left: calc(50% + #{$shortcut-icon-container-size * 0.5} - 12px);
+    z-index: 1;
+    box-sizing: border-box;
+    min-width: 16px;
+    height: 16px;
+    padding: 0 4px;
+    border-radius: 8px;
+    font-size: 11px;
+    font-weight: 600;
+    line-height: 16px;
+    text-align: center;
+    font-variant-numeric: tabular-nums;
+    color: var(--unread-badge-text-color);
+    background-color: var(--unread-badge-bg-color);
+    cursor: pointer;
+    animation: match-dot-in 0.3s cubic-bezier(0.34, 1.56, 0.64, 1);
+
+    // 数字小，点的范围往外放一圈
+    &::before {
+      content: '';
+      position: absolute;
+      inset: -6px;
+    }
   }
 
   .mod-badge {

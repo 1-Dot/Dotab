@@ -105,6 +105,14 @@
                     <p v-if="form.switchToOpenTab" class="section-note">开着的网站图标下面有一道短横。按住 Alt 点击仍在当前页打开。</p>
                   </div>
                   <div class="settings-section">
+                    <label class="check-row">
+                      <input :checked="biliNotify" type="checkbox" class="check-input" @change="toggleBiliNotify" />
+                      <span class="check-box" aria-hidden="true"><FluentIcon name="checkmark" :size="12" filled /></span>
+                      <span>B站快捷方式上显示未读消息</span>
+                    </label>
+                    <p v-if="biliNotify" class="section-note">回复、@、赞、系统通知和关注的人的私信，用你在 Chrome 里登录的 B站，大约每分钟查一次。点图标右上角的数字打开消息中心。</p>
+                  </div>
+                  <div class="settings-section">
                     <span class="section-label">打开动画 <span class="experimental">实验</span></span>
                     <div class="segmented" role="radiogroup" aria-label="打开动画">
                       <button v-for="opt in OPEN_ANIMATIONS" :key="opt.value" type="button" role="radio"
@@ -285,6 +293,8 @@ import { autoAccent } from '../composables/useAutoAccent'
 import { GREETING_TOKENS, hasGreetingTokens, renderGreeting } from '../utils/greeting'
 import { onPageHide } from '../utils/pageHide'
 import { backupFileName, createBackup, parseBackup, type BackupFile } from '../utils/backup'
+import { BILI_ORIGINS } from '../model/biliUnread'
+import { BILI_NOTIFY_KEY } from '../data/storageKeys'
 
 const uiStore = useUiStore()
 const settingsStore = useSettingsStore()
@@ -365,6 +375,60 @@ const autoSwatch = computed(() => {
   const fallback = ACCENTS[0]
   return isDark.value ? (pair?.dark ?? fallback.dark) : (pair?.light ?? fallback.light)
 })
+
+// --- B站未读消息：开的时候才向 Chrome 要 B站 的网站权限（会弹一次授权框），关掉时把权限还回去 ---
+// 开关和权限都只在这台电脑上，不跟着同步走
+const biliNotify = ref(false)
+const extensionApi = () => (globalThis as { chrome?: typeof chrome }).chrome
+const setBiliFlag = (on: boolean) => {
+  const local = extensionApi()?.storage?.local
+  if (!local) return Promise.resolve()
+  return local.set({ [BILI_NOTIFY_KEY]: on }).catch(() => undefined)
+}
+const readBiliNotify = async () => {
+  const api = extensionApi()
+  if (!api?.storage?.local || !api.permissions) return
+  try {
+    const stored = await api.storage.local.get([BILI_NOTIFY_KEY])
+    biliNotify.value = stored[BILI_NOTIFY_KEY] === true && (await api.permissions.contains({ origins: BILI_ORIGINS }))
+  } catch {
+    biliNotify.value = false
+  }
+}
+void readBiliNotify()
+const toggleBiliNotify = (event: Event) => {
+  const input = event.target as HTMLInputElement
+  const want = input.checked
+  const permissions = extensionApi()?.permissions
+  if (!want) {
+    biliNotify.value = false
+    void setBiliFlag(false)
+    permissions?.remove({ origins: BILI_ORIGINS }).catch(() => undefined)
+    return
+  }
+  // 开发模式里没有扩展 API，只切换开关
+  if (!permissions) {
+    biliNotify.value = true
+    return
+  }
+  // 要在这次点击里直接调用，Chrome 才肯弹授权框
+  permissions
+    .request({ origins: BILI_ORIGINS })
+    .then(async (granted) => {
+      if (!granted) {
+        input.checked = false
+        biliNotify.value = false
+        toastStore.show('没有拿到访问 B站 的权限，没打开')
+        return
+      }
+      biliNotify.value = true
+      await setBiliFlag(true)
+    })
+    .catch(() => {
+      input.checked = false
+      biliNotify.value = false
+    })
+}
 
 // --- 表单：改了马上生效，关掉时可以在通知里撤销 ---
 const isColor = (v: string) => /^#[0-9a-f]{6}$/i.test(v)
@@ -617,6 +681,7 @@ watch(
       section.value = 'me'
       aside.value = WIDE.matches
       fillForm()
+      void readBiliNotify()
       // settings-aside（页面左移让位）在 onEnter 里、侧栏真正开始滑的那一刻再加
     } else {
       document.documentElement.classList.remove('settings-aside')

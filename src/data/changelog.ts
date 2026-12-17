@@ -7,6 +7,14 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: '0.6.24',
+    date: '2026-12-17',
+    items: [
+      'B站快捷方式右上角显示未读消息数（回复、@、赞、系统通知和关注的人的私信），用你在 Chrome 里登录的 B站，大约每分钟更新一次，打开新标签页时也会马上查一次',
+      '点那个数字直接打开 B站消息中心里对应的一栏，点图标本身照常打开快捷方式；在 设置 → 外观 里打开，第一次打开时 Chrome 会问一次能不能访问 B站',
+    ],
+  },
+  {
     version: '0.6.23',
     date: '2026-12-17',
     items: [
