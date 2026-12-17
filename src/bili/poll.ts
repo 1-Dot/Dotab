@@ -12,6 +12,7 @@ import {
   type BiliUnread,
 } from '../model/biliUnread'
 import { BILI_NOTIFY_KEY, BILI_UNREAD_KEY } from '../data/storageKeys'
+import { UNREAD_REFRESH_MESSAGE } from '../model/siteUnread'
 
 export const BILI_ALARM = 'dotab-bili-unread'
 
@@ -128,7 +129,8 @@ export const registerBiliPolling = () => {
     void chrome.storage.local.set({ [BILI_NOTIFY_KEY]: false }).catch(() => undefined)
   })
   chrome.runtime.onMessage.addListener((message: unknown) => {
-    if ((message as { type?: string } | null)?.type === BILI_REFRESH_MESSAGE) void pollBili()
+    const type = (message as { type?: string } | null)?.type
+    if (type === BILI_REFRESH_MESSAGE || type === UNREAD_REFRESH_MESSAGE) void pollBili()
   })
   chrome.runtime.onStartup.addListener(() => void syncBiliAlarm(true))
   chrome.runtime.onInstalled.addListener(() => void syncBiliAlarm(true))

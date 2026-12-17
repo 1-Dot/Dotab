@@ -104,13 +104,17 @@
                     </label>
                     <p v-if="form.switchToOpenTab" class="section-note">开着的网站图标下面有一道短横。按住 Alt 点击仍在当前页打开。</p>
                   </div>
-                  <div class="settings-section">
-                    <label class="check-row">
-                      <input :checked="biliNotify" type="checkbox" class="check-input" @change="toggleBiliNotify" />
-                      <span class="check-box" aria-hidden="true"><FluentIcon name="checkmark" :size="12" filled /></span>
-                      <span>B站快捷方式上显示未读消息</span>
-                    </label>
-                    <p v-if="biliNotify" class="section-note">回复、@、赞、系统通知和关注的人的私信，用你在 Chrome 里登录的 B站，大约每分钟查一次。点图标右上角的数字打开消息中心。</p>
+                  <div class="settings-section check-list">
+                    <span class="section-label">快捷方式上显示未读数</span>
+                    <template v-for="item in unreadToggles" :key="item.id">
+                      <label class="check-row">
+                        <input :checked="item.on.value" type="checkbox" class="check-input" @change="item.toggle" />
+                        <span class="check-box" aria-hidden="true"><FluentIcon name="checkmark" :size="12" filled /></span>
+                        <span>{{ item.label }}</span>
+                      </label>
+                      <p v-if="item.on.value" class="section-note unread-note">{{ item.note }}</p>
+                    </template>
+                    <p v-if="unreadToggles.some((item) => item.on.value)" class="section-note">用你在 Chrome 里已经登录的账号查，不用另外登录。</p>
                   </div>
                   <div class="settings-section">
                     <span class="section-label">打开动画 <span class="experimental">实验</span></span>
@@ -294,6 +298,7 @@ import { GREETING_TOKENS, hasGreetingTokens, renderGreeting } from '../utils/gre
 import { onPageHide } from '../utils/pageHide'
 import { backupFileName, createBackup, parseBackup, type BackupFile } from '../utils/backup'
 import { BILI_ORIGINS } from '../model/biliUnread'
+import { SITES } from '../model/siteUnread'
 import { BILI_NOTIFY_KEY } from '../data/storageKeys'
 
 const uiStore = useUiStore()
@@ -376,59 +381,103 @@ const autoSwatch = computed(() => {
   return isDark.value ? (pair?.dark ?? fallback.dark) : (pair?.light ?? fallback.light)
 })
 
-// --- B站未读消息：开的时候才向 Chrome 要 B站 的网站权限（会弹一次授权框），关掉时把权限还回去 ---
+// --- 未读数（B站、YouTube、GitHub）：开的时候才向 Chrome 要那个网站的权限（会弹一次授权框），关掉时把权限还回去 ---
 // 开关和权限都只在这台电脑上，不跟着同步走
-const biliNotify = ref(false)
 const extensionApi = () => (globalThis as { chrome?: typeof chrome }).chrome
-const setBiliFlag = (on: boolean) => {
-  const local = extensionApi()?.storage?.local
-  if (!local) return Promise.resolve()
-  return local.set({ [BILI_NOTIFY_KEY]: on }).catch(() => undefined)
-}
-const readBiliNotify = async () => {
-  const api = extensionApi()
-  if (!api?.storage?.local || !api.permissions) return
-  try {
-    const stored = await api.storage.local.get([BILI_NOTIFY_KEY])
-    biliNotify.value = stored[BILI_NOTIFY_KEY] === true && (await api.permissions.contains({ origins: BILI_ORIGINS }))
-  } catch {
-    biliNotify.value = false
+const makeUnreadToggle = (options: {
+  id: string
+  label: string
+  note: string
+  name: string
+  notifyKey: string
+  origins: string[]
+  permissions: chrome.runtime.ManifestPermission[]
+}) => {
+  const on = ref(false)
+  const request = { origins: options.origins, permissions: options.permissions }
+  const setFlag = (value: boolean) => {
+    const local = extensionApi()?.storage?.local
+    if (!local) return Promise.resolve()
+    return local.set({ [options.notifyKey]: value }).catch(() => undefined)
   }
-}
-void readBiliNotify()
-const toggleBiliNotify = (event: Event) => {
-  const input = event.target as HTMLInputElement
-  const want = input.checked
-  const permissions = extensionApi()?.permissions
-  if (!want) {
-    biliNotify.value = false
-    void setBiliFlag(false)
-    permissions?.remove({ origins: BILI_ORIGINS }).catch(() => undefined)
-    return
+  const read = async () => {
+    const api = extensionApi()
+    if (!api?.storage?.local || !api.permissions) return
+    try {
+      const stored = await api.storage.local.get([options.notifyKey])
+      on.value = stored[options.notifyKey] === true && (await api.permissions.contains(request))
+    } catch {
+      on.value = false
+    }
   }
-  // 开发模式里没有扩展 API，只切换开关
-  if (!permissions) {
-    biliNotify.value = true
-    return
-  }
-  // 要在这次点击里直接调用，Chrome 才肯弹授权框
-  permissions
-    .request({ origins: BILI_ORIGINS })
-    .then(async (granted) => {
-      if (!granted) {
+  const toggle = (event: Event) => {
+    const input = event.target as HTMLInputElement
+    const want = input.checked
+    const permissions = extensionApi()?.permissions
+    if (!want) {
+      on.value = false
+      void setFlag(false)
+      permissions?.remove(request).catch(() => undefined)
+      return
+    }
+    // 开发模式里没有扩展 API，只切换开关
+    if (!permissions) {
+      on.value = true
+      return
+    }
+    // 要在这次点击里直接调用，Chrome 才肯弹授权框
+    permissions
+      .request(request)
+      .then(async (granted) => {
+        if (!granted) {
+          input.checked = false
+          on.value = false
+          toastStore.show(`没有拿到访问 ${options.name} 的权限，没打开`)
+          return
+        }
+        on.value = true
+        await setFlag(true)
+      })
+      .catch(() => {
         input.checked = false
-        biliNotify.value = false
-        toastStore.show('没有拿到访问 B站 的权限，没打开')
-        return
-      }
-      biliNotify.value = true
-      await setBiliFlag(true)
-    })
-    .catch(() => {
-      input.checked = false
-      biliNotify.value = false
-    })
+        on.value = false
+      })
+  }
+  return { id: options.id, label: options.label, note: options.note, on, read, toggle }
 }
+const unreadToggles = [
+  makeUnreadToggle({
+    id: 'bili',
+    label: 'B站',
+    note: '回复、@、赞、系统通知和关注的人的私信，大约每分钟查一次。点数字打开消息中心。',
+    name: 'B站',
+    notifyKey: BILI_NOTIFY_KEY,
+    origins: BILI_ORIGINS,
+    permissions: [],
+  }),
+  makeUnreadToggle({
+    id: 'youtube',
+    label: 'YouTube',
+    note: '铃铛里的新通知，大约每分钟查一次。点数字打开 YouTube。',
+    name: 'YouTube',
+    notifyKey: SITES.youtube.notifyKey,
+    origins: SITES.youtube.origins,
+    permissions: SITES.youtube.permissions,
+  }),
+  makeUnreadToggle({
+    id: 'github',
+    label: 'GitHub',
+    note: '未读通知，大约两分钟查一次，数不出条数时只显示一个点。点它打开通知页。',
+    name: 'GitHub',
+    notifyKey: SITES.github.notifyKey,
+    origins: SITES.github.origins,
+    permissions: SITES.github.permissions,
+  }),
+]
+const readUnreadToggles = () => {
+  for (const item of unreadToggles) void item.read()
+}
+readUnreadToggles()
 
 // --- 表单：改了马上生效，关掉时可以在通知里撤销 ---
 const isColor = (v: string) => /^#[0-9a-f]{6}$/i.test(v)
@@ -681,7 +730,7 @@ watch(
       section.value = 'me'
       aside.value = WIDE.matches
       fillForm()
-      void readBiliNotify()
+      readUnreadToggles()
       // settings-aside（页面左移让位）在 onEnter 里、侧栏真正开始滑的那一刻再加
     } else {
       document.documentElement.classList.remove('settings-aside')
@@ -1271,6 +1320,10 @@ label.btn {
   display: flex;
   flex-direction: column;
   gap: 2px;
+
+  .unread-note {
+    margin: 0 0 4px 30px;
+  }
 
   .picks-clear {
     align-self: flex-start;

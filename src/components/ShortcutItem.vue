@@ -11,8 +11,8 @@
     </div>
     <span class="shortcut-name">{{ shortcut.name }}</span>
     <span v-if="openTab" class="open-indicator" aria-hidden="true" />
-    <!-- B站未读消息：图标右上角的数字，点它打开消息中心（点图标本身照常打开快捷方式） -->
-    <span v-if="unreadBadge" class="unread-badge" role="link" :title="unreadBadge.title"
+    <!-- B站、YouTube、GitHub 未读：图标右上角的数字（数不出条数时是一个点），点它打开消息页（点图标本身照常打开快捷方式） -->
+    <span v-if="unreadBadge" class="unread-badge" :class="{ 'is-dot': !unreadBadge.text }" role="link" :title="unreadBadge.title"
       :aria-label="unreadBadge.title" @pointerdown="stopPrimary" @mousedown="stopPrimary" @click.stop.prevent="openMessages"
       @auxclick="openMessages">{{ unreadBadge.text }}</span>
     <Transition name="mod-badge">
@@ -36,8 +36,7 @@ import { pickOpenTab } from '../utils/openTabMatch'
 import { switchToTab } from '../utils/suggest/browser'
 import type { ModifierHint } from '../composables/useModifierHint'
 import { chromeFavicon, googleFavicon, isDefaultChromeFavicon } from '../utils/favicon'
-import { useBiliUnread } from '../composables/useBiliUnread'
-import { badgeText, describe, isBiliUrl, messageCenterUrl } from '../model/biliUnread'
+import { useUnreadBadges } from '../composables/useUnreadBadges'
 
 const props = defineProps<{
   shortcut: Shortcut
@@ -60,13 +59,9 @@ const openTab = computed(() =>
   settingsStore.switchToOpenTab ? pickOpenTab(props.shortcut.url, openTabs.value, ownWindowId.value) : null,
 )
 
-// B站未读数（设置 → 外观里打开）
-const { biliUnread } = useBiliUnread()
-const unreadBadge = computed(() => {
-  const unread = biliUnread.value
-  if (!unread || unread.total <= 0 || !isBiliUrl(props.shortcut.url)) return null
-  return { text: badgeText(unread.total), title: describe(unread.counts), url: messageCenterUrl(unread.counts) }
-})
+// B站、YouTube、GitHub 的未读数（设置 → 外观里打开）
+const { badgeFor } = useUnreadBadges()
+const unreadBadge = computed(() => badgeFor(props.shortcut.url))
 // 左键按在数字上不算拖动快捷方式；右键照常弹出快捷方式的菜单
 const stopPrimary = (event: MouseEvent) => {
   if (event.button === 0) event.stopPropagation()
@@ -319,6 +314,20 @@ const onFaviconLoad = (event: Event) => {
       content: '';
       position: absolute;
       inset: -6px;
+    }
+
+    // 只知道有未读、不知道几条：一个点，圆心和一位数的数字对齐
+    &.is-dot {
+      top: 14px - 1px;
+      left: calc(50% + #{$shortcut-icon-container-size * 0.5} - 8px);
+      min-width: 8px;
+      width: 8px;
+      height: 8px;
+      padding: 0;
+
+      &::before {
+        inset: -10px;
+      }
     }
   }
 

@@ -7,6 +7,8 @@ import { engineOfResultsUrl } from './data/searchEngines'
 import { READ_LATER_KEY, SEARCH_ENGINE_KEY, SHORTCUTS_KEY, SYNC_META_KEY } from './data/storageKeys'
 import * as sync from './sync/engine'
 import { registerBiliPolling } from './bili/poll'
+import { registerYoutubePolling } from './notify/youtube'
+import { registerGithubPolling } from './notify/github'
 
 const MENU_ID = 'dotab-add'
 // 和 stores/readLater.ts 的 MAX_ITEMS 一样
@@ -156,3 +158,6 @@ chrome.runtime.onMessage.addListener((message: unknown, _sender, sendResponse) =
 
 // --- B站未读消息（设置里打开，快捷方式上显示数字）---
 registerBiliPolling()
+// YouTube、GitHub 也一样，各自一个开关
+registerYoutubePolling()
+registerGithubPolling()

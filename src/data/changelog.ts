@@ -7,6 +7,14 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: '0.6.28',
+    date: '2026-12-18',
+    items: [
+      'YouTube 和 GitHub 快捷方式也能显示未读数：YouTube 是铃铛里的新通知，GitHub 是未读通知（数不出条数时显示一个点），用 Chrome 里已登录的账号查，不用另外登录或填 token',
+      '设置 → 外观里的未读数开关合成一组：B站、YouTube、GitHub 各一个，打开哪个才要哪个网站的权限，关掉就还回去',
+    ],
+  },
+  {
     version: '0.6.27',
     date: '2026-12-18',
     items: ['右键菜单按住某一项时菜单不再变窄 4px：以前按住图标排的按钮或最宽的那一项，整个菜单会跟着收一下、其他项一起挪动'],
