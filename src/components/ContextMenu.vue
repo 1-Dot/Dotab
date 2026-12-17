@@ -1,22 +1,23 @@
 <template>
   <div v-if="visible" class="context-menu context-menu-content" :style="{ top: `${y}px`, left: `${x}px` }" @click.stop>
+    <!-- 每一项的 li 是点击范围，铺满到相邻项和菜单边缘，中间不留缝；看得见的高亮、按下缩放都画在里面的 .mi 上，外观和以前一样 -->
     <ul v-if="shortcut">
       <!-- 副链接：直接去这个网站的子页面。Ctrl 或中键点击在新标签页打开 -->
       <li v-for="link in subLinks" :key="link.url" class="sub-link" :title="link.url"
         @click="(e: MouseEvent) => emit('open', link.url, e.ctrlKey || e.metaKey || e.shiftKey)"
-        @auxclick="(e: MouseEvent) => e.button === 1 && emit('open', link.url, true)"><SubLinkIcon :name="subLinkIcon(link)" /><span class="sub-link-name">{{ link.name }}</span></li>
+        @auxclick="(e: MouseEvent) => e.button === 1 && emit('open', link.url, true)"><span class="mi"><SubLinkIcon :name="subLinkIcon(link)" /><span class="sub-link-name">{{ link.name }}</span></span></li>
       <hr v-if="subLinks.length">
-      <li v-if="isSearchable" @click="emit('search', shortcut)"><FluentIcon name="search" :size="20" />搜索</li>
+      <li v-if="isSearchable" @click="emit('search', shortcut)"><span class="mi"><FluentIcon name="search" :size="20" />搜索</span></li>
       <hr v-if="isSearchable">
-      <li @click="emit('edit', shortcut)"><FluentIcon name="edit" :size="20" />编辑</li>
-      <li @click="emit('subLinks', shortcut)"><FluentIcon name="link" :size="20" />子页面</li>
-      <li @click="emit('delete', shortcut)"><FluentIcon name="delete" :size="20" />删除</li>
+      <li @click="emit('edit', shortcut)"><span class="mi"><FluentIcon name="edit" :size="20" />编辑</span></li>
+      <li @click="emit('subLinks', shortcut)"><span class="mi"><FluentIcon name="link" :size="20" />子页面</span></li>
+      <li @click="emit('delete', shortcut)"><span class="mi"><FluentIcon name="delete" :size="20" />删除</span></li>
     </ul>
     <!-- 在空白处右键 -->
     <ul v-else>
-      <li @click="emit('add')"><FluentIcon name="add" :size="20" />添加快捷方式</li>
+      <li @click="emit('add')"><span class="mi"><FluentIcon name="add" :size="20" />添加快捷方式</span></li>
       <hr>
-      <li @click="emit('settings')"><FluentIcon name="settings" :size="20" />设置</li>
+      <li @click="emit('settings')"><span class="mi"><FluentIcon name="settings" :size="20" />设置</span></li>
     </ul>
   </div>
 </template>
@@ -78,45 +79,66 @@ const isSearchable = computed(() => {
     margin: 0;
   }
 
+  // 分隔线不接鼠标，正好压在上下两项点击范围的交界上（各压 0.25px），线的位置和以前一样
   hr {
-    margin: 4px 0;
+    margin: -0.25px 0;
     border: 0;
     background-color: var(--search-border-color);
     height: 0.5px;
+    pointer-events: none;
   }
 
+  // 点击范围：以前项与项之间的空隙（上下各 2px 合成 2px、贴着分隔线 4px、菜单上下 4px、左右 4px）
+  // 现在都变成 li 的内边距，看得见的那一块（.mi）位置、大小一分不差
   li {
+    padding: 1px 4px;
+
+    &:first-child {
+      padding-top: 4px;
+    }
+
+    &:last-child {
+      padding-bottom: 4px;
+    }
+
+    &:has(+ hr) {
+      padding-bottom: 4.25px;
+    }
+  }
+
+  hr + li {
+    padding-top: 4.25px;
+  }
+
+  .mi {
     display: flex;
     align-items: center;
     gap: 11px;
     border-radius: 15px;
     corner-shape: superellipse(1.5);
-    margin: 2px 4px;
     padding: 8px 16px;
     font-size: 14px;
     font-weight: 600;
     color: var(--text-primary-color);
     transition: all 0.08s ease;
+  }
 
-    &:hover {
-      background-color: var(--context-menu-hover-bg-color);
-    }
+  // 鼠标在整个点击范围里都算悬停
+  li:hover > .mi {
+    background-color: var(--context-menu-hover-bg-color);
+  }
 
-    // is-pressed：按住右键滑到这一项，或在这一项上按下右键时，和左键按下一样
-    &:active,
-    &.is-pressed {
-      background-color: var(--context-menu-hover-bg-color);
-      margin: 2px 2px;
-      transform: scale(0.94);
-    }
-
-    &::before {
-      margin-right: 8px;
-    }
+  // is-pressed：按住右键滑到这一项，或在这一项上按下右键时，和左键按下一样
+  // 以前是外边距从 4px 收到 2px 再缩小；现在用负外边距往两边各放 2px，效果相同
+  li:active > .mi,
+  li.is-pressed > .mi {
+    background-color: var(--context-menu-hover-bg-color);
+    margin: 0 -2px;
+    transform: scale(0.94);
   }
 
   // 副链接的名字可能比较长，不让菜单被撑得太宽
-  .sub-link {
+  .sub-link .mi {
     max-width: 240px;
 
     .sub-link-name {
@@ -125,14 +147,6 @@ const isSearchable = computed(() => {
       overflow: hidden;
       text-overflow: ellipsis;
     }
-  }
-
-  li:first-child {
-    margin-top: 4px;
-  }
-
-  li:last-child {
-    margin-bottom: 4px;
   }
 }
 </style>

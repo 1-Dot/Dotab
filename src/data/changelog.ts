@@ -7,6 +7,11 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: '0.6.21',
+    date: '2026-12-17',
+    items: ['右键菜单每一项的点击范围铺满到相邻项和菜单边缘，项与项、分隔线两侧都不再有点不到的缝，外观完全不变'],
+  },
+  {
     version: '0.6.20',
     date: '2026-12-16',
     items: ['内部整理：搜索框认出颜色、算式、换算、JSON、字符等的顺序，以及回车、Tab 各做什么，集中到一处并加了测试，用法没有变化'],
