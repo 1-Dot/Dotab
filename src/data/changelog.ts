@@ -7,6 +7,11 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: '0.6.35',
+    date: '2026-12-18',
+    items: ['关闭设置的动画重做：侧栏滑出和页面回位一起走，起步稍缓，随即走掉大半，最后页面慢慢落回原位；以前是先愣一下再猛地撞停'],
+  },
+  {
     version: '0.6.34',
     date: '2026-12-18',
     items: [
