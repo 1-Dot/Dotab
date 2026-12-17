@@ -153,6 +153,13 @@ const parts = computed(() => {
       justify-content: center;
       padding: 8px 12px;
     }
+
+    // 图标按钮很窄，列表项那种「先往两边放 2px 再缩到 94%」放到这里反而比松开时还宽，
+    // 所以只缩小、不外扩，按下去是整个按钮往里收
+    li:active > .mi,
+    li.is-pressed > .mi {
+      margin: 0;
+    }
   }
 
   hr + .action-row > li {
