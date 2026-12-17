@@ -7,6 +7,11 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: '0.6.37',
+    date: '2026-12-18',
+    items: ['打开动画（实验）的展开效果改成窗口快铺满时（0.3 秒）才跳转，快网站不再在动画中途把它截断；淡出效果不变'],
+  },
+  {
     version: '0.6.36',
     date: '2026-12-18',
     items: [

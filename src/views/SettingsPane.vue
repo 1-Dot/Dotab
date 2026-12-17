@@ -124,7 +124,7 @@
                         :class="{ active: form.openAnimation === opt.value }"
                         @click="form.openAnimation = opt.value">{{ opt.label }}</button>
                     </div>
-                    <p v-if="form.openAnimation !== 'off'" class="section-note">点快捷方式时播放，网页在动画开始时就开始加载，不会比平时慢。按住 Ctrl 或中键打开新标签页、或切到已开着的标签页时不播。</p>
+                    <p v-if="form.openAnimation !== 'off'" class="section-note">点快捷方式时播放。淡出在动画开始时就加载网页；展开等窗口快铺满才加载，晚大约 0.3 秒，好让动画看完整。按住 Ctrl 或中键打开新标签页、或切到已开着的标签页时不播。</p>
                   </div>
                 </section>
 

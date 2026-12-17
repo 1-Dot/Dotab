@@ -49,7 +49,19 @@ describe('playOpenAnimation', () => {
     expect(icon.keyframes.at(-1)!.opacity).toBeUndefined()
   })
 
-  it('动画开始时就跳转，而且只跳一次', () => {
+  it('展开模式等窗口快铺满才跳转，而且只跳一次', () => {
+    const link = setup()
+    const navigate = vi.fn()
+    playOpenAnimation('grow', link, navigate)
+    vi.advanceTimersByTime(250)
+    expect(navigate).not.toHaveBeenCalled()
+    vi.advanceTimersByTime(60)
+    expect(navigate).toHaveBeenCalledTimes(1)
+    vi.advanceTimersByTime(1000)
+    expect(navigate).toHaveBeenCalledTimes(1)
+  })
+
+  it('淡出模式动画开始时就跳转，而且只跳一次', () => {
     const link = setup()
     const navigate = vi.fn()
     playOpenAnimation('fade', link, navigate)

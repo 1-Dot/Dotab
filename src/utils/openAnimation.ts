@@ -46,6 +46,9 @@ const tag = (animation: Animation) => {
 // 图标留在窗口正中跟着放大，像启动画面；圆角前面基本保持，快铺满时才收成直角。
 // 背后的桌面以图标为中心往里退一点、压暗，让窗口从桌面上浮出来。
 const GROW_DURATION = 500
+// 展开模式到这一刻才发跳转：窗口已经长到约 93%，剩下的只是最后慢慢收住的那一小段。
+// 常见的快网站从发出跳转到换页大约 0.1–0.3 秒，换页时动画基本已经播完；慢网站则停在启动画面上等。
+const GROW_NAVIGATE_AT = 300
 const EMPHASIZED = 'cubic-bezier(.2,0,0,1)'
 
 const isDark = (color: string) => {
@@ -231,7 +234,8 @@ export const playOpenAnimation = (
   }
   guardLeftovers()
 
-  // 等复制件和动画的第一帧画出来再发跳转，这样即使网站极快，也至少看到动画开了个头。
+  // 淡出：等第一帧画出来就发跳转，加载和动画同时进行。
+  // 展开：等窗口快铺满（GROW_NAVIGATE_AT）再发，否则快网站会在动画中途就把它换掉。
   // 标签页在后台时不会有下一帧，用定时器兜底。navigate 只会被调用一次。
   let navigated = false
   const go = () => {
@@ -239,7 +243,11 @@ export const playOpenAnimation = (
     navigated = true
     navigate()
   }
-  requestAnimationFrame(() => requestAnimationFrame(go))
-  setTimeout(go, 50)
+  if (mode === 'fade') {
+    requestAnimationFrame(() => requestAnimationFrame(go))
+    setTimeout(go, 50)
+  } else {
+    setTimeout(go, GROW_NAVIGATE_AT)
+  }
   return true
 }
