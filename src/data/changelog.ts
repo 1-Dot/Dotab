@@ -7,6 +7,11 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: '0.6.29',
+    date: '2026-12-18',
+    items: ['快捷方式上的未读角标放大一点：数字从 16px 高、11px 字改成 20px 高、12.5px 字，只有一个点时从 8px 改成 10px'],
+  },
+  {
     version: '0.6.28',
     date: '2026-12-18',
     items: [

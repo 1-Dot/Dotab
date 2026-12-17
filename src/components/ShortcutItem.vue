@@ -290,17 +290,17 @@ const onFaviconLoad = (event: Event) => {
 
   .unread-badge {
     position: absolute;
-    top: 14px - 5px;
-    left: calc(50% + #{$shortcut-icon-container-size * 0.5} - 12px);
+    top: 14px - 8px;
+    left: calc(50% + #{$shortcut-icon-container-size * 0.5} - 14px);
     z-index: 1;
     box-sizing: border-box;
-    min-width: 16px;
-    height: 16px;
-    padding: 0 4px;
-    border-radius: 8px;
-    font-size: 11px;
+    min-width: 20px;
+    height: 20px;
+    padding: 0 5px;
+    border-radius: 10px;
+    font-size: 12.5px;
     font-weight: 600;
-    line-height: 16px;
+    line-height: 20px;
     text-align: center;
     font-variant-numeric: tabular-nums;
     // 主题色底，字色和主按钮一样（浅色白字、深色深字），换强调色时跟着变
@@ -318,11 +318,11 @@ const onFaviconLoad = (event: Event) => {
 
     // 只知道有未读、不知道几条：一个点，圆心和一位数的数字对齐
     &.is-dot {
-      top: 14px - 1px;
-      left: calc(50% + #{$shortcut-icon-container-size * 0.5} - 8px);
-      min-width: 8px;
-      width: 8px;
-      height: 8px;
+      top: 14px - 3px;
+      left: calc(50% + #{$shortcut-icon-container-size * 0.5} - 9px);
+      min-width: 10px;
+      width: 10px;
+      height: 10px;
       padding: 0;
 
       &::before {
