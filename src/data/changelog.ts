@@ -7,6 +7,11 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: '0.6.32',
+    date: '2026-12-18',
+    items: ['宽屏下关闭设置时，页面右移回原位和侧栏滑出改成同一刻开始、同样时长和曲线，两边一起走；侧栏还没滑到位就关时，从当前位置滑出，不再先跳到最终位置'],
+  },
+  {
     version: '0.6.31',
     date: '2026-12-18',
     items: [
