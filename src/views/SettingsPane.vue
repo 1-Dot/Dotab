@@ -733,7 +733,9 @@ const handleBgImageUpload = (event: Event, target: 'light' | 'dark' | 'both') =>
 // 现在先让侧栏停在屏幕外画好第一帧，确认画出来以后再开始滑；关闭也改成同样的动画，开始时间从真正画出第一帧算起。
 // 侧栏不能常驻 will-change / transform：里面的下拉列表是 position: fixed，会被它截住。
 const ENTER = { duration: 420, easing: 'cubic-bezier(0.17, 0.84, 0.44, 1)' }
-const LEAVE = { duration: 240, easing: 'cubic-bezier(0.9, 0.03, 0.69, 0.22)' }
+// 关闭：起步稍缓一点点，随即走掉大半，最后页面慢慢落回原位。
+// 以前是先慢后快（加速），页面要停在屏幕上，用加速曲线会先愣一下再猛地撞停
+const LEAVE = { duration: 300, easing: 'cubic-bezier(0.3, 0, 0, 1)' }
 const OFFSCREEN = 'translateX(calc(100% + 24px))'
 const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)')
 let motion: Animation[] = []
