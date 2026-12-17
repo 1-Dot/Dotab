@@ -1,6 +1,6 @@
 <template>
   <Teleport to="body">
-    <Transition :css="false" @enter="onEnter" @leave="onLeave" @enter-cancelled="stopMotion" @after-leave="onAfterLeave">
+    <Transition :css="false" @enter="onEnter" @leave="onLeave" @enter-cancelled="onEnterCancelled" @after-leave="onAfterLeave">
       <!-- 原生 <dialog> 充当遮罩：showModal() 把焦点困在侧栏里，背后的页面不能操作 -->
       <dialog v-if="uiStore.isSettingsModalOpen" ref="dialogRef" class="settings-layer" :class="{ 'is-aside': aside }"
         aria-label="设置" @click.self="close()" @cancel.prevent="close()" @close="onNativeClose">
@@ -665,18 +665,54 @@ const stopMotion = () => {
   motion = []
 }
 
+// 还没滑到位就关：Vue 会先取消滑入再开始滑出。先把侧栏定在当前位置，滑出才能从这里开始，而不是先跳回终点
+const onEnterCancelled = () => {
+  motion.forEach((a) => {
+    try {
+      a.commitStyles()
+    } catch {
+      // 元素不可见时 commitStyles 会报错，忽略即可
+    }
+  })
+  stopMotion()
+}
+
+// 关闭时页面右移回原位也用 JS 驱动，和侧栏滑出同一刻开始、同一时长和曲线。
+// 以前是删掉 settings-aside 后交给 #app 的 CSS 过渡（420ms 先快后慢），侧栏却是 240ms 先慢后快，两边对不上。
+let appShift: Animation | null = null
+
+const pageRoot = () => document.getElementById('app')
+
+// 关到一半又打开：把页面定在当前位置，交回 CSS 过渡从这里接着往左让
+const releasePage = () => {
+  const app = pageRoot()
+  if (appShift && app) {
+    try {
+      appShift.commitStyles()
+    } catch {
+      // 元素不可见时 commitStyles 会报错，直接回到终点即可
+    }
+    appShift.cancel()
+    void getComputedStyle(app).transform
+  }
+  appShift = null
+  if (app) app.style.transition = ''
+}
+
 const afterPaint = () =>
   new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve())))
 
 const onEnter = (el: Element, done: () => void) => {
   const dialog = el as HTMLDialogElement
   const pane = dialog.querySelector<HTMLElement>('.pane')
+  releasePage()
   if (!dialog.open) dialog.showModal()
   void nextTick(() => {
     moveIndicator(false)
     navRef.value?.querySelector<HTMLElement>('button.active')?.focus({ preventScroll: true })
   })
   if (!pane || reducedMotion.matches) {
+    pageRoot()?.style.removeProperty('transform')
     document.documentElement.classList.toggle('settings-aside', aside.value)
     done()
     return
@@ -690,6 +726,7 @@ const onEnter = (el: Element, done: () => void) => {
     pane.style.transform = ''
     dialog.style.backgroundColor = ''
     // 页面往左让位和侧栏滑入同一刻开始
+    pageRoot()?.style.removeProperty('transform')
     document.documentElement.classList.toggle('settings-aside', aside.value)
     const slide = pane.animate([{ transform: OFFSCREEN }, { transform: 'none' }], ENTER)
     motion = [slide, dialog.animate([{ backgroundColor: 'transparent' }, { backgroundColor: backdrop }], { duration: 300, easing: 'ease' })]
@@ -706,13 +743,30 @@ const onLeave = (el: Element, done: () => void) => {
   // 还没滑到位就关：从当前位置往回滑
   const from = pane ? getComputedStyle(pane).transform : 'none'
   const backdrop = getComputedStyle(dialog).backgroundColor
+  const app = pageRoot()
+  const pageFrom = app ? getComputedStyle(app).transform : 'none'
   stopMotion()
+  releasePage()
+  app?.style.removeProperty('transform')
   if (!pane || reducedMotion.matches) {
+    document.documentElement.classList.remove('settings-aside')
     done()
     return
   }
+  // 页面从当前位置回原位，关掉 #app 的 CSS 过渡，免得两套动画叠在一起
+  if (app && pageFrom !== 'none') app.style.transition = 'none'
+  document.documentElement.classList.remove('settings-aside')
   const slide = pane.animate([{ transform: from === 'none' ? 'none' : from }, { transform: OFFSCREEN }], { ...LEAVE, fill: 'forwards' })
   motion = [slide, dialog.animate([{ backgroundColor: backdrop }, { backgroundColor: 'transparent' }], { ...LEAVE, fill: 'forwards' })]
+  if (app && pageFrom !== 'none') {
+    const shift = app.animate([{ transform: pageFrom }, { transform: 'none' }], LEAVE)
+    appShift = shift
+    shift.finished.then(() => {
+      if (appShift !== shift) return
+      appShift = null
+      app.style.transition = ''
+    }, () => {})
+  }
   slide.finished.then(() => {
     motion = []
     done()
@@ -731,9 +785,7 @@ watch(
       aside.value = WIDE.matches
       fillForm()
       readUnreadToggles()
-      // settings-aside（页面左移让位）在 onEnter 里、侧栏真正开始滑的那一刻再加
-    } else {
-      document.documentElement.classList.remove('settings-aside')
+      // settings-aside（页面左移让位）在 onEnter 里、侧栏真正开始滑的那一刻再加，在 onLeave 里和侧栏滑出同一刻去掉
     }
   },
 )
@@ -785,6 +837,8 @@ onUnmounted(() => {
   stopFlush()
   window.removeEventListener('keydown', onKeydown)
   WIDE.removeEventListener('change', onWideChange)
+  releasePage()
+  pageRoot()?.style.removeProperty('transform')
   document.documentElement.classList.remove('settings-aside')
 })
 
