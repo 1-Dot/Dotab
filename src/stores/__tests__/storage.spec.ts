@@ -22,6 +22,7 @@ describe('loading saved settings', () => {
       avatarUrl: '/images/avatar.png',
       backgroundLight: { type: 'default', value: '' },
       backgroundDark: { type: 'default', value: '' },
+      backgroundOverlay: true,
       themeMode: 'system',
       accent: 'default',
       entranceAnimation: true,

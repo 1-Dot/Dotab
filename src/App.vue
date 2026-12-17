@@ -53,6 +53,8 @@
     <ReadLaterShelf :link-dragging="linkDragging" :over="shelfOver" />
 
     <ToastHost />
+
+    <PageBackdrop />
   </div>
 </template>
 
@@ -65,6 +67,7 @@ import AddShortcutButton from './components/AddShortcutButton.vue'
 import ModalDialog from './components/ModalDialog.vue'
 import ContextMenu from './components/ContextMenu.vue'
 import ToastHost from './components/ToastHost.vue'
+import PageBackdrop from './components/PageBackdrop.vue'
 import ReadLaterShelf from './components/ReadLaterShelf.vue'
 import { stripTracking } from './utils/cleanUrl'
 import { pinForLeave } from './utils/pinLeave'

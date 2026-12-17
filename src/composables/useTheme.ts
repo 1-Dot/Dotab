@@ -14,10 +14,9 @@ export function applyThemeHint() {
   if (mode === 'light' || mode === 'dark') document.documentElement.dataset.theme = mode
 }
 
-// 深浅色和强调色
-export function useTheme() {
+// 现在是不是深色（跟随系统时看系统设置）
+export function useIsDark() {
   const settingsStore = useSettingsStore()
-
   const mql = window.matchMedia('(prefers-color-scheme: dark)')
   const systemDark = ref(mql.matches)
   const onChange = (e: MediaQueryListEvent) => {
@@ -25,12 +24,18 @@ export function useTheme() {
   }
   onMounted(() => mql.addEventListener('change', onChange))
   onUnmounted(() => mql.removeEventListener('change', onChange))
+  return computed(() =>
+    settingsStore.themeMode === 'system' ? systemDark.value : settingsStore.themeMode === 'dark',
+  )
+}
+
+// 深浅色和强调色
+export function useTheme() {
+  const settingsStore = useSettingsStore()
 
   const themeMode = computed(() => settingsStore.themeMode)
   const accent = computed(() => settingsStore.accent)
-  const isDark = computed(() =>
-    themeMode.value === 'system' ? systemDark.value : themeMode.value === 'dark',
-  )
+  const isDark = useIsDark()
 
   // 跟随背景：用当前深浅色对应的那张背景取色
   useAutoAccent(

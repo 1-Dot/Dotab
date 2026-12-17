@@ -66,6 +66,8 @@ export interface SettingsState {
   avatarUrl: string
   backgroundLight: BackgroundSetting
   backgroundDark: BackgroundSetting
+  // 背景图上加原设计稿的叠加层（上浅下透的渐变 + 渐进模糊），默认打开
+  backgroundOverlay: boolean
   themeMode: ThemeMode
   accent: string
   entranceAnimation: boolean
@@ -110,6 +112,7 @@ export const parseSettings = (raw: unknown): SettingsState => {
     avatarUrl: typeof parsed.avatarUrl === 'string' ? parsed.avatarUrl : DEFAULT_AVATAR,
     backgroundLight: parseBackground(parsed.backgroundLight) ?? defaultBackground(),
     backgroundDark: parseBackground(parsed.backgroundDark) ?? defaultBackground(),
+    backgroundOverlay: parsed.backgroundOverlay !== false,
     themeMode: isThemeMode(parsed.themeMode) ? parsed.themeMode : 'system',
     accent: isAccentId(parsed.accent) ? parsed.accent : DEFAULT_ACCENT,
     entranceAnimation: typeof parsed.entranceAnimation === 'boolean' ? parsed.entranceAnimation : true,

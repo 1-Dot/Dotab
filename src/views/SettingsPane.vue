@@ -199,6 +199,15 @@
                     </button>
                   </div>
 
+                  <div v-if="form.bgType === 'image' || form.bgType === 'online'" class="settings-section">
+                    <label class="check-row">
+                      <input v-model="form.backgroundOverlay" type="checkbox" class="check-input" />
+                      <span class="check-box" aria-hidden="true"><FluentIcon name="checkmark" :size="12" filled /></span>
+                      <span>柔化背景图</span>
+                    </label>
+                    <p v-if="form.backgroundOverlay" class="section-note">图上盖一层上浓下淡的半透明底色，并且从上往下由糊到清，文字和图标更好认。</p>
+                  </div>
+
                   <button v-if="form.bgType !== 'default'" type="button" class="btn btn--secondary bg-reset-btn"
                     @click="form.bgType = 'default'">
                     <FluentIcon name="arrow_clockwise" :size="20" /> 重置背景
@@ -533,6 +542,7 @@ const form = reactive({
   openAnimation: 'off' as OpenAnimation,
   focusSearchOnOpen: false,
   switchToOpenTab: true,
+  backgroundOverlay: true,
   suggest: defaultSuggest() as SuggestSettings,
   bgType: 'default' as BgFormType,
   bgOnline: 'bing' as OnlineSource,
@@ -561,6 +571,7 @@ const fillForm = () => {
     openAnimation: s.openAnimation,
     focusSearchOnOpen: s.focusSearchOnOpen,
     switchToOpenTab: s.switchToOpenTab,
+    backgroundOverlay: s.backgroundOverlay,
     suggest: { ...s.suggest },
     bgType: type,
     bgOnline: stored === 'spotlight' ? 'spotlight' : 'bing',
@@ -649,6 +660,7 @@ const buildPatch = (): Partial<SettingsState> => {
     openAnimation: form.openAnimation,
     focusSearchOnOpen: form.focusSearchOnOpen,
     switchToOpenTab: form.switchToOpenTab,
+    backgroundOverlay: form.backgroundOverlay,
     suggest: { ...form.suggest },
     ...backgrounds(),
   }
