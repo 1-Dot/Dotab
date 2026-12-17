@@ -1,18 +1,26 @@
 <template>
   <div v-if="visible" class="context-menu context-menu-content" :style="{ top: `${y}px`, left: `${x}px` }" @click.stop>
     <!-- 每一项的 li 是点击范围，铺满到相邻项和菜单边缘，中间不留缝；看得见的高亮、按下缩放都画在里面的 .mi 上，外观和以前一样 -->
-    <ul v-if="shortcut">
-      <!-- 副链接：直接去这个网站的子页面。Ctrl 或中键点击在新标签页打开 -->
-      <li v-for="link in subLinks" :key="link.url" class="sub-link" :title="link.url"
-        @click="(e: MouseEvent) => emit('open', link.url, e.ctrlKey || e.metaKey || e.shiftKey)"
-        @auxclick="(e: MouseEvent) => e.button === 1 && emit('open', link.url, true)"><span class="mi"><SubLinkIcon :name="subLinkIcon(link)" /><span class="sub-link-name">{{ link.name }}</span></span></li>
-      <hr v-if="subLinks.length">
-      <li v-if="isSearchable" @click="emit('search', shortcut)"><span class="mi"><FluentIcon name="search" :size="20" />搜索</span></li>
-      <hr v-if="isSearchable">
-      <li @click="emit('edit', shortcut)"><span class="mi"><FluentIcon name="edit" :size="20" />编辑</span></li>
-      <li @click="emit('subLinks', shortcut)"><span class="mi"><FluentIcon name="link" :size="20" />子页面</span></li>
-      <li @click="emit('delete', shortcut)"><span class="mi"><FluentIcon name="delete" :size="20" />删除</span></li>
-    </ul>
+    <template v-if="shortcut">
+      <!-- 编辑、子页面、删除这几个不常用的操作排成一排图标（Win11 那样），放在离鼠标远的那一头：
+           菜单往下开时在最下面，贴着屏幕底边往上翻开时在最上面 -->
+      <template v-for="(part, i) in parts" :key="part">
+        <hr v-if="i > 0">
+        <ul v-if="part === 'list'">
+          <!-- 副链接：直接去这个网站的子页面。Ctrl 或中键点击在新标签页打开 -->
+          <li v-for="link in subLinks" :key="link.url" class="sub-link" :title="link.url"
+            @click="(e: MouseEvent) => emit('open', link.url, e.ctrlKey || e.metaKey || e.shiftKey)"
+            @auxclick="(e: MouseEvent) => e.button === 1 && emit('open', link.url, true)"><span class="mi"><SubLinkIcon :name="subLinkIcon(link)" /><span class="sub-link-name">{{ link.name }}</span></span></li>
+          <hr v-if="subLinks.length && isSearchable">
+          <li v-if="isSearchable" @click="emit('search', shortcut)"><span class="mi"><FluentIcon name="search" :size="20" />搜索</span></li>
+        </ul>
+        <ul v-else class="action-row">
+          <li title="编辑" aria-label="编辑" @click="emit('edit', shortcut)"><span class="mi"><FluentIcon name="edit" :size="20" /></span></li>
+          <li title="子页面" aria-label="子页面" @click="emit('subLinks', shortcut)"><span class="mi"><FluentIcon name="link" :size="20" /></span></li>
+          <li title="删除" aria-label="删除" @click="emit('delete', shortcut)"><span class="mi"><FluentIcon name="delete" :size="20" /></span></li>
+        </ul>
+      </template>
+    </template>
     <!-- 在空白处右键 -->
     <ul v-else>
       <li @click="emit('add')"><span class="mi"><FluentIcon name="add" :size="20" />添加快捷方式</span></li>
@@ -36,6 +44,8 @@ const props = defineProps<{
   x: number
   y: number
   shortcut: Shortcut | null
+  // 菜单贴着屏幕底边、改成在鼠标上方打开
+  flipUp?: boolean
 }>()
 
 const emit = defineEmits<{
@@ -55,6 +65,12 @@ const subLinks = computed(() => (props.shortcut ? subLinksOf(props.shortcut).sli
 const isSearchable = computed(() => {
   if (!props.shortcut) return false
   return !!findSiteSearchPattern(props.shortcut.url)
+})
+
+// 列表（副链接、搜索）和图标排的先后：图标排总在离鼠标远的一头；没有列表时只有图标排
+const parts = computed(() => {
+  if (!subLinks.value.length && !isSearchable.value) return ['row']
+  return props.flipUp ? ['row', 'list'] : ['list', 'row']
 })
 </script>
 
@@ -106,8 +122,45 @@ const isSearchable = computed(() => {
     }
   }
 
-  hr + li {
+  hr + li,
+  hr + ul > li:first-child {
     padding-top: 4.25px;
+  }
+
+  ul:has(+ hr) > li:last-child {
+    padding-bottom: 4.25px;
+  }
+
+  // 图标排：三个按钮平分一行，按钮之间、和菜单边缘之间同样没有点不到的缝（看得见的间距 2px，和上下项之间一样）
+  .action-row {
+    display: flex;
+
+    > li {
+      flex: 1 1 0;
+      min-width: 0;
+      padding: 4px 1px;
+
+      &:first-child {
+        padding-left: 4px;
+      }
+
+      &:last-child {
+        padding-right: 4px;
+      }
+    }
+
+    .mi {
+      justify-content: center;
+      padding: 8px 12px;
+    }
+  }
+
+  hr + .action-row > li {
+    padding-top: 4.25px;
+  }
+
+  .action-row:has(+ hr) > li {
+    padding-bottom: 4.25px;
   }
 
   .mi {

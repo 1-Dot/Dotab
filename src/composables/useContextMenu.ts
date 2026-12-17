@@ -5,6 +5,8 @@ interface ContextMenuState<T> {
   x: number
   y: number
   shortcut: T | null
+  // 下方放不下、改在鼠标上方打开
+  flipUp: boolean
 }
 
 export function useContextMenu<T>() {
@@ -13,11 +15,47 @@ export function useContextMenu<T>() {
     x: 0,
     y: 0,
     shortcut: null, // Initializing with null for T | null is correct
+    flipUp: false,
   })
+
+  // 靠近屏幕边缘和角落时不让菜单溢出：右边放不下就翻到鼠标左边，下面放不下就翻到鼠标上方，
+  // 翻过去也放不下就贴着屏幕边挪进来。在播放打开动画之前定好位置，动画本身不变。
+  const EDGE_MARGIN = 8
+  const placeWithinViewport = (el: HTMLElement, cx: number, cy: number) => {
+    // 先挪到左上角再量：贴着右边时可用宽度不够，菜单会被挤窄、文字折行，量出来的尺寸不对
+    el.style.left = '0px'
+    el.style.top = '0px'
+    const w = el.offsetWidth
+    const h = el.offsetHeight
+    const vw = window.innerWidth
+    const vh = window.innerHeight
+    let x = cx + 1
+    let y = cy + 1
+    let flipUp = false
+    if (x + w > vw - EDGE_MARGIN) {
+      x = cx - 1 - w >= EDGE_MARGIN ? cx - 1 - w : vw - EDGE_MARGIN - w
+    }
+    if (y + h > vh - EDGE_MARGIN) {
+      if (cy - 1 - h >= EDGE_MARGIN) {
+        y = cy - 1 - h
+        flipUp = true
+      } else {
+        y = vh - EDGE_MARGIN - h
+      }
+    }
+    x = Math.max(EDGE_MARGIN, x)
+    y = Math.max(EDGE_MARGIN, y)
+    contextMenu.x = x
+    contextMenu.y = y
+    contextMenu.flipUp = flipUp
+    el.style.left = `${x}px`
+    el.style.top = `${y}px`
+  }
 
   const openContextMenu = (event: MouseEvent, item: T) => {
     contextMenu.x = event.clientX + 1;
     contextMenu.y = event.clientY + 1;
+    contextMenu.flipUp = false;
     contextMenu.visible = true;
     contextMenu.shortcut = item as UnwrapRef<T>;
 
@@ -60,6 +98,8 @@ export function useContextMenu<T>() {
     nextTick(() => {
       const contextMenuElement = document.querySelector('.context-menu-content') as HTMLElement;
       if (contextMenuElement) {
+        placeWithinViewport(contextMenuElement, event.clientX, event.clientY);
+
         const bezierP1x = 0.17;
         const bezierP1y = 0.84;
         const bezierP2x = 0.44;
@@ -203,6 +243,14 @@ export function useContextMenu<T>() {
   const closeContextMenu = () => {
     contextMenu.visible = false
     contextMenu.shortcut = null
+  }
+
+  // Esc 关闭菜单；菜单开着时这次 Esc 只关菜单，不再传给搜索框、对话框等
+  const handleKeyDown = (event: KeyboardEvent) => {
+    if (event.key !== 'Escape' || !contextMenu.visible) return
+    event.preventDefault()
+    event.stopImmediatePropagation()
+    closeContextMenu()
   }
 
   const handleClickOutside = (event: MouseEvent) => {
@@ -361,6 +409,7 @@ export function useContextMenu<T>() {
     window.addEventListener('mousedown', handleRightMouseDown)
     window.addEventListener('mousemove', handleRightMouseMove, true)
     window.addEventListener('mouseup', handleRightMouseUp, true)
+    window.addEventListener('keydown', handleKeyDown, true)
   })
 
   onUnmounted(() => {
@@ -369,6 +418,7 @@ export function useContextMenu<T>() {
     window.removeEventListener('mousedown', handleRightMouseDown)
     window.removeEventListener('mousemove', handleRightMouseMove, true)
     window.removeEventListener('mouseup', handleRightMouseUp, true)
+    window.removeEventListener('keydown', handleKeyDown, true)
   })
 
   return {

@@ -31,7 +31,7 @@
     </ModalDialog>
 
     <ContextMenu v-if="contextMenu.visible" :visible="contextMenu.visible" :x="contextMenu.x" :y="contextMenu.y"
-      :shortcut="contextMenu.shortcut" @close="closeContextMenu" @edit="handleEditShortcut"
+      :shortcut="contextMenu.shortcut" :flip-up="contextMenu.flipUp" @close="closeContextMenu" @edit="handleEditShortcut"
       @delete="handleDeleteShortcut" @search="handleSearchShortcut" @sub-links="handleSubLinks"
       @open="handleOpenSubLink" @add="handleBlankAdd"
       @settings="handleBlankSettings" />
