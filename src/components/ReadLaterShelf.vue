@@ -1,7 +1,7 @@
 <template>
   <!-- 稍后读架：一直贴在页面底部，空的时候藏起来，拖着链接时出现落点 -->
   <Transition name="shelf">
-    <div v-if="visible" class="read-later" :class="{ 'is-dragging': linkDragging, 'is-over': over }" role="region"
+    <div v-if="visible" class="read-later no-select" :class="{ 'is-dragging': linkDragging, 'is-over': over }" role="region"
       aria-label="稍后读">
       <TransitionGroup ref="listRef" tag="div" name="rl" class="rl-list" @before-leave="pinForLeave"
         @wheel="onWheel">

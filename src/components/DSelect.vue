@@ -128,7 +128,7 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <div class="d-select">
+  <div class="d-select no-select">
     <button ref="buttonRef" type="button" class="d-select-button" :class="{ 'is-open': open }" role="combobox"
       aria-haspopup="listbox" :aria-expanded="open" :aria-controls="id" :aria-label="ariaLabel"
       :aria-activedescendant="open ? `${id}-${active}` : undefined" @click="open ? hide() : show()"

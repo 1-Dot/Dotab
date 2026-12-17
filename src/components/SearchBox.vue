@@ -2,7 +2,7 @@
   <div ref="wrapperRef" class="search-box-wrapper" @dragover.prevent="handleDragOver" @dragleave="handleDragLeave" @drop="handleDrop"
     :class="{ 'drag-over': isDragOver || uiStore.shortcutDragOverSearch, 'has-popup': listVisible || jsonVisible }">
     <Transition name="chip-pop">
-      <div v-if="uiStore.siteSearchContext" ref="chipRef" class="site-search-chip" @click="uiStore.clearSiteSearch()">
+      <div v-if="uiStore.siteSearchContext" ref="chipRef" class="site-search-chip no-select" @click="uiStore.clearSiteSearch()">
         <span class="chip-label">{{ uiStore.siteSearchContext.name }}</span>
         <FluentIcon name="dismiss" :size="12" class="chip-close" />
       </div>

@@ -1,7 +1,7 @@
 <template>
   <Teleport to="body">
     <Transition name="toast" mode="out-in" @enter="showInTopLayer">
-      <div v-if="toast" :key="toast.id" class="toast" popover="manual" role="status"
+      <div v-if="toast" :key="toast.id" class="toast no-select" popover="manual" role="status"
         aria-live="polite" @mouseenter="pauseTimer" @mouseleave="resumeTimer">
         <span class="toast-message">{{ toast.message }}</span>
         <button v-if="toast.secondaryLabel" type="button" class="toast-action" @click="runAction(true)">

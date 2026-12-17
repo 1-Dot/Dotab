@@ -1,5 +1,5 @@
 <template>
-  <div v-if="visible" class="context-menu context-menu-content" :style="{ top: `${y}px`, left: `${x}px` }" @click.stop>
+  <div v-if="visible" class="context-menu context-menu-content no-select" :style="{ top: `${y}px`, left: `${x}px` }" @click.stop>
     <!-- 每一项的 li 是点击范围，铺满到相邻项和菜单边缘，中间不留缝；看得见的高亮、按下缩放都画在里面的 .mi 上，外观和以前一样 -->
     <template v-if="shortcut">
       <!-- 编辑、子页面、删除这几个不常用的操作排成一排图标（Win11 那样），放在离鼠标远的那一头：

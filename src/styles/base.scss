@@ -57,6 +57,51 @@ body {
   user-select: none; // 禁止文本选择
 }
 
+// 自己做的界面控件一律不让选中文字：按钮、菜单项、复选框行、单选组、下拉框和选项、标签芯片……
+// 设置页正文区可以选字，在那里拖着选说明文字划过控件时，控件上的字也不会被带进去。
+// 用 :where 不加优先级，组件里真要放开的可以自己覆盖。新做的控件用 button / label / role，或者加 .no-select
+:where(
+  button,
+  select,
+  summary,
+  label,
+  [role='button'],
+  [role='menu'],
+  [role='menuitem'],
+  [role='menuitemcheckbox'],
+  [role='menuitemradio'],
+  [role='listbox'],
+  [role='option'],
+  [role='combobox'],
+  [role='radiogroup'],
+  [role='radio'],
+  [role='switch'],
+  [role='checkbox'],
+  [role='tablist'],
+  [role='tab'],
+  [role='slider'],
+  .btn,
+  .no-select
+) {
+  -webkit-user-select: none;
+  user-select: none;
+}
+
+// 控件里的图片也不能被拖出去（拖拽排序用的是外层元素，不受影响）
+:where(button, label, [role='button'], [role='menuitem'], [role='option'], .btn, .no-select) :where(img) {
+  -webkit-user-drag: none;
+}
+
+// 输入框、文本框照常能选字，不管外面套的是什么
+:where(
+  input:not([type='checkbox'], [type='radio'], [type='range'], [type='color'], [type='file'], [type='button'], [type='submit'], [type='reset']),
+  textarea,
+  [contenteditable]:not([contenteditable='false'])
+) {
+  -webkit-user-select: text;
+  user-select: text;
+}
+
 #app {
   width: 100%;
   box-sizing: border-box;

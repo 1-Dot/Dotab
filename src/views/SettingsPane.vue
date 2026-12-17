@@ -25,7 +25,7 @@
                   <h3>个人</h3>
                   <div class="settings-section">
                     <div class="avatar-section">
-                      <img :src="form.avatarUrl" alt="头像" class="avatar-preview" />
+                      <img :src="form.avatarUrl" alt="头像" class="avatar-preview" draggable="false" />
                       <div class="avatar-actions">
                         <label class="btn btn--secondary">
                           <FluentIcon name="arrow_upload" :size="20" /> 更换头像
@@ -169,7 +169,7 @@
                           <input type="file" accept="image/*" class="visually-hidden-input"
                             @change="(e) => handleBgImageUpload(e, slot.target)" />
                         </label>
-                        <img v-if="slot.value" :src="slot.value" alt="" class="bg-image-preview" />
+                        <img v-if="slot.value" :src="slot.value" alt="" class="bg-image-preview" draggable="false" />
                       </div>
                     </div>
                   </div>

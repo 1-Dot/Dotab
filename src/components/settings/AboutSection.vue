@@ -1,7 +1,7 @@
 <template>
   <div class="about">
     <div class="about-head">
-      <img src="/images/icon128.png" alt="" class="about-logo" />
+      <img src="/images/icon128.png" alt="" class="about-logo" draggable="false" />
       <div class="about-title">
         <span class="about-name">Dotab</span>
         <span class="about-version">版本 {{ version }}</span>
