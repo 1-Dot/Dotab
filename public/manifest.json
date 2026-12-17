@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Dotab",
-  "version": "0.6.26",
+  "version": "0.6.27",
   "description": "A minimalist new tab page, infused with a touch of 1Dot’s personal flair",
   "key": "MIIBJDANBgkqhkiG9w0BAQEFAAOCAREAMIIBDAKCAQEAzlkVNPdVjIXkml0DFjRj0rMA7qGNy50Ah7CPpdqMwmclUTBjYyn2YaLfc0waEqE+//pPdxP4cxgAXCTFaDashhKm8YM21AeGzuaHcJJDkSimC4HjxGXeofvKm+9Oj3koZA3obymbgnbPGq23RGfmXLEmVg4hfmHWA2RXZmiPQaI29rPEWbc/154cksMG8+YYDj//tZ4bhAEXDZZw9hcbZ2PBRbeEmj9UezAdFMMmezJPKoDCIbqW/AkqBWmhdDmrAkXW98c7Y62xoZGLKpFVXnKvku07n1G0owKaR3gxFfgtJfLAxublbVwMeqzjiaopLJBdXUS49mNxayLXqbbwwwIFATDffAs=",
   "icons": {

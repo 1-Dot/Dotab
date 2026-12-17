@@ -25,8 +25,13 @@ export function useContextMenu<T>() {
     // 先挪到左上角再量：贴着右边时可用宽度不够，菜单会被挤窄、文字折行，量出来的尺寸不对
     el.style.left = '0px'
     el.style.top = '0px'
-    const w = el.offsetWidth
+    el.style.width = ''
+    const rect = el.getBoundingClientRect()
+    const w = rect.width
     const h = el.offsetHeight
+    // 量好就把宽度定住：按下某一项时的缩放效果（外边距收放）会改变它撑开的宽度，
+    // 不定住的话整个菜单会跟着窄 4px、其他项一起挪动
+    el.style.width = `${w}px`
     const vw = window.innerWidth
     const vh = window.innerHeight
     let x = cx + 1

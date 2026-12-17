@@ -7,6 +7,11 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: '0.6.27',
+    date: '2026-12-18',
+    items: ['右键菜单按住某一项时菜单不再变窄 4px：以前按住图标排的按钮或最宽的那一项，整个菜单会跟着收一下、其他项一起挪动'],
+  },
+  {
     version: '0.6.26',
     date: '2026-12-18',
     items: [
