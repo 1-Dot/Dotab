@@ -60,10 +60,11 @@ export async function accentFromBackground(bg: BackgroundSetting): Promise<Accen
 }
 
 // enabled 为真时，背景一变就重新取色。没有背景时是 null，页面用默认蓝
-export function useAutoAccent(enabled: Ref<boolean>, background: Ref<BackgroundSetting>) {
+// key：同一张图换了地址（比如每次打开都是新的 blob: 地址）也能认出来，不用重新取色
+export function useAutoAccent(enabled: Ref<boolean>, background: Ref<BackgroundSetting & { key?: string }>) {
   let run = 0
   watch(
-    [enabled, () => background.value.type, () => background.value.value],
+    [enabled, () => background.value.type, () => background.value.value, () => background.value.key],
     async () => {
       const current = ++run
       if (!enabled.value) return
@@ -72,7 +73,7 @@ export function useAutoAccent(enabled: Ref<boolean>, background: Ref<BackgroundS
         autoAccent.value = null
         return
       }
-      const key = `${bg.type}:${sourceKey(bg.value)}`
+      const key = bg.key ?? `${bg.type}:${sourceKey(bg.value)}`
       const cached = readCache()
       if (cached?.key === key) {
         autoAccent.value = { light: cached.light, dark: cached.dark }

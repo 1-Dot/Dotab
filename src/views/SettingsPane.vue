@@ -174,6 +174,31 @@
                     </div>
                   </div>
 
+                  <div v-if="form.bgType === 'online'" class="settings-section">
+                    <span class="section-label">来源</span>
+                    <div class="segmented" role="radiogroup" aria-label="在线壁纸来源">
+                      <button v-for="opt in ONLINE_SOURCES" :key="opt.value" type="button" role="radio"
+                        :aria-checked="form.bgOnline === opt.value" :class="{ active: form.bgOnline === opt.value }"
+                        @click="pickOnlineSource(opt.value)">{{ opt.label }}</button>
+                    </div>
+                    <p class="section-note">{{ onlineNote }}</p>
+                    <div v-if="onlinePreview" class="bg-online-card">
+                      <img :src="onlinePreview.src" alt="" class="bg-online-preview" />
+                      <div class="bg-online-info">
+                        <span v-if="onlinePreview.title" class="bg-online-title">{{ onlinePreview.title }}</span>
+                        <span v-if="onlinePreview.copyright" class="bg-online-copyright">{{ onlinePreview.copyright }}</span>
+                        <a v-if="onlinePreview.link" :href="onlinePreview.link" target="_blank" rel="noopener noreferrer"
+                          class="bg-online-link">了解这张图</a>
+                      </div>
+                    </div>
+                    <p v-else class="section-note">正在取图…</p>
+                    <p v-if="onlinePreview?.fallback" class="section-note">Windows 聚焦暂时没拿到图，先显示必应每日壁纸，过一会儿会再试。</p>
+                    <button v-if="form.bgOnline === 'spotlight' && onlinePreview && !onlinePreview.fallback" type="button"
+                      class="btn btn--secondary bg-online-next" @click="askWallpaper('next')">
+                      <FluentIcon name="arrow_shuffle" :size="20" /> 换一张
+                    </button>
+                  </div>
+
                   <button v-if="form.bgType !== 'default'" type="button" class="btn btn--secondary bg-reset-btn"
                     @click="form.bgType = 'default'">
                     <FluentIcon name="arrow_clockwise" :size="20" /> 重置背景
@@ -277,7 +302,6 @@ import {
   useSettingsStore,
   DEFAULT_AVATAR,
   DEFAULT_GREETING,
-  type BackgroundSetting,
   type SettingsState,
   type OpenAnimation,
   type SuggestSettings,
@@ -300,6 +324,8 @@ import { backupFileName, createBackup, parseBackup, type BackupFile } from '../u
 import { BILI_ORIGINS } from '../model/biliUnread'
 import { SITES } from '../model/siteUnread'
 import { BILI_NOTIFY_KEY } from '../data/storageKeys'
+import { SPOTLIGHT_ORIGINS } from '../model/wallpaper'
+import { askWallpaper, shownWallpaper } from '../wallpaper/page'
 
 const uiStore = useUiStore()
 const settingsStore = useSettingsStore()
@@ -326,10 +352,17 @@ const OPEN_ANIMATIONS: { value: OpenAnimation; label: string }[] = [
   { value: 'fade', label: '放大淡出' },
   { value: 'grow', label: '展开成页面' },
 ]
-const BG_TYPES: { value: BackgroundSetting['type']; label: string }[] = [
+type BgFormType = 'default' | 'color' | 'image' | 'online'
+type OnlineSource = 'bing' | 'spotlight'
+const BG_TYPES: { value: BgFormType; label: string }[] = [
   { value: 'default', label: '默认' },
   { value: 'color', label: '纯色' },
   { value: 'image', label: '图片' },
+  { value: 'online', label: '在线壁纸' },
+]
+const ONLINE_SOURCES: { value: OnlineSource; label: string }[] = [
+  { value: 'bing', label: '必应每日壁纸' },
+  { value: 'spotlight', label: 'Windows 聚焦' },
 ]
 // 联想来源选“跟随”时，括号里写猜到的是哪个
 const detectedEngine = ref<EngineId | null>(null)
@@ -501,7 +534,8 @@ const form = reactive({
   focusSearchOnOpen: false,
   switchToOpenTab: true,
   suggest: defaultSuggest() as SuggestSettings,
-  bgType: 'default' as BackgroundSetting['type'],
+  bgType: 'default' as BgFormType,
+  bgOnline: 'bing' as OnlineSource,
   bgLight: DEFAULT_LIGHT_COLOR,
   bgDark: DEFAULT_DARK_COLOR,
   bgImageLight: '',
@@ -515,8 +549,9 @@ let before: SettingsState | null = null
 const fillForm = () => {
   tracking = false
   const s = settingsStore
-  const type =
+  const stored =
     s.backgroundLight.type !== 'default' ? s.backgroundLight.type : s.backgroundDark.type
+  const type: BgFormType = stored === 'bing' || stored === 'spotlight' ? 'online' : stored
   Object.assign(form, {
     greeting: s.greetingMessage,
     avatarUrl: s.avatarUrl,
@@ -528,6 +563,7 @@ const fillForm = () => {
     switchToOpenTab: s.switchToOpenTab,
     suggest: { ...s.suggest },
     bgType: type,
+    bgOnline: stored === 'spotlight' ? 'spotlight' : 'bing',
     bgLight: type === 'color' && isColor(s.backgroundLight.value) ? s.backgroundLight.value : DEFAULT_LIGHT_COLOR,
     bgDark: type === 'color' && isColor(s.backgroundDark.value) ? s.backgroundDark.value : DEFAULT_DARK_COLOR,
     bgImageLight: type === 'image' ? s.backgroundLight.value : '',
@@ -556,8 +592,50 @@ const backgrounds = (): Pick<SettingsState, 'backgroundLight' | 'backgroundDark'
       backgroundDark: dark ? { type: 'image', value: dark } : { type: 'default', value: '' },
     }
   }
+  if (form.bgType === 'online') {
+    return {
+      backgroundLight: { type: form.bgOnline, value: '' },
+      backgroundDark: { type: form.bgOnline, value: '' },
+    }
+  }
   return { backgroundLight: { type: 'default', value: '' }, backgroundDark: { type: 'default', value: '' } }
 }
+
+// --- 在线壁纸 ---
+// 必应用的 www.bing.com 本来就有权限；聚焦要先向 Chrome 要那几个网站的权限（会弹一次授权框）
+const pickOnlineSource = (source: OnlineSource) => {
+  if (source === form.bgOnline) return
+  const permissions = extensionApi()?.permissions
+  if (source === 'bing' || !permissions) {
+    form.bgOnline = source
+    return
+  }
+  // 要在这次点击里直接调用，Chrome 才肯弹授权框
+  permissions
+    .request({ origins: SPOTLIGHT_ORIGINS })
+    .then((granted) => {
+      if (granted) form.bgOnline = 'spotlight'
+      else toastStore.show('没有拿到访问 Windows 聚焦的权限，还用必应每日壁纸')
+    })
+    .catch(() => undefined)
+}
+
+const onlineNote = computed(() =>
+  form.bgOnline === 'bing'
+    ? '每天一张，跟必应首页同步，取 4K 原图后缩到你的屏幕大小存在这台电脑上，打开新标签页不用等网络。'
+    : '每次打开新标签页换一张，是 Windows 锁屏和桌面“Windows 聚焦”用的图库。这个接口微软没有公开，偶尔拿不到图时先显示必应每日壁纸。',
+)
+
+// 预览这一页正在显示的那张
+const onlinePreview = computed(() => {
+  const shown = shownWallpaper.value
+  if (!shown) return null
+  const entry = shown.entry
+  // 显示的要和选的来源对得上（选聚焦时，拿不到图用的必应替补也算）
+  const matches =
+    form.bgOnline === 'bing' ? entry.source === 'bing' && !entry.fallback : entry.source === 'spotlight' || entry.fallback
+  return matches ? { src: shown.src, ...entry } : null
+})
 
 const buildPatch = (): Partial<SettingsState> => {
   const greeting = form.greeting.trim()
@@ -1480,6 +1558,60 @@ label.btn {
   border-radius: 10px;
   corner-shape: superellipse(1.5);
   object-fit: cover;
+}
+
+.bg-online-card {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: 12px;
+}
+
+.bg-online-preview {
+  width: 100%;
+  aspect-ratio: 16 / 9;
+  border-radius: 10px;
+  corner-shape: superellipse(1.5);
+  object-fit: cover;
+}
+
+.bg-online-info {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  font-size: 12.5px;
+  line-height: 1.5;
+}
+
+.bg-online-title {
+  color: var(--text-primary-color);
+  font-weight: 600;
+}
+
+.bg-online-copyright {
+  color: var(--text-secondary-color);
+}
+
+.bg-online-link {
+  align-self: flex-start;
+  color: var(--accent-color);
+  text-decoration: none;
+
+  &:hover {
+    text-decoration: underline;
+  }
+}
+
+.bg-online-next {
+  margin-top: 12px;
+  height: 34px;
+  padding: 6px 14px;
+  font-size: 12px;
+
+  &:active {
+    height: 32px;
+  }
 }
 
 .bg-reset-btn {

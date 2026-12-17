@@ -9,6 +9,7 @@ import * as sync from './sync/engine'
 import { registerBiliPolling } from './bili/poll'
 import { registerYoutubePolling } from './notify/youtube'
 import { registerGithubPolling } from './notify/github'
+import { registerWallpaper } from './wallpaper/fetcher'
 
 const MENU_ID = 'dotab-add'
 // 和 stores/readLater.ts 的 MAX_ITEMS 一样
@@ -161,3 +162,6 @@ registerBiliPolling()
 // YouTube、GitHub 也一样，各自一个开关
 registerYoutubePolling()
 registerGithubPolling()
+
+// --- 在线壁纸（设置 → 背景 → 在线壁纸）：必应每天一张，Windows 聚焦每次打开换一张 ---
+registerWallpaper()

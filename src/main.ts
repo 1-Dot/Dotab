@@ -10,6 +10,9 @@ import { STORAGE_KEY as READ_LATER_KEY } from './stores/readLater'
 import { PICKS_KEY } from './utils/suggest/picks'
 import { applyThemeHint } from './composables/useTheme'
 import { takeFocusFromOmnibox } from './utils/focusTakeover'
+import { WALLPAPER_KEY } from './data/storageKeys'
+import { loadWallpaper } from './wallpaper/page'
+import { isOnlineBackground } from './model/settings'
 
 applyThemeHint()
 
@@ -18,8 +21,17 @@ const app = createApp(App)
 app.use(createPinia())
 
 // 先把保存的数据读出来再显示页面。打开了“光标进搜索框”时，可能换到一个新的标签页，这一页就不显示了
-initStorage([SETTINGS_KEY, SHORTCUTS_KEY, READ_LATER_KEY, PICKS_KEY])
-  .then(() => takeFocusFromOmnibox(loadSettings().focusSearchOnOpen))
+// 在线壁纸：先从缓存把图拿出来，页面第一帧就画上
+initStorage([SETTINGS_KEY, SHORTCUTS_KEY, READ_LATER_KEY, PICKS_KEY, WALLPAPER_KEY])
+  .then(async () => {
+    const settings = loadSettings()
+    const online = isOnlineBackground(settings.backgroundLight) || isOnlineBackground(settings.backgroundDark)
+    const [moved] = await Promise.all([
+      takeFocusFromOmnibox(settings.focusSearchOnOpen),
+      loadWallpaper(online).catch(() => undefined),
+    ])
+    return moved
+  })
   .catch(() => false)
   .then((moved) => {
     if (!moved) app.mount('#app')

@@ -18,6 +18,14 @@ export const YOUTUBE_UNREAD_KEY = 'dotab-youtube-unread'
 export const GITHUB_NOTIFY_KEY = 'dotab-github-notify'
 export const GITHUB_UNREAD_KEY = 'dotab-github-unread'
 
+// 在线壁纸（必应、Windows 聚焦）：只在这台电脑上，后台下载。
+// WALLPAPER_KEY 很小，是“现在显示哪张”，新标签页启动时读；图片本身在 Cache Storage 里
+export const WALLPAPER_KEY = 'dotab-wallpaper'
+// 后台自己用的：必应今天那张、聚焦排着队的下几张、看过哪些
+export const WALLPAPER_STATE_KEY = 'dotab-wallpaper-state'
+// 新标签页记下的屏幕像素，后台按它缩图
+export const SCREEN_KEY = 'dotab-screen'
+
 // 同步的开关和状态（后台脚本管同步，新标签页读这里显示状态）
 export const SYNC_STATE_KEY = 'dotab-sync-state'
 

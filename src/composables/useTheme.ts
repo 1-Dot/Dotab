@@ -2,6 +2,7 @@ import { computed, onMounted, onUnmounted, ref, watchEffect } from 'vue'
 import { useSettingsStore } from '../stores/settings'
 import { ACCENT_VARIABLE_NAMES, AUTO_ACCENT, accentVariables } from '../data/accents'
 import { autoAccent, useAutoAccent } from './useAutoAccent'
+import { effectiveBackground } from '../wallpaper/page'
 import { LOCAL_KEYS, localGet, localSet } from '../data/storageKeys'
 
 // 下次打开时在数据读出来之前就用上，避免先闪一下系统配色
@@ -34,7 +35,7 @@ export function useTheme() {
   // 跟随背景：用当前深浅色对应的那张背景取色
   useAutoAccent(
     computed(() => accent.value === AUTO_ACCENT),
-    computed(() => (isDark.value ? settingsStore.backgroundDark : settingsStore.backgroundLight)),
+    computed(() => effectiveBackground(isDark.value ? settingsStore.backgroundDark : settingsStore.backgroundLight)),
   )
 
   watchEffect(() => {

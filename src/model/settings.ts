@@ -2,10 +2,14 @@
 import { DEFAULT_ACCENT, isAccentId } from '../data/accents'
 import { isEngineId, type EngineId } from '../data/searchEngines'
 
+// bing、spotlight：在线壁纸（必应每日壁纸、Windows 聚焦），value 不用；图片由后台下载缓存在这台电脑上
 export interface BackgroundSetting {
-  type: 'default' | 'color' | 'image'
+  type: 'default' | 'color' | 'image' | 'bing' | 'spotlight'
   value: string
 }
+
+export const isOnlineBackground = (bg: BackgroundSetting): bg is BackgroundSetting & { type: 'bing' | 'spotlight' } =>
+  bg.type === 'bing' || bg.type === 'spotlight'
 
 export type ThemeMode = 'system' | 'light' | 'dark'
 
@@ -90,7 +94,7 @@ export const parseBackground = (raw: unknown): BackgroundSetting | undefined => 
     typeof (raw as BackgroundSetting).value === 'string'
   ) {
     const t = (raw as BackgroundSetting).type
-    if (t === 'default' || t === 'color' || t === 'image') {
+    if (t === 'default' || t === 'color' || t === 'image' || t === 'bing' || t === 'spotlight') {
       return raw as BackgroundSetting
     }
   }

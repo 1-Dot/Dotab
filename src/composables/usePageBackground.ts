@@ -1,6 +1,7 @@
-import { watchEffect } from 'vue'
-import type { BackgroundSetting } from '../model/settings'
+import { computed, watchEffect } from 'vue'
+import { isOnlineBackground, type BackgroundSetting } from '../model/settings'
 import { useSettingsStore } from '../stores/settings'
+import { askWallpaper, effectiveBackground, rememberScreen, watchWallpaper } from '../wallpaper/page'
 import { useTheme } from './useTheme'
 
 // 深浅色、强调色和自定义背景都画在 body 上
@@ -29,8 +30,17 @@ const applyBackground = (bg: BackgroundSetting) => {
 export function usePageBackground() {
   const settingsStore = useSettingsStore()
   const { isDark } = useTheme()
+  const online = computed(
+    () => isOnlineBackground(settingsStore.backgroundLight) || isOnlineBackground(settingsStore.backgroundDark),
+  )
+  watchWallpaper(() => online.value)
+  if (online.value) {
+    rememberScreen()
+    // 必应看看今天的图换了没有；聚焦给下一个新标签页准备一张新的
+    askWallpaper('opened')
+  }
   watchEffect(() => {
     const bg = isDark.value ? settingsStore.backgroundDark : settingsStore.backgroundLight
-    applyBackground(bg)
+    applyBackground(effectiveBackground(bg))
   })
 }
