@@ -7,6 +7,11 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: '0.6.30',
+    date: '2026-12-18',
+    items: ['右键菜单图标排按下时改成只往里缩小：0.6.27 之后按住的按钮反而比松开时宽，现在整个按钮缩到 94%'],
+  },
+  {
     version: '0.6.29',
     date: '2026-12-18',
     items: ['快捷方式上的未读角标放大一点：数字从 16px 高、11px 字改成 20px 高、12.5px 字，只有一个点时从 8px 改成 10px'],
