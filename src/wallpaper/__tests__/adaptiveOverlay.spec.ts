@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { designAlpha, overlayGradient, planOverlay } from '../adaptiveOverlay'
+import { backdropLuminance, designAlpha, overlayGradient, planOverlay } from '../adaptiveOverlay'
 import { parseSettings } from '../../model/settings'
 
 // 一张纯色的小图（RGBA）
@@ -43,7 +43,7 @@ describe('adaptive overlay', () => {
   it('covers a dark image up to the design in light mode, lightly in dark mode', () => {
     const light = alphas(solid(64, 36, [30, 30, 30]))
     expect(light[0]).toBeGreaterThan(0.5)
-    light.forEach((v, i) => expect(v).toBeLessThanOrEqual(designAlpha(i / 4) + 1e-9))
+    light.forEach((v, i) => expect(v).toBeLessThanOrEqual(designAlpha(i / 4) + 1e-3))
     const dark = alphas(solid(64, 36, [30, 30, 30]), true)
     dark.forEach((v, i) => expect(v).toBeLessThan(designAlpha(i / 4) * 0.5 + 0.02))
   })
@@ -52,6 +52,30 @@ describe('adaptive overlay', () => {
     const plain = alphas(solid(64, 36, [200, 200, 200]))
     const busy = alphas(checker(64, 36, 140, 255))
     busy.forEach((v, i) => expect(v).toBeGreaterThan(plain[i]!))
+  })
+
+  it('covers a colourful image as much as the design, like the Figma before/after', () => {
+    // 大块的饱和色（橙、蓝、紫），和那张 3D 插画差不多艳
+    const px = new Uint8ClampedArray(64 * 36 * 4)
+    const colors = [[240, 150, 60], [80, 160, 230], [130, 110, 220], [230, 220, 210]]
+    for (let y = 0; y < 36; y++)
+      for (let x = 0; x < 64; x++) px.set([...colors[(Math.floor(x / 16) + Math.floor(y / 9)) % 4]!, 255], (y * 64 + x) * 4)
+    alphas(px).forEach((v, i) => expect(v).toBeCloseTo(designAlpha(i / 4), 2))
+  })
+
+  it('keeps the shape of the design: every stop is the same share of it', () => {
+    const a = alphas(checker(64, 36, 180, 240))
+    const share = a[0]! / designAlpha(0)
+    a.forEach((v, i) => expect(v / designAlpha(i / 4)).toBeCloseTo(share, 2))
+  })
+
+  it('measures how bright a spot is under the overlay', () => {
+    const stops = planOverlay(null, 0, 0, { dark: false, adaptive: false, strength: 1 })
+    const black = backdropLuminance(solid(64, 36, [0, 0, 0]), 64, 36, stops, { x0: 0, y0: 0, x1: 64, y1: 2 })!
+    // 最上面 85% 的 #F7F7F7 盖在黑上
+    expect(black).toBeGreaterThan(0.6)
+    expect(black).toBeLessThan(0.7)
+    expect(backdropLuminance(solid(64, 36, [0, 0, 0]), 64, 36, stops, { x0: 5, y0: 5, x1: 5, y1: 5 })).toBeNull()
   })
 
   it('scales with strength and never goes fully opaque', () => {

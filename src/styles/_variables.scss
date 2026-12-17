@@ -95,6 +95,7 @@ $_theme-color-tokens: (
     modal-body-border-color: #e5e5e5,
     greeting-avatar-bg-color: #202124,
     greeting-avatar-text-color: #ffffff,
+    greeting-avatar-ring-color: rgba(0, 0, 0, 0.08),
   ),
   dark: (
     bg-color: #202124,
@@ -130,6 +131,7 @@ $_theme-color-tokens: (
     modal-body-border-color: #3c4043,
     greeting-avatar-bg-color: #f1f3f4,
     greeting-avatar-text-color: #202124,
+    greeting-avatar-ring-color: rgba(255, 255, 255, 0.1),
   ),
 );
 

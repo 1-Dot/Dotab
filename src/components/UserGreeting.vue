@@ -76,6 +76,28 @@ const showDot = computed(() => {
     cursor: default;
     outline: none;
 
+    // 头像边上一圈很浅的内描边（1px，画在头像里面，大小和圆角不变），浅色头像贴着浅色背景时不会融在一起。
+    // 浅色模式黑色 8%，深色模式白色 10%；背景是图片时按头像周围叠加后的明暗略微加减
+    &::after {
+      content: '';
+      position: absolute;
+      inset: 0;
+      border-radius: 25px;
+      corner-shape: superellipse(1.5);
+      box-shadow: inset 0 0 0 1px var(--greeting-avatar-ring-color);
+      pointer-events: none;
+      transition: transform 0.15s ease-out;
+    }
+
+    &:hover::after {
+      transform: scale(1.03);
+    }
+
+    &:active::after {
+      transform: scale(0.96);
+      transition-duration: 0.05s;
+    }
+
     &:hover .avatar-img {
       transform: scale(1.03);
       box-shadow: 0 6px 20px rgba(38.9, 49.2, 73.56, 0.18);
@@ -111,6 +133,7 @@ const showDot = computed(() => {
 
   .avatar-badge {
     position: absolute;
+    z-index: 1;
     right: -5px;
     bottom: -5px;
     display: flex;

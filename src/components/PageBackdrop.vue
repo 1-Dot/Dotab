@@ -9,12 +9,12 @@
 </template>
 
 <script setup lang="ts">
-import { computed, nextTick, onUnmounted, ref, watch } from 'vue'
+import { computed, nextTick, onUnmounted, ref, watch, watchEffect } from 'vue'
 import { useSettingsStore } from '../stores/settings'
 import { useIsDark } from '../composables/useTheme'
 import { effectiveBackground } from '../wallpaper/page'
-import { FIGMA_BLUR_TO_SIGMA, coverRect, renderProgressiveBlur } from '../wallpaper/progressiveBlur'
-import { overlayGradient, planOverlay } from '../wallpaper/adaptiveOverlay'
+import { DESIGN_PATH, FIGMA_BLUR_TO_SIGMA, coverRect, renderProgressiveBlur } from '../wallpaper/progressiveBlur'
+import { backdropLuminance, overlayGradient, planOverlay } from '../wallpaper/adaptiveOverlay'
 
 const settingsStore = useSettingsStore()
 const isDark = useIsDark()
@@ -44,15 +44,53 @@ const sampleOf = (source: HTMLCanvasElement) => {
   return { pixels: ctx.getImageData(0, 0, w, h).data, w, h }
 }
 
-const gradient = computed(() => {
+const stops = computed(() => {
   const s = sample.value
-  const stops = planOverlay(s?.pixels ?? null, s?.w ?? 0, s?.h ?? 0, {
+  return planOverlay(s?.pixels ?? null, s?.w ?? 0, s?.h ?? 0, {
     dark: isDark.value,
     adaptive: settingsStore.overlayAdaptive,
     strength: settingsStore.overlayStrength / 100,
   })
-  return overlayGradient(stops)
 })
+const gradient = computed(() => overlayGradient(stops.value))
+
+// 头像的内描边：看头像周围（往外多 12px）叠加以后有多亮。浅色模式黑色 8%，周围很亮时加到 11%，
+// 比较暗时减到 5%；深色模式白色 10%，周围很暗时加到 13%，比较亮时减到 7%。平时几乎看不出来
+const RING_VAR = '--greeting-avatar-ring-color'
+const ringColor = (luminance: number, dark: boolean) => {
+  const clamp = (v: number) => Math.min(1, Math.max(0, v))
+  if (dark) {
+    const alpha = 0.1 + 0.03 * clamp((0.03 - luminance) / 0.02) - 0.03 * clamp((luminance - 0.08) / 0.1)
+    return `rgba(255, 255, 255, ${alpha.toFixed(3)})`
+  }
+  const alpha = 0.08 + 0.03 * clamp((luminance - 0.7) / 0.2) - 0.03 * clamp((0.4 - luminance) / 0.2)
+  return `rgba(0, 0, 0, ${alpha.toFixed(3)})`
+}
+const avatarBox = ref<DOMRect | null>(null)
+const measureAvatar = () => {
+  const el = document.querySelector('.user-greeting .avatar-img')
+  avatarBox.value = el ? el.getBoundingClientRect() : null
+}
+watchEffect(() => {
+  const root = document.documentElement
+  const s = sample.value
+  const box = avatarBox.value
+  if (!active.value || !ready.value || !s || !box || box.width === 0) {
+    root.style.removeProperty(RING_VAR)
+    return
+  }
+  const scale = s.w / window.innerWidth
+  const pad = 12
+  const luminance = backdropLuminance(s.pixels, s.w, s.h, stops.value, {
+    x0: (box.left - pad) * scale,
+    y0: (box.top - pad) * scale,
+    x1: (box.right + pad) * scale,
+    y1: (box.bottom + pad) * scale,
+  })
+  if (luminance === null) root.style.removeProperty(RING_VAR)
+  else root.style.setProperty(RING_VAR, ringColor(luminance, isDark.value))
+})
+onUnmounted(() => document.documentElement.style.removeProperty(RING_VAR))
 
 let image: HTMLImageElement | null = null
 let imageFor = ''
@@ -126,13 +164,14 @@ const render = async () => {
   const fitted = fitImage(img, w, h, ratio)
   const fw = fitted instanceof HTMLImageElement ? fitted.naturalWidth : fitted.width
   const fh = fitted instanceof HTMLImageElement ? fitted.naturalHeight : fitted.height
-  const blurred = renderProgressiveBlur(fitted, fw, fh, w, h, ratio, { top, bottom: 0 })
+  const blurred = renderProgressiveBlur(fitted, fw, fh, w, h, ratio, { top, bottom: 0, ...DESIGN_PATH })
   if (import.meta.env.DEV) (window as { __ovlMs?: number }).__ovlMs = Math.round(performance.now() - started)
   canvas.width = blurred.width
   canvas.height = blurred.height
   canvas.getContext('2d')?.drawImage(blurred, 0, 0)
   // 看的是模糊以后的图：模糊调小了图更花，自动浓淡会跟着多盖一点
   sample.value = sampleOf(blurred)
+  measureAvatar()
   ready.value = true
 }
 

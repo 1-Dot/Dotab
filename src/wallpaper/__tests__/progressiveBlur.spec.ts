@@ -8,6 +8,11 @@ describe('progressive blur', () => {
     expect(DESIGN_BLUR.bottom).toBe(0)
   })
 
+  it('follows the design path: full blur down to 37.9% of the height, clear from 66.4%', () => {
+    expect(DESIGN_BLUR.from).toBeCloseTo(0.379, 3)
+    expect(DESIGN_BLUR.to).toBeCloseTo(0.664, 3)
+  })
+
   it('steps blur levels finely enough that neighbours never differ by more than 1.3x (or 0.75px)', () => {
     const levels = blurLevels(0, DESIGN_BLUR.top)
     expect(levels[0]).toBe(0)

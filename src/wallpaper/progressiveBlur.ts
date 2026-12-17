@@ -12,13 +12,22 @@
 export const FIGMA_BLUR_TO_SIGMA = 0.568
 
 export interface ProgressiveBlurOptions {
-  // 画面最上面和最下面的模糊程度（σ，CSS 像素），中间线性过渡
+  // 上端和下端的模糊程度（σ，CSS 像素）
   top: number
   bottom: number
+  // 过渡从画面多高开始、到多高结束（0 = 最上面，1 = 最下面），不填就是整页。
+  // 这一段以上都是 top，以下都是 bottom，中间线性过渡
+  from?: number
+  to?: number
 }
 
-// 原设计稿：Start 64，End 0，从上到下
-export const DESIGN_BLUR: ProgressiveBlurOptions = { top: 64 * FIGMA_BLUR_TO_SIGMA, bottom: 0 }
+// 原设计稿的路径：Figma 里两个手柄水平居中，Start（64）在画面 37.9% 高，End（0）在 66.4%。
+// 1080 高时约 409px 和 717px，也就是问候语那一行到快捷方式名字下面一点。
+// Figma 的手柄按图层的比例定位，这里也按窗口高度的比例算；内容在页面上竖直居中，窗口高矮变了位置也对得上
+export const DESIGN_PATH = { from: 0.379, to: 0.664 }
+
+// 原设计稿：Start 64，End 0
+export const DESIGN_BLUR: ProgressiveBlurOptions = { top: 64 * FIGMA_BLUR_TO_SIGMA, bottom: 0, ...DESIGN_PATH }
 
 // 相邻两层的 σ，越往糊的一端间隔越大，比值都不超过 1.3
 export const blurLevels = (from: number, to: number): number[] => {
@@ -80,9 +89,11 @@ export const renderProgressiveBlur = (
 
   const sigmaMin = Math.min(options.top, options.bottom)
   const sigmaMax = Math.max(options.top, options.bottom)
-  // σ 在哪一行（CSS 像素），线性
+  // σ 在哪一行（CSS 像素），在 from 到 to 之间线性
+  const y0 = (options.from ?? 0) * h
+  const y1 = (options.to ?? 1) * h
   const rowOf = (sigma: number) =>
-    sigmaMax === sigmaMin ? 0 : ((sigma - options.top) / (options.bottom - options.top)) * h
+    sigmaMax === sigmaMin ? 0 : y0 + ((sigma - options.top) / (options.bottom - options.top)) * (y1 - y0)
   const topBlurrier = options.top >= options.bottom
 
   const levels = blurLevels(sigmaMin, sigmaMax)

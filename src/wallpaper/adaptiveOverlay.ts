@@ -1,11 +1,13 @@
 // 背景图叠加层的浓淡：按图片明暗自动调整。
 //
-// 原设计稿的渐变（上 85% → 下 50%）是“最浓”的样子。自动模式下把画面从上到下分成几段，每段看叠加以后
-// 文字背后的底色够不够亮（深色模式是够不够暗）、图案还花不花：
-// - 亮度：这一段里九成的地方和正文文字的对比度都要到 4.5:1（WCAG AA），按这个求最少要盖多少；
+// 原设计稿的渐变（上 85% → 下 50%）是“最浓”的样子，也是花哨、颜色很艳的图上的默认效果
+// （你给的 Figma 改前改后：一张很花的 3D 插画，盖上的正好就是原稿的 85% → 50%）。
+// 自动模式下把画面从上到下分成几段，每段看盖多少才够：
+// - 亮度：这一段里九成的地方和正文文字的对比度都要到 4.5:1（WCAG AA）；
 // - 花：这一段小范围里明暗起伏（花纹、斑点）的程度，盖上以后要压到一定程度以内；
-// - 再保底留原稿浓度的一半，免得亮图上几乎什么都不盖，失去原稿那层柔和的底。
-// 三者取最大，不超过原稿的浓度；相邻几段再稍微抹平（只往浓里抹），渐变不会一段一段的。
+// - 艳：这一段里颜色最艳的那一成，盖上以后要褪到接近淡彩，不抢文字和图标。
+// 最需要盖的那一段决定整体浓度：整条渐变按同一个比例变淡（不低于原稿的一半），
+// 保持原稿上浓下淡的形状，整页是一层均匀的底，不会这里浓那里淡。
 // 最后整体乘上设置里的“底色浓度”（100% 是上面算出的结果）。
 
 export interface OverlayOptions {
@@ -39,6 +41,8 @@ const TEXT_LUMINANCE = { light: 0.0331, dark: 0.8166 }
 const TARGET_CONTRAST = 4.5
 const PERCENTILE = 0.1 // 一段里最差的那一成不算（零星的小点影响不大）
 const MAX_BUSY = 0.025 // 盖上以后，这一段小范围的明暗起伏（均方根，0–1）最多剩这么多
+const CHROMA_PERCENTILE = 0.9 // 看颜色最艳的那一成
+const MAX_CHROMA = 0.18 // 盖上以后，这些地方的彩度（最大和最小通道之差，0–1）最多剩这么多
 const FLOOR = 0.5 // 至少保留原稿浓度的这么多
 
 const linear = (c: number) => {
@@ -98,6 +102,16 @@ const residualMap = (pixels: Uint8ClampedArray, w: number, h: number) => {
   return out
 }
 
+// 一段像素里颜色偏艳的那头的彩度（最大和最小通道之差，0–1）
+const bandChroma = (px: number[]) => {
+  const values: number[] = []
+  for (let i = 0; i < px.length; i += 3) {
+    values.push((Math.max(px[i]!, px[i + 1]!, px[i + 2]!) - Math.min(px[i]!, px[i + 1]!, px[i + 2]!)) / 255)
+  }
+  values.sort((a, b) => a - b)
+  return values[Math.min(values.length - 1, Math.floor(CHROMA_PERCENTILE * values.length))] ?? 0
+}
+
 // 让这一段达标最少要盖多少（不超过 cap）
 const neededAlpha = (px: number[], busy: number, color: readonly number[], cap: number, dark: boolean) => {
   if (!px.length) return 0
@@ -119,7 +133,10 @@ const neededAlpha = (px: number[], busy: number, color: readonly number[], cap: 
     lumAlpha = hi
   }
   const busyAlpha = busy > MAX_BUSY ? 1 - MAX_BUSY / busy : 0
-  return Math.min(cap, Math.max(lumAlpha, busyAlpha))
+  // 叠加层是灰白（深色模式是深灰），盖上 a 以后彩度剩 (1 - a)
+  const chroma = bandChroma(px)
+  const chromaAlpha = chroma > MAX_CHROMA ? 1 - MAX_CHROMA / chroma : 0
+  return Math.min(cap, Math.max(lumAlpha, busyAlpha, chromaAlpha))
 }
 
 // 算渐变的几个色标。pixels 是整页模糊后缩小的图（RGBA），w×h
@@ -139,7 +156,8 @@ export const planOverlay = (
     const x1 = Math.ceil((w * 7) / 8)
     const half = 1 / (2 * (OVERLAY_STOP_COUNT - 1))
     const residual = residualMap(pixels, w, h)
-    const raw = offsets.map((t) => {
+    // 每一段要的浓度占原稿的几成，取最大的那段
+    const level = offsets.reduce((most, t) => {
       const y0 = Math.max(0, Math.floor((t - half) * h))
       const y1 = Math.min(h, Math.ceil((t + half) * h))
       const px: number[] = []
@@ -153,14 +171,9 @@ export const planOverlay = (
       }
       const busy = px.length ? Math.sqrt(sq / (px.length / 3)) : 0
       const cap = designAlpha(t)
-      return Math.max(neededAlpha(px, busy, overlayColor(t, options.dark), cap, options.dark), cap * FLOOR)
-    })
-    // 和相邻两段 1:2:1 抹平（只往浓里抹，不会把需要盖的地方抹淡）
-    alphas = raw.map((a, i) => {
-      const prev = raw[i - 1] ?? a
-      const next = raw[i + 1] ?? a
-      return Math.min(designAlpha(offsets[i]!), Math.max(a, (prev + a * 2 + next) / 4))
-    })
+      return Math.max(most, neededAlpha(px, busy, overlayColor(t, options.dark), cap, options.dark) / cap)
+    }, FLOOR)
+    alphas = offsets.map((t) => designAlpha(t) * Math.min(1, level))
   }
 
   return offsets.map((t, i) => ({
@@ -174,3 +187,39 @@ export const overlayGradient = (stops: OverlayStop[]) =>
   `linear-gradient(to bottom, ${stops
     .map((s) => `rgb(${s.color.join(' ')} / ${s.alpha}) ${Math.round(s.offset * 100)}%`)
     .join(', ')})`
+
+// 叠加以后某一块地方（缩小图上的格子范围）的平均亮度（相对亮度，0–1），给头像的描边用
+export const backdropLuminance = (
+  pixels: Uint8ClampedArray,
+  w: number,
+  h: number,
+  stops: OverlayStop[],
+  box: { x0: number; y0: number; x1: number; y1: number },
+) => {
+  const x0 = Math.max(0, Math.floor(box.x0))
+  const x1 = Math.min(w, Math.ceil(box.x1))
+  const y0 = Math.max(0, Math.floor(box.y0))
+  const y1 = Math.min(h, Math.ceil(box.y1))
+  let sum = 0
+  let n = 0
+  for (let y = y0; y < y1; y++) {
+    const t = h > 1 ? y / (h - 1) : 0
+    // 这一行的叠加颜色和浓度：在相邻两个色标之间线性插值
+    const k = Math.min(stops.length - 2, Math.max(0, Math.floor(t * (stops.length - 1))))
+    const a = stops[k]!
+    const b = stops[k + 1]!
+    const f = b.offset === a.offset ? 0 : Math.min(1, Math.max(0, (t - a.offset) / (b.offset - a.offset)))
+    const alpha = a.alpha + (b.alpha - a.alpha) * f
+    const c = [0, 1, 2].map((j) => a.color[j]! + (b.color[j]! - a.color[j]!) * f)
+    for (let x = x0; x < x1; x++) {
+      const i = (y * w + x) * 4
+      sum += luminanceOf(
+        alpha * c[0]! + (1 - alpha) * pixels[i]!,
+        alpha * c[1]! + (1 - alpha) * pixels[i + 1]!,
+        alpha * c[2]! + (1 - alpha) * pixels[i + 2]!,
+      )
+      n++
+    }
+  }
+  return n ? sum / n : null
+}
