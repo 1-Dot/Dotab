@@ -7,6 +7,13 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: '0.6.26',
+    date: '2026-12-18',
+    items: [
+      '打开动画（实验）的展开效果重做：底板的位置、大小和圆角按弹簧曲线一起变形铺满窗口，图标跟着居中放大并淡掉，背后的页面轻轻往里缩，像 iOS 打开 App',
+    ],
+  },
+  {
     version: '0.6.25',
     date: '2026-12-18',
     items: ['B站快捷方式上的未读数字改用主题色做底，换强调色时跟着变'],

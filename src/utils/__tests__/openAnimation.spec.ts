@@ -39,9 +39,12 @@ describe('playOpenAnimation', () => {
     const fly = document.querySelector<HTMLElement>('.dotab-open-fly')!
     expect(fly.style.border).not.toContain('rgb(0, 120, 212)')
     expect(fly.style.border).toContain('0.5px')
-    const grow = animations.find((a) => a.el === fly)!
+    const grow = animations.find((a) => a.el === fly && 'borderColor' in a.keyframes[0])!
     expect(grow.keyframes[0].borderColor).not.toContain('rgb(0, 120, 212)')
     expect(grow.keyframes[1].borderColor).toBe('transparent')
+    // 位置、大小、圆角在同一段动画里一起变
+    const morph = animations.find((a) => a.el === fly && 'width' in a.keyframes[0])!
+    expect(morph.keyframes[1].borderRadius).toBe('0px')
   })
 
   it('动画开始时就跳转，而且只跳一次', () => {
