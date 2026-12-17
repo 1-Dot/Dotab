@@ -206,6 +206,26 @@
                       <span>柔化背景图</span>
                     </label>
                     <p v-if="form.backgroundOverlay" class="section-note">图上盖一层上浓下淡的半透明底色，并且从上往下由糊到清，文字和图标更好认。</p>
+                    <div v-if="form.backgroundOverlay" class="overlay-options">
+                      <label class="check-row">
+                        <input v-model="form.overlayAdaptive" type="checkbox" class="check-input" />
+                        <span class="check-box" aria-hidden="true"><FluentIcon name="checkmark" :size="12" filled /></span>
+                        <span>按图片明暗自动调整浓淡</span>
+                      </label>
+                      <p class="section-note overlay-note">{{ form.overlayAdaptive
+                        ? '亮的图少盖一点，暗的或花的图多盖一点，让文字对比度够用。'
+                        : '按原设计稿的浓淡盖，上面 85%，下面 50%。' }}</p>
+                      <label v-for="item in overlaySliders" :key="item.key" class="slider-field">
+                        <span class="slider-head">
+                          <span>{{ item.label }}</span>
+                          <span class="slider-value">{{ item.display(form[item.key]) }}</span>
+                        </span>
+                        <input v-model.number="form[item.key]" type="range" class="slider" :min="item.min" :max="item.max"
+                          :step="item.step" :style="{ '--fill': `${((form[item.key] - item.min) / (item.max - item.min)) * 100}%` }"
+                          @dblclick="form[item.key] = item.default" />
+                      </label>
+                      <p class="section-note">双击滑块恢复默认。模糊和 Figma 里的数值一致，原稿是 64。</p>
+                    </div>
                   </div>
 
                   <button v-if="form.bgType !== 'default'" type="button" class="btn btn--secondary bg-reset-btn"
@@ -316,6 +336,8 @@ import {
   type SuggestSettings,
   defaultSuggest,
   type ThemeMode,
+  OVERLAY_BLUR_RANGE,
+  OVERLAY_STRENGTH_RANGE,
 } from '../stores/settings'
 import { useShortcutsStore } from '../stores/shortcuts'
 import { useReadLaterStore } from '../stores/readLater'
@@ -543,6 +565,9 @@ const form = reactive({
   focusSearchOnOpen: false,
   switchToOpenTab: true,
   backgroundOverlay: true,
+  overlayAdaptive: true,
+  overlayStrength: 100,
+  overlayBlur: 64,
   suggest: defaultSuggest() as SuggestSettings,
   bgType: 'default' as BgFormType,
   bgOnline: 'bing' as OnlineSource,
@@ -572,6 +597,9 @@ const fillForm = () => {
     focusSearchOnOpen: s.focusSearchOnOpen,
     switchToOpenTab: s.switchToOpenTab,
     backgroundOverlay: s.backgroundOverlay,
+    overlayAdaptive: s.overlayAdaptive,
+    overlayStrength: s.overlayStrength,
+    overlayBlur: s.overlayBlur,
     suggest: { ...s.suggest },
     bgType: type,
     bgOnline: stored === 'spotlight' ? 'spotlight' : 'bing',
@@ -648,6 +676,18 @@ const onlinePreview = computed(() => {
   return matches ? { src: shown.src, ...entry } : null
 })
 
+// 叠加层的两个滑块：底色浓度（百分比）、模糊（和 Figma 的数值一致）
+const overlaySliders = [
+  {
+    key: 'overlayStrength', label: '底色浓度', min: OVERLAY_STRENGTH_RANGE[0], max: OVERLAY_STRENGTH_RANGE[1], step: 5,
+    default: 100, display: (v: number) => `${v}%`,
+  },
+  {
+    key: 'overlayBlur', label: '模糊', min: OVERLAY_BLUR_RANGE[0], max: OVERLAY_BLUR_RANGE[1], step: 1,
+    default: 64, display: (v: number) => String(v),
+  },
+] as const
+
 const buildPatch = (): Partial<SettingsState> => {
   const greeting = form.greeting.trim()
   return {
@@ -661,6 +701,9 @@ const buildPatch = (): Partial<SettingsState> => {
     focusSearchOnOpen: form.focusSearchOnOpen,
     switchToOpenTab: form.switchToOpenTab,
     backgroundOverlay: form.backgroundOverlay,
+    overlayAdaptive: form.overlayAdaptive,
+    overlayStrength: form.overlayStrength,
+    overlayBlur: form.overlayBlur,
     suggest: { ...form.suggest },
     ...backgrounds(),
   }
@@ -1478,6 +1521,97 @@ label.btn {
 
   .section-label {
     margin-bottom: 4px;
+  }
+}
+
+// 叠加层的细项：缩进到复选框文字下面
+.overlay-options {
+  margin: 6px 0 0 30px;
+
+  .check-row {
+    margin-left: -40px;
+    padding-left: 40px;
+  }
+
+  .overlay-note {
+    margin: 0 0 6px;
+  }
+}
+
+// 滑块：WinUI 的样式，细轨道，走过的一段填强调色；圆钮中间是强调色的圆点，悬停变大、按住变小
+.slider-field {
+  display: block;
+  padding: 8px 0 2px;
+}
+
+.slider-head {
+  display: flex;
+  justify-content: space-between;
+  margin-bottom: 4px;
+  font-size: 13px;
+  color: var(--text-primary-color);
+}
+
+.slider-value {
+  color: var(--text-secondary-color);
+  font-variant-numeric: tabular-nums;
+}
+
+.slider {
+  display: block;
+  width: 100%;
+  height: 24px;
+  margin: 0;
+  background: transparent;
+  appearance: none;
+  cursor: default;
+
+  &::-webkit-slider-runnable-track {
+    height: 4px;
+    border-radius: 2px;
+    background: linear-gradient(
+      to right,
+      var(--accent-color) var(--fill),
+      color-mix(in srgb, var(--text-primary-color) 28%, transparent) var(--fill)
+    );
+  }
+
+  &::-webkit-slider-thumb {
+    width: 20px;
+    height: 20px;
+    margin-top: -8px;
+    border-radius: 50%;
+    appearance: none;
+    background: var(--accent-color);
+    box-shadow:
+      inset 0 0 0 5px var(--modal-bg-color),
+      0 0 0 1px var(--input-border-color),
+      0 1px 3px rgb(0 0 0 / 0.12);
+    transition: box-shadow 0.12s ease;
+  }
+
+  &:hover::-webkit-slider-thumb {
+    box-shadow:
+      inset 0 0 0 4px var(--modal-bg-color),
+      0 0 0 1px var(--input-border-color),
+      0 1px 3px rgb(0 0 0 / 0.12);
+  }
+
+  &:active::-webkit-slider-thumb {
+    box-shadow:
+      inset 0 0 0 6px var(--modal-bg-color),
+      0 0 0 1px var(--input-border-color),
+      0 1px 3px rgb(0 0 0 / 0.12);
+  }
+
+  &:focus-visible {
+    outline: none;
+
+    &::-webkit-slider-thumb {
+      box-shadow:
+        inset 0 0 0 5px var(--modal-bg-color),
+        0 0 0 2px var(--accent-color);
+    }
   }
 }
 

@@ -68,6 +68,12 @@ export interface SettingsState {
   backgroundDark: BackgroundSetting
   // 背景图上加原设计稿的叠加层（上浅下透的渐变 + 渐进模糊），默认打开
   backgroundOverlay: boolean
+  // 叠加层的浓淡按图片明暗自动调整（默认打开）；关掉就用原稿的浓淡
+  overlayAdaptive: boolean
+  // 底色浓度，百分比，100 是默认
+  overlayStrength: number
+  // 渐进模糊最上面的模糊值，和 Figma 的数值一致，原稿是 64
+  overlayBlur: number
   themeMode: ThemeMode
   accent: string
   entranceAnimation: boolean
@@ -103,6 +109,12 @@ export const parseBackground = (raw: unknown): BackgroundSetting | undefined => 
   return undefined
 }
 
+export const OVERLAY_STRENGTH_RANGE = [0, 150] as const
+export const OVERLAY_BLUR_RANGE = [0, 128] as const
+
+const intInRange = (value: unknown, [min, max]: readonly [number, number], fallback: number) =>
+  typeof value === 'number' && Number.isFinite(value) ? Math.min(max, Math.max(min, Math.round(value))) : fallback
+
 // 把存储里的内容整理成完整的设置，缺失或无效的字段用默认值
 export const parseSettings = (raw: unknown): SettingsState => {
   const parsed = raw && typeof raw === 'object' ? (raw as Partial<Record<keyof SettingsState, unknown>>) : {}
@@ -113,6 +125,9 @@ export const parseSettings = (raw: unknown): SettingsState => {
     backgroundLight: parseBackground(parsed.backgroundLight) ?? defaultBackground(),
     backgroundDark: parseBackground(parsed.backgroundDark) ?? defaultBackground(),
     backgroundOverlay: parsed.backgroundOverlay !== false,
+    overlayAdaptive: parsed.overlayAdaptive !== false,
+    overlayStrength: intInRange(parsed.overlayStrength, OVERLAY_STRENGTH_RANGE, 100),
+    overlayBlur: intInRange(parsed.overlayBlur, OVERLAY_BLUR_RANGE, 64),
     themeMode: isThemeMode(parsed.themeMode) ? parsed.themeMode : 'system',
     accent: isAccentId(parsed.accent) ? parsed.accent : DEFAULT_ACCENT,
     entranceAnimation: typeof parsed.entranceAnimation === 'boolean' ? parsed.entranceAnimation : true,

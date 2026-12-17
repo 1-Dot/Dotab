@@ -1,7 +1,8 @@
 <template>
   <!-- 背景图上的叠加层（原设计稿）：渐进模糊画在 canvas 上，渐变用 CSS 盖在上面 -->
   <Teleport to="body">
-    <div v-if="active" class="page-backdrop" :class="{ 'is-ready': ready, 'is-dark': isDark }" aria-hidden="true">
+    <div v-if="active" class="page-backdrop" :class="{ 'is-ready': ready }" :style="{ '--overlay': gradient }"
+      aria-hidden="true">
       <canvas ref="canvasRef" class="page-backdrop__blur" />
     </div>
   </Teleport>
@@ -12,7 +13,8 @@ import { computed, nextTick, onUnmounted, ref, watch } from 'vue'
 import { useSettingsStore } from '../stores/settings'
 import { useIsDark } from '../composables/useTheme'
 import { effectiveBackground } from '../wallpaper/page'
-import { renderProgressiveBlur } from '../wallpaper/progressiveBlur'
+import { FIGMA_BLUR_TO_SIGMA, coverRect, renderProgressiveBlur } from '../wallpaper/progressiveBlur'
+import { overlayGradient, planOverlay } from '../wallpaper/adaptiveOverlay'
 
 const settingsStore = useSettingsStore()
 const isDark = useIsDark()
@@ -25,6 +27,32 @@ const imageSrc = computed(() => {
 const active = computed(() => !!imageSrc.value)
 const ready = ref(false)
 const canvasRef = ref<HTMLCanvasElement | null>(null)
+
+// 模糊后的整页缩成小图，用来看明暗（宽 192，约 10 个 CSS 像素一格，和一行字差不多大）
+const SAMPLE_WIDTH = 192
+const sample = ref<{ pixels: Uint8ClampedArray; w: number; h: number } | null>(null)
+const sampleOf = (source: HTMLCanvasElement) => {
+  const w = SAMPLE_WIDTH
+  const h = Math.max(1, Math.round((source.height / source.width) * w))
+  const small = document.createElement('canvas')
+  small.width = w
+  small.height = h
+  const ctx = small.getContext('2d', { willReadFrequently: true })
+  if (!ctx) return null
+  ctx.imageSmoothingQuality = 'high'
+  ctx.drawImage(source, 0, 0, w, h)
+  return { pixels: ctx.getImageData(0, 0, w, h).data, w, h }
+}
+
+const gradient = computed(() => {
+  const s = sample.value
+  const stops = planOverlay(s?.pixels ?? null, s?.w ?? 0, s?.h ?? 0, {
+    dark: isDark.value,
+    adaptive: settingsStore.overlayAdaptive,
+    strength: settingsStore.overlayStrength / 100,
+  })
+  return overlayGradient(stops)
+})
 
 let image: HTMLImageElement | null = null
 let imageFor = ''
@@ -39,6 +67,36 @@ const loadImage = async (src: string) => {
   image = img
   imageFor = src
   return img
+}
+
+// 按 cover 铺满时屏幕上露出的那一块，缩到屏幕的像素大小（图本来就小的不放大）
+let fittedCache: { key: string; canvas: HTMLCanvasElement | HTMLImageElement } | null = null
+const fitImage = (img: HTMLImageElement, w: number, h: number, ratio: number) => {
+  const key = `${img.src}|${w}|${h}|${ratio}`
+  if (fittedCache?.key === key) return fittedCache.canvas
+  const iw = img.naturalWidth
+  const ih = img.naturalHeight
+  const cover = coverRect(iw, ih, w, h)
+  const scale = (cover.w / iw) * ratio
+  let result: HTMLCanvasElement | HTMLImageElement = img
+  if (scale < 0.9) {
+    // 露出的那一块（原图坐标）
+    const sx = -cover.x / (cover.w / iw)
+    const sy = -cover.y / (cover.h / ih)
+    const sw = (w / cover.w) * iw
+    const sh = (h / cover.h) * ih
+    const canvas = document.createElement('canvas')
+    canvas.width = Math.round(w * ratio)
+    canvas.height = Math.round(h * ratio)
+    const ctx = canvas.getContext('2d')
+    if (ctx) {
+      ctx.imageSmoothingQuality = 'high'
+      ctx.drawImage(img, sx, sy, sw, sh, 0, 0, canvas.width, canvas.height)
+      result = canvas
+    }
+  }
+  fittedCache = { key, canvas: result }
+  return result
 }
 
 const render = async () => {
@@ -63,11 +121,18 @@ const render = async () => {
   const h = window.innerHeight
   const ratio = Math.min(window.devicePixelRatio || 1, 2)
   const started = performance.now()
-  const blurred = renderProgressiveBlur(img, img.naturalWidth, img.naturalHeight, w, h, ratio)
+  const top = settingsStore.overlayBlur * FIGMA_BLUR_TO_SIGMA
+  // 大图（比如 4K 壁纸）先缩到屏幕大小，后面每一层都从这张小的取，快得多
+  const fitted = fitImage(img, w, h, ratio)
+  const fw = fitted instanceof HTMLImageElement ? fitted.naturalWidth : fitted.width
+  const fh = fitted instanceof HTMLImageElement ? fitted.naturalHeight : fitted.height
+  const blurred = renderProgressiveBlur(fitted, fw, fh, w, h, ratio, { top, bottom: 0 })
   if (import.meta.env.DEV) (window as { __ovlMs?: number }).__ovlMs = Math.round(performance.now() - started)
   canvas.width = blurred.width
   canvas.height = blurred.height
   canvas.getContext('2d')?.drawImage(blurred, 0, 0)
+  // 看的是模糊以后的图：模糊调小了图更花，自动浓淡会跟着多盖一点
+  sample.value = sampleOf(blurred)
   ready.value = true
 }
 
@@ -75,6 +140,9 @@ watch(imageSrc, () => {
   ready.value = false
   void render()
 }, { immediate: true })
+
+// 改模糊程度：直接重画，不先藏起来
+watch(() => settingsStore.overlayBlur, () => void render())
 
 // 窗口大小变了，停下来以后按新尺寸重画；重画前先把旧的拉伸着用
 let resizeTimer: ReturnType<typeof setTimeout> | undefined
@@ -98,12 +166,13 @@ onUnmounted(() => {
   // 模糊图算好之前先用页面底色挡住清晰的原图，算好后淡入，不会先闪一下清楚的图
   background-color: var(--bg-color);
 
-  // 原设计稿的渐变：从上到下，#F7F7F7 85% → #FFFFFF 50%
+  // 渐变底色：原设计稿是从上到下 #F7F7F7 85% → #FFFFFF 50%（深色模式换成 #202124），
+  // 默认按图片明暗自动调浓淡，色标由脚本算好放在 --overlay 里
   &::after {
     content: '';
     position: absolute;
     inset: 0;
-    background: linear-gradient(to bottom, rgb(247 247 247 / 0.85), rgb(255 255 255 / 0.5));
+    background: var(--overlay);
   }
 }
 
@@ -118,10 +187,5 @@ onUnmounted(() => {
   .is-ready & {
     opacity: 1;
   }
-}
-
-// 深色：同样的浓淡，换成深色页面的底色
-.page-backdrop.is-dark::after {
-  background: linear-gradient(to bottom, rgb(32 33 36 / 0.85), rgb(32 33 36 / 0.5));
 }
 </style>
