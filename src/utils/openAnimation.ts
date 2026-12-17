@@ -4,7 +4,7 @@ import type { OpenAnimation } from '../stores/settings'
 // 浏览器在新网页拿到内容之前会一直显示当前页面、继续播动画，所以加载和动画是同时进行的，
 // 网站很快时新网页会在动画中途直接出来。
 // fade：图标原地放大并淡出，页面内容同时轻轻淡掉。
-// grow：图标的底板按弹簧曲线变形铺满整个窗口（位置、大小、圆角一起变），像 iOS 打开 App。
+// grow：图标的底板长成整个窗口，像手机桌面点开 App。
 
 const EASE = 'cubic-bezier(.2,.8,.2,1)'
 const FLY_CLASS = 'dotab-open-fly'
@@ -41,91 +41,100 @@ const tag = (animation: Animation) => {
   return animation
 }
 
-// 弹簧曲线：像 iOS 打开 App 那样，先快后慢、最后几乎不察觉地轻轻落定。
-// response 是弹簧来回一次大约的时长（秒），damping 小于 1 时会有一点点过冲。
-// 返回整个动画的时长和对应的 CSS linear() 缓动。
-const springEasing = (response: number, damping: number) => {
-  const w0 = (2 * Math.PI) / response
-  const wd = w0 * Math.sqrt(1 - damping * damping)
-  const x = (t: number) =>
-    1 - Math.exp(-damping * w0 * t) * (Math.cos(wd * t) + ((damping * w0) / wd) * Math.sin(wd * t))
-  // 找到停稳的时刻：此后偏差一直小于 0.1%
-  let end = 0
-  for (let t = 0; t < 3; t += 0.004) if (Math.abs(x(t) - 1) > 0.001) end = t
-  end += 0.004
-  const steps = 48
-  const points: string[] = []
-  for (let i = 0; i <= steps; i++) {
-    const v = i === steps ? 1 : x((end * i) / steps)
-    points.push(String(Math.round(v * 10000) / 10000))
-  }
-  return { duration: Math.round(end * 1000), easing: `linear(${points.join(', ')})` }
+// grow：像手机桌面点开 App。点下去的图标底板就是 App 的窗口：位置、大小一起从图标长到整个窗口，
+// 曲线用 Material 3 的 emphasized（起步稍稍蓄力、很快冲出去、后面一长段慢慢收住，不回弹）。
+// 图标留在窗口正中跟着放大，像启动画面；圆角前面基本保持，快铺满时才收成直角。
+// 背后的桌面以图标为中心往里退一点、压暗，让窗口从桌面上浮出来。
+const GROW_DURATION = 500
+const EMPHASIZED = 'cubic-bezier(.2,0,0,1)'
+
+const isDark = (color: string) => {
+  const m = color.match(/\d+(\.\d+)?/g)
+  if (!m || m.length < 3) return false
+  const [r, g, b] = m.slice(0, 3).map(Number)
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b < 128
 }
 
-const supportsLinearEasing = () =>
-  typeof CSS !== 'undefined' && typeof CSS.supports === 'function' && CSS.supports('animation-timing-function', 'linear(0, 1)')
-
-// grow：底板的位置、大小、圆角一起按弹簧曲线变形铺满窗口。
-// 图标跟着底板居中放大并很快淡掉，底色同时过渡成页面的颜色，背后的页面轻轻往里缩，
-// 整体读起来像图标“长成”了要打开的网页。
-const growLikeIOS = (
+const growLikeLauncher = (
   fly: HTMLElement,
   rect: DOMRect,
   computed: { backgroundColor: string; borderRadius: string; borderColor: string; boxShadow: string },
 ) => {
-  const spring = supportsLinearEasing()
-    ? springEasing(0.46, 0.88)
-    : { duration: 520, easing: 'cubic-bezier(.22,1,.36,1)' }
   const W = window.innerWidth
   const H = window.innerHeight
+  const radius = parseFloat(computed.borderRadius) || 0
 
-  // 底板：位置、大小、圆角一起走弹簧
+  // 压暗层：在桌面和窗口之间
+  const scrim = document.createElement('div')
+  scrim.className = FLY_CLASS
+  Object.assign(scrim.style, {
+    position: 'fixed',
+    inset: '0',
+    zIndex: '2999',
+    pointerEvents: 'none',
+    background: '#000',
+    opacity: '0',
+  })
+  document.body.insertBefore(scrim, fly)
+  tag(
+    scrim.animate([{ opacity: 0 }, { opacity: isDark(pageBackground()) ? 0.32 : 0.14 }], {
+      duration: GROW_DURATION,
+      easing: EMPHASIZED,
+      fill: 'forwards',
+    }),
+  )
+
+  // 窗口：位置和大小一条曲线
   tag(
     fly.animate(
       [
-        { left: `${rect.left}px`, top: `${rect.top}px`, width: `${rect.width}px`, height: `${rect.height}px`, borderRadius: computed.borderRadius },
-        { left: '0px', top: '0px', width: `${W}px`, height: `${H}px`, borderRadius: '0px' },
+        { left: `${rect.left}px`, top: `${rect.top}px`, width: `${rect.width}px`, height: `${rect.height}px` },
+        { left: '0px', top: '0px', width: `${W}px`, height: `${H}px` },
       ],
-      { duration: spring.duration, easing: spring.easing, fill: 'forwards' },
+      { duration: GROW_DURATION, easing: EMPHASIZED, fill: 'forwards' },
     ),
   )
-  // 颜色、描边、阴影：前段就换成页面底色，铺满前描边和阴影已经消失
+  // 圆角：前段保持，后段才收掉
+  tag(
+    fly.animate([{ borderRadius: `${radius}px` }, { borderRadius: '0px' }], {
+      duration: GROW_DURATION,
+      easing: 'cubic-bezier(.3,0,.8,.15)',
+      fill: 'forwards',
+    }),
+  )
+  // 描边和阴影：窗口长大的过程中一直在，最后 40% 才淡掉；底色保持图标底板的颜色
   tag(
     fly.animate(
       [
-        { backgroundColor: computed.backgroundColor, borderColor: computed.borderColor, boxShadow: computed.boxShadow },
-        { backgroundColor: pageBackground(), borderColor: 'transparent', boxShadow: 'none' },
+        { borderColor: computed.borderColor, boxShadow: computed.boxShadow },
+        { borderColor: computed.borderColor, boxShadow: computed.boxShadow, offset: 0.6 },
+        { borderColor: 'transparent', boxShadow: 'none' },
       ],
-      { duration: Math.round(spring.duration * 0.55), easing: 'cubic-bezier(.33,0,.2,1)', fill: 'forwards' },
+      { duration: GROW_DURATION, easing: 'linear', fill: 'forwards' },
     ),
   )
-  // 图标：跟着底板放大（比底板慢得多），在前 40% 里淡掉
-  const grow = Math.min(2.6, Math.max(1.6, Math.min(W, H) / rect.width / 6))
+  // 图标：留在正中，跟着窗口放大到 2.4 倍，不淡出，像启动画面
   ;(Array.from(fly.children) as HTMLElement[]).forEach((el) =>
     tag(
-      el.animate(
-        [
-          { transform: 'scale(1)', opacity: 1 },
-          { transform: `scale(${(1 + (grow - 1) * 0.45).toFixed(3)})`, opacity: 0, offset: 0.4 },
-          { transform: `scale(${grow.toFixed(3)})`, opacity: 0 },
-        ],
-        { duration: spring.duration, easing: spring.easing, fill: 'forwards' },
-      ),
+      el.animate([{ transform: 'scale(1)' }, { transform: 'scale(2.4)' }], {
+        duration: GROW_DURATION,
+        easing: EMPHASIZED,
+        fill: 'forwards',
+      }),
     ),
   )
-  // 背后的页面以图标为中心轻轻缩小、淡一点，像主屏幕退到后面
+  // 桌面：以图标为中心退后一点
   const content = document.querySelector<HTMLElement>('.content-container')
   if (content) {
     const box = content.getBoundingClientRect()
-    const ox = rect.left + rect.width / 2 - box.left
-    const oy = rect.top + rect.height / 2 - box.top
+    const origin = `${rect.left + rect.width / 2 - box.left}px ${rect.top + rect.height / 2 - box.top}px`
     tag(
       content.animate(
         [
-          { transform: 'scale(1)', opacity: 1, transformOrigin: `${ox}px ${oy}px` },
-          { transform: 'scale(.94)', opacity: .75, transformOrigin: `${ox}px ${oy}px` },
+          { transform: 'scale(1)', transformOrigin: origin },
+          { transform: 'scale(.92)', transformOrigin: origin },
         ],
-        { duration: spring.duration, easing: spring.easing, fill: 'forwards' },
+        { duration: GROW_DURATION, easing: EMPHASIZED, fill: 'forwards' },
       ),
     )
   }
@@ -218,7 +227,7 @@ export const playOpenAnimation = (
       { duration: 240, easing: EASE, fill: 'forwards', id: 'dotab-open' },
     )
   } else {
-    growLikeIOS(fly, rect, computed)
+    growLikeLauncher(fly, rect, computed)
   }
   guardLeftovers()
 

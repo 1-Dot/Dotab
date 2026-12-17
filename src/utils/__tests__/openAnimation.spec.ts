@@ -36,15 +36,17 @@ describe('playOpenAnimation', () => {
   it('不复制按下状态的蓝色描边', () => {
     const link = setup()
     expect(playOpenAnimation('grow', link, () => {})).toBe(true)
-    const fly = document.querySelector<HTMLElement>('.dotab-open-fly')!
+    const fly = document.querySelector<HTMLElement>('.dotab-open-fly.shortcut-icon-container')!
     expect(fly.style.border).not.toContain('rgb(0, 120, 212)')
     expect(fly.style.border).toContain('0.5px')
-    const grow = animations.find((a) => a.el === fly && 'borderColor' in a.keyframes[0])!
-    expect(grow.keyframes[0].borderColor).not.toContain('rgb(0, 120, 212)')
-    expect(grow.keyframes[1].borderColor).toBe('transparent')
-    // 位置、大小、圆角在同一段动画里一起变
+    const edge = animations.find((a) => a.el === fly && 'borderColor' in a.keyframes[0])!
+    expect(edge.keyframes[0].borderColor).not.toContain('rgb(0, 120, 212)')
+    expect(edge.keyframes.at(-1)!.borderColor).toBe('transparent')
     const morph = animations.find((a) => a.el === fly && 'width' in a.keyframes[0])!
-    expect(morph.keyframes[1].borderRadius).toBe('0px')
+    expect(morph.keyframes.at(-1)!.left).toBe('0px')
+    // 图标留着，不淡出
+    const icon = animations.find((a) => a.el.classList.contains('favicon-img'))!
+    expect(icon.keyframes.at(-1)!.opacity).toBeUndefined()
   })
 
   it('动画开始时就跳转，而且只跳一次', () => {

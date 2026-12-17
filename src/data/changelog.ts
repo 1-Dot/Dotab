@@ -7,6 +7,13 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: '0.6.31',
+    date: '2026-12-18',
+    items: [
+      '打开动画（实验）的展开效果改成手机桌面点开 App 的样子：图标底板就是窗口，从图标长到整个窗口，先快后长长地收住、不回弹；图标留在正中放大像启动画面，背后的桌面往里退并压暗',
+    ],
+  },
+  {
     version: '0.6.30',
     date: '2026-12-18',
     items: ['右键菜单图标排按下时改成只往里缩小：0.6.27 之后按住的按钮反而比松开时宽，现在整个按钮缩到 94%'],
