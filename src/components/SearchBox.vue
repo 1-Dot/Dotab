@@ -1,12 +1,15 @@
 <template>
   <div ref="wrapperRef" class="search-box-wrapper" @dragover.prevent="handleDragOver" @dragleave="handleDragLeave" @drop="handleDrop"
     :class="{ 'drag-over': isDragOver || uiStore.shortcutDragOverSearch, 'has-popup': listVisible || jsonVisible }">
-    <Transition name="chip-pop">
-      <div v-if="uiStore.siteSearchContext" ref="chipRef" class="site-search-chip no-select" @click="uiStore.clearSiteSearch()">
-        <span class="chip-label">{{ uiStore.siteSearchContext.name }}</span>
+    <!-- 站内搜索标签：可以叠几个，点一下去掉那一个 -->
+    <TransitionGroup ref="chipsRef" tag="div" name="chip-pop" class="site-search-chips no-select"
+      :class="{ 'is-crowded': uiStore.siteSearches.length > 2 }" @before-leave="pinLeavingChip">
+      <div v-for="(site, i) in uiStore.siteSearches" :key="site.urlTemplate" class="site-search-chip"
+        :title="uiStore.siteSearches.length > 2 ? site.name : undefined" @click="removeChip(i)">
+        <span class="chip-label">{{ site.name }}</span>
         <FluentIcon name="dismiss" :size="12" class="chip-close" />
       </div>
-    </Transition>
+    </TransitionGroup>
     <!-- 补全的灰字：和输入框同样的字体和内边距，叠在输入框下面 -->
     <div v-if="ghostRest" class="search-ghost" :style="{ paddingLeft: chipPadding + 'px' }" aria-hidden="true">
       <span class="ghost-typed">{{ searchQuery }}</span><span class="ghost-rest">{{ ghostRest }}</span>
@@ -72,6 +75,8 @@
           smart.glance.diff }}</span>
       </template>
       <template v-else>
+        <span v-if="extraSiteHint" class="hint-item"><kbd>Tab</kbd>同时在 {{ extraSiteHint.name }} 中搜索</span>
+        <span v-else-if="multiSearchHint" class="hint-item"><kbd>↵</kbd>{{ multiSearchHint }}</span>
         <span v-if="keywordSite" class="hint-item"><kbd>{{ keywordKey }}</kbd>在 {{ keywordSite.name }} 中搜索</span>
         <span v-else-if="completion?.site" class="hint-item"><kbd>Tab</kbd>在 {{ completion.site.name }} 中搜索</span>
         <span v-if="activeShortcut || activeAutofill || sureJump" class="hint-item"><kbd>↵</kbd>打开</span>
@@ -137,7 +142,7 @@
 <script setup lang="ts">
 import FluentIcon from './FluentIcon.vue'
 import { ref, watch, nextTick, computed, onMounted, onUnmounted, defineAsyncComponent } from 'vue'
-import { useUiStore } from '../stores/ui'
+import { MAX_SITE_SEARCH, useUiStore } from '../stores/ui'
 import { useShortcutsStore } from '../stores/shortcuts'
 import { useToastStore } from '../stores/toast'
 import { useSettingsStore } from '../stores/settings'
@@ -154,7 +159,7 @@ import { useSuggestions } from '../composables/useSuggestions'
 import { useAnchoredPopup } from '../composables/useAnchoredPopup'
 import { usePlaceholderMorph } from '../composables/usePlaceholderMorph'
 import SuggestionList from './SuggestionList.vue'
-import { deleteHistoryUrl, openInNewTab, openInThisTab, switchToTab } from '../utils/suggest/browser'
+import { deleteHistoryUrl, openInNewTab, openInThisTab, openSearchTabs, switchToTab } from '../utils/suggest/browser'
 import { SUGGESTION_DRAG_TYPE, type SuggestionRow, type UrlRow } from '../utils/suggest/rank'
 import { findDirectJump } from '../utils/directJump'
 import { focusRequested } from '../utils/focusTakeover'
@@ -175,7 +180,7 @@ const clean = (url: string) => (settingsStore.suggest.stripTracking ? stripTrack
 const searchQuery = ref('')
 const isDragOver = ref(false)
 const searchInputRef = ref<HTMLInputElement | null>(null)
-const chipRef = ref<HTMLElement | null>(null)
+const chipsRef = ref<{ $el: HTMLElement } | null>(null)
 const wrapperRef = ref<HTMLElement | null>(null)
 const hintRef = ref<HTMLElement | null>(null)
 const chipPadding = ref(22)
@@ -220,8 +225,7 @@ const ghostRest = computed(() => {
 })
 
 // --- 前缀关键词：yt、b 后面按空格直接进站内搜索 ---
-// 通过关键词进入时记下它，退格退出时还原成原来的字
-const keywordOrigin = ref<string | null>(null)
+// 通过关键词进入时记下它（存在标签上），退格退出时还原成原来的字
 const keywordSite = computed(() => {
   if (uiStore.siteSearchContext || composing.value || previewing.value) return null
   const text = searchQuery.value.trim()
@@ -236,10 +240,28 @@ const keywordKey = computed(() => (keywordBySpace(searchQuery.value.trim()) ? '�
 const enterKeyword = (keyword: string) => {
   const site = findKeyword(keyword)
   if (!site) return false
-  uiStore.activateSiteSearch({ name: site.name, urlTemplate: site.urlTemplate })
-  keywordOrigin.value = keyword
+  uiStore.activateSiteSearch({ name: site.name, urlTemplate: site.urlTemplate, origin: keyword })
   return true
 }
+
+// --- 已经有站内搜索标签时再加一个：打关键词或快捷方式名字，按 Tab ---
+// 只在 Tab 时加，空格照常打字；不显示灰字补全，只在右边提示一下
+const extraSite = computed(() => {
+  const sites = uiStore.siteSearches
+  if (sites.length === 0 || sites.length >= MAX_SITE_SEARCH || composing.value || previewing.value) return null
+  const text = searchQuery.value.trim()
+  if (!text || text !== searchQuery.value) return null
+  const keyword = findKeyword(text)
+  const found = keyword ?? findCompletion(text, shortcutsStore.shortcuts)?.site ?? null
+  if (!found || sites.some((s) => s.urlTemplate === found.urlTemplate)) return null
+  // 单字母的 b 也能加，只是不提示，和没有标签时一样；关键词加的退格时还原成关键词
+  return { name: found.name, urlTemplate: found.urlTemplate, origin: keyword ? text : undefined, quiet: text.length < 2 }
+})
+const extraSiteHint = computed(() => (extraSite.value && !extraSite.value.quiet ? extraSite.value : null))
+
+// 几个标签一起搜：每个站一个网址
+const siteUrls = (query: string) =>
+  uiStore.siteSearches.map((site) => site.urlTemplate.replace('{query}', encodeURIComponent(query)))
 
 // --- 粘贴的文字里有链接：回车直接打开 ---
 const pastedLink = ref<string | null>(null)
@@ -366,12 +388,19 @@ const sensitive = computed(() => {
 const suggestions = useSuggestions({
   query: computed(() => (sensitive.value ? '' : typedQuery.value)),
   active: focused,
-  site: computed(() => uiStore.siteSearchContext),
+  // 几个标签时联想按普通网页搜索出（只有一个 YouTube 标签时才用 YouTube 的联想）
+  site: computed(() => {
+    const sites = uiStore.siteSearches
+    if (sites.length <= 1) return sites[0] ?? null
+    return { name: sites.map((s) => s.name).join('、'), urlTemplate: '' }
+  }),
 })
 
 // 编号直达：BV 号、av 号、owner/repo、npm 包
 const jump = computed(() => {
   if (composing.value) return null
+  // 几个标签一起搜时回车就是各开一个，不直达
+  if (uiStore.siteSearches.length > 1) return null
   const found = findDirectJump(typedQuery.value, uiStore.siteSearchContext?.urlTemplate)
   if (!found || found.sure) return found
   // 去过这个仓库就算有把握
@@ -539,6 +568,15 @@ const go = (raw: string, newTab = false) => {
 
 const activateRow = (row: SuggestionRow, newTab = false, foreground = false) => {
   if (row.kind === 'search') {
+    if (uiStore.siteSearches.length > 1) {
+      const urls = siteUrls(row.text)
+      if (!newTab) {
+        leavePage()
+        uiStore.clearSiteSearch()
+      }
+      void openSearchTabs(urls, { inPlace: !newTab, foreground })
+      return
+    }
     const site = uiStore.siteSearchContext
     if (site) {
       const url = site.urlTemplate.replace('{query}', encodeURIComponent(row.text))
@@ -612,10 +650,19 @@ const openClipLink = (newTab = false) => {
   else window.location.href = clean(href)
 }
 
+// 几个标签时提示回车会开几个标签页
+const multiSearchHint = computed(() => {
+  const count = uiStore.siteSearches.length
+  if (count < 2 || !searchQuery.value.trim() || previewing.value) return ''
+  return `打开 ${count} 个标签页`
+})
+
 const hintVisible = computed(
   () =>
     focused.value &&
     (!!smart.value ||
+      !!extraSiteHint.value ||
+      !!multiSearchHint.value ||
       !!keywordSite.value ||
       !!completion.value?.site ||
       !!activeShortcut.value ||
@@ -698,7 +745,7 @@ const fitHint = async () => {
   }
   hintWidth.value = Math.min(hint.offsetWidth, room)
 }
-watch([hintVisible, smart, completion, activeShortcut, keywordSite, activeAutofill, sureJump, colorIndex, chipPadding, searchQuery], fitHint, {
+watch([hintVisible, smart, completion, activeShortcut, keywordSite, extraSiteHint, multiSearchHint, activeAutofill, sureJump, colorIndex, chipPadding, searchQuery], fitHint, {
   flush: 'post',
 })
 let hintResize: ResizeObserver | null = null
@@ -831,20 +878,53 @@ const onBlur = () => {
   qrOpen.value = false
 }
 
-// 当站内搜索模式激活时，自动聚焦输入框并计算 chip 宽度
-watch(() => uiStore.siteSearchContext, async (ctx) => {
-  if (ctx) {
-    searchQuery.value = ''
-    pastedLink.value = null
-    await nextTick()
-    chipPadding.value = chipRef.value ? chipRef.value.offsetWidth + 22 : 22
-    setTimeout(() => searchInputRef.value?.focus(), 0)
-  } else {
+// 进入站内搜索时清空输入框；之后再加标签时你打的字留着（用 Tab 加的那次例外，在那边清掉）
+// 标签变了就重新量标签那一排的宽度，输入框的文字从它右边开始
+const measureChips = async () => {
+  await nextTick()
+  const row = chipsRef.value?.$el
+  if (!row || uiStore.siteSearches.length === 0) {
     chipPadding.value = 22
-    keywordOrigin.value = null
+    return
   }
-  dismissed.value = false
-})
+  // 正在退场的标签不算（它已经脱离排版）
+  let right = 0
+  for (const el of Array.from(row.children) as HTMLElement[]) {
+    if (el.classList.contains('chip-pop-leave-active')) continue
+    right = Math.max(right, el.offsetLeft + el.offsetWidth)
+  }
+  chipPadding.value = right ? right + 22 : 22
+}
+watch(
+  () => uiStore.siteSearches.length,
+  (count, before) => {
+    if (count > 0 && !before) {
+      searchQuery.value = ''
+      pastedLink.value = null
+    }
+    void measureChips()
+    dismissed.value = false
+  },
+)
+watch(
+  () => uiStore.siteSearchPing,
+  () => {
+    setTimeout(() => searchInputRef.value?.focus(), 0)
+  },
+)
+
+// 退场的标签钉在原地，旁边的标签平滑挪过去补位
+const pinLeavingChip = (el: Element) => {
+  const chip = el as HTMLElement
+  chip.style.left = chip.offsetLeft + 'px'
+  chip.style.top = chip.offsetTop + 'px'
+  chip.style.width = chip.offsetWidth + 'px'
+}
+
+const removeChip = (index: number) => {
+  uiStore.removeSiteSearch(index)
+  searchInputRef.value?.focus()
+}
 
 // --- 拖放搜索 ---
 const handleDragOver = (event: DragEvent) => {
@@ -969,6 +1049,12 @@ const handleKeydown = (event: KeyboardEvent) => {
         event.preventDefault()
         return
       }
+      if (extraSite.value) {
+        event.preventDefault()
+        const { name, urlTemplate, origin } = extraSite.value
+        if (uiStore.activateSiteSearch({ name, urlTemplate, origin })) searchQuery.value = ''
+        return
+      }
       if (completion.value?.site) {
         event.preventDefault()
         const site = completion.value.site
@@ -998,11 +1084,10 @@ const handleKeydown = (event: KeyboardEvent) => {
         return
       }
       if (event.key === 'Backspace' && searchQuery.value === '' && uiStore.siteSearchContext) {
-        // 从关键词进来的，退回去时把关键词还给输入框
+        // 去掉最后一个标签；从关键词进来的，把关键词还给输入框
         event.preventDefault()
-        const origin = keywordOrigin.value
-        uiStore.clearSiteSearch()
-        if (origin) searchQuery.value = origin
+        const removed = uiStore.popSiteSearch()
+        if (removed?.origin) searchQuery.value = removed.origin
       }
       return
     case 'Escape':
@@ -1036,6 +1121,15 @@ const performSearch = (options: { ignoreLink?: boolean; newTab?: boolean } = {})
   if (searchQuery.value.trim() === '') return
 
   // 站内搜索模式
+  if (uiStore.siteSearches.length > 1) {
+    const urls = siteUrls(searchQuery.value.trim())
+    if (!newTab) {
+      searchQuery.value = ''
+      uiStore.clearSiteSearch()
+    }
+    void openSearchTabs(urls, { inPlace: !newTab, foreground: true })
+    return
+  }
   if (uiStore.siteSearchContext) {
     const url = uiStore.siteSearchContext.urlTemplate.replace('{query}', encodeURIComponent(searchQuery.value.trim()))
     if (newTab) return openInNewTab(url, true)
@@ -1577,13 +1671,26 @@ defineExpose({
 
 // 站内搜索的标签：和搜索框同心的圆角矩形，不用胶囊形。
 // 标签高 29.5px，上下离外缘 (55 - 29.5) / 2 = 12.75px，左边也留 12.75px（0.5 边框 + 12.25），圆角 = 25 - 12.75 = 12.25
-.site-search-chip {
+// 几个标签排成一排，间距 4px
+.site-search-chips {
   position: absolute;
   left: 12.25px;
   top: 50%;
   transform: translateY(-50%);
   z-index: 1;
   display: flex;
+  align-items: center;
+  gap: 4px;
+
+  &:empty {
+    pointer-events: none;
+  }
+}
+
+.site-search-chip {
+  position: relative;
+  display: flex;
+  flex: none;
   align-items: center;
   gap: 4px;
   padding: 5px 8px 5px 12px;
@@ -1602,26 +1709,38 @@ defineExpose({
   }
 
   &:active {
-    transform: translateY(-50%) scale(0.95);
+    transform: scale(0.95);
   }
 }
 
-// Chip 弹出 / 消失动画
+// 三个以上时名字太长的截断，鼠标停上去看全名
+.is-crowded .chip-label {
+  max-width: 6.5em;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+// Chip 弹出 / 消失动画；去掉一个时旁边的挪过去补位
 .chip-pop-enter-active {
   transition: all 0.25s cubic-bezier(0.34, 1.56, 0.64, 1);
 }
 
 .chip-pop-leave-active {
+  position: absolute;
   transition: all 0.15s cubic-bezier(0.4, 0, 1, 1);
+}
+
+.chip-pop-move {
+  transition: transform 0.25s cubic-bezier(0.2, 0, 0, 1);
 }
 
 .chip-pop-enter-from {
   opacity: 0;
-  transform: translateY(-50%) scale(0.6) translateX(-8px);
+  transform: scale(0.6) translateX(-8px);
 }
 
 .chip-pop-leave-to {
   opacity: 0;
-  transform: translateY(-50%) scale(0.6) translateX(-8px);
+  transform: scale(0.6) translateX(-8px);
 }
 </style>

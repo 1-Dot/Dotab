@@ -55,10 +55,10 @@ interface ChromeLike {
   }
   tabs?: {
     query(info: Record<string, unknown>): Promise<{ id?: number; windowId: number; url?: string; title?: string }[]>
-    getCurrent(): Promise<{ id?: number } | undefined>
+    getCurrent(): Promise<{ id?: number; index?: number } | undefined>
     update(id: number, props: { active?: boolean; url?: string }): Promise<unknown>
     remove(id: number): Promise<void>
-    create(props: { url: string; active: boolean }): Promise<unknown>
+    create(props: { url: string; active: boolean; index?: number; openerTabId?: number }): Promise<unknown>
   }
   windows?: { update(id: number, props: { focused: boolean }): Promise<unknown> }
   storage?: { local: { get(keys: string[]): Promise<Record<string, unknown>> } }
@@ -245,6 +245,41 @@ export function openInNewTab(url: string, active = false) {
   const tabs = api().tabs
   if (tabs) void tabs.create({ url, active }).catch(() => window.open(url, '_blank', 'noopener'))
   else window.open(url, '_blank', 'noopener')
+}
+
+// 一次在几个站里搜：每个网址一个标签页，按顺序排在这个标签页右边。
+// 用标签页接口开，一次开几个也不会被浏览器当成弹窗拦下。
+// inPlace：第一个在这个标签页打开，其余在后台；否则全开新标签页，foreground 时第一个切过去
+export async function openSearchTabs(urls: string[], options: { inPlace: boolean; foreground?: boolean }) {
+  if (urls.length === 0) return
+  const tabs = api().tabs
+  const rest = options.inPlace ? urls.slice(1) : urls
+  if (tabs) {
+    let own: number | null = null
+    let index: number | undefined
+    try {
+      const current = await tabs.getCurrent()
+      own = current?.id ?? null
+      index = current?.index !== undefined ? current.index + 1 : undefined
+    } catch {
+      own = null
+    }
+    await Promise.all(
+      rest.map((url, i) =>
+        tabs
+          .create({
+            url,
+            active: !options.inPlace && !!options.foreground && i === 0,
+            ...(index !== undefined ? { index: index + i } : {}),
+            ...(own !== null ? { openerTabId: own } : {}),
+          })
+          .catch(() => window.open(url, '_blank', 'noopener')),
+      ),
+    )
+  } else {
+    for (const url of rest) window.open(url, '_blank', 'noopener')
+  }
+  if (options.inPlace) window.location.href = urls[0]
 }
 
 // chrome://、about:、file:// 这类地址网页里不能直接跳，要用标签页接口在这个标签页打开
