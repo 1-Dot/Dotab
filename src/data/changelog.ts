@@ -7,6 +7,14 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: '0.6.42',
+    date: '2026-12-18',
+    items: [
+      '右键菜单里“搜索”挪到子链接上方',
+      '没有搜索和子链接的快捷方式，右键菜单不再只有一排图标：编辑、子页面、删除照普通菜单项竖着排开，带文字',
+    ],
+  },
+  {
     version: '0.6.41',
     date: '2026-12-18',
     items: [

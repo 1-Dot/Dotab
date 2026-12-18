@@ -2,17 +2,24 @@
   <div v-if="visible" class="context-menu context-menu-content no-select" :style="{ top: `${y}px`, left: `${x}px` }" @click.stop>
     <!-- 每一项的 li 是点击范围，铺满到相邻项和菜单边缘，中间不留缝；看得见的高亮、按下缩放都画在里面的 .mi 上，外观和以前一样 -->
     <template v-if="shortcut">
-      <!-- 编辑、子页面、删除这几个不常用的操作排成一排图标（Win11 那样），放在离鼠标远的那一头：
+      <!-- 有搜索或副链接时，编辑、子页面、删除这几个不常用的操作排成一排图标（Win11 那样），放在离鼠标远的那一头：
            菜单往下开时在最下面，贴着屏幕底边往上翻开时在最上面 -->
       <template v-for="(part, i) in parts" :key="part">
         <hr v-if="i > 0">
         <ul v-if="part === 'list'">
+          <!-- 搜索在子链接上方 -->
+          <li v-if="isSearchable" @click="emit('search', shortcut)"><span class="mi"><FluentIcon name="search" :size="20" />搜索</span></li>
+          <hr v-if="subLinks.length && isSearchable">
           <!-- 副链接：直接去这个网站的子页面。Ctrl 或中键点击在新标签页打开 -->
           <li v-for="link in subLinks" :key="link.url" class="sub-link" :title="link.url"
             @click="(e: MouseEvent) => emit('open', link.url, e.ctrlKey || e.metaKey || e.shiftKey)"
             @auxclick="(e: MouseEvent) => e.button === 1 && emit('open', link.url, true)"><span class="mi"><SubLinkIcon :name="subLinkIcon(link)" /><span class="sub-link-name">{{ link.name }}</span></span></li>
-          <hr v-if="subLinks.length && isSearchable">
-          <li v-if="isSearchable" @click="emit('search', shortcut)"><span class="mi"><FluentIcon name="search" :size="20" />搜索</span></li>
+        </ul>
+        <!-- 没有搜索和副链接时，菜单里只剩这三项，照普通菜单项竖着排开、带文字 -->
+        <ul v-else-if="part === 'plain'">
+          <li @click="emit('edit', shortcut)"><span class="mi"><FluentIcon name="edit" :size="20" />编辑</span></li>
+          <li @click="emit('subLinks', shortcut)"><span class="mi"><FluentIcon name="link" :size="20" />子页面</span></li>
+          <li @click="emit('delete', shortcut)"><span class="mi"><FluentIcon name="delete" :size="20" />删除</span></li>
         </ul>
         <ul v-else class="action-row">
           <li title="编辑" aria-label="编辑" @click="emit('edit', shortcut)"><span class="mi"><FluentIcon name="edit" :size="20" /></span></li>
@@ -67,9 +74,10 @@ const isSearchable = computed(() => {
   return !!findSiteSearchPattern(props.shortcut.url)
 })
 
-// 列表（副链接、搜索）和图标排的先后：图标排总在离鼠标远的一头；没有列表时只有图标排
+// 列表（搜索、副链接）和图标排的先后：图标排总在离鼠标远的一头；
+// 没有搜索和副链接时不收成图标排，编辑、子页面、删除直接作为普通菜单项展开
 const parts = computed(() => {
-  if (!subLinks.value.length && !isSearchable.value) return ['row']
+  if (!subLinks.value.length && !isSearchable.value) return ['plain']
   return props.flipUp ? ['row', 'list'] : ['list', 'row']
 })
 </script>
