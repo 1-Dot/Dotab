@@ -7,6 +7,14 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: '0.6.41',
+    date: '2026-12-18',
+    items: [
+      '拖动快捷方式松手后，列表马上就能用：副本飞回格子的那一下里，别的快捷方式照常能点、悬停、右键，也能马上再拖一个；正在落位的那一格也能直接点开。飞回去的动画和以前一样',
+      '未读角标（B站、YouTube、GitHub）往左下挪了一点（4px），数字和点都多压在图标角上',
+    ],
+  },
+  {
     version: '0.6.40',
     date: '2026-12-18',
     items: [
