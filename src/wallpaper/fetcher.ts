@@ -4,7 +4,7 @@
 import {
   WALLPAPER_CACHE,
   WALLPAPER_MESSAGE,
-  SPOTLIGHT_ORIGINS,
+  SPOTLIGHT_API_ORIGIN,
   bingApiUrl,
   cacheUrl,
   isWallpaperSource,
@@ -72,7 +72,9 @@ const readSource = async (): Promise<WallpaperSource | null> => {
   return null
 }
 
-const hasSpotlightPermission = () => chrome.permissions.contains({ origins: SPOTLIGHT_ORIGINS }).catch(() => false)
+// 只看接口的权限：以前授权时还没有新的图片地址，那时给过权限的照样能用聚焦（图片拿不到就直接用网址显示）
+const hasSpotlightPermission = () =>
+  chrome.permissions.contains({ origins: [SPOTLIGHT_API_ORIGIN] }).catch(() => false)
 
 const getJson = async (url: string): Promise<unknown> => {
   const response = await fetch(url, { cache: 'no-store', credentials: 'omit', signal: AbortSignal.timeout(TIMEOUT) })

@@ -642,8 +642,9 @@ const backgrounds = (): Pick<SettingsState, 'backgroundLight' | 'backgroundDark'
 
 // --- 在线壁纸 ---
 // 必应用的 www.bing.com 本来就有权限；聚焦要先向 Chrome 要那几个网站的权限（会弹一次授权框）
+// 已经选着聚焦再点一次也要一下：以前给的权限里没有新的图片地址（已经有的不会再弹框）
 const pickOnlineSource = (source: OnlineSource) => {
-  if (source === form.bgOnline) return
+  if (source === form.bgOnline && source === 'bing') return
   const permissions = extensionApi()?.permissions
   if (source === 'bing' || !permissions) {
     form.bgOnline = source
@@ -654,7 +655,7 @@ const pickOnlineSource = (source: OnlineSource) => {
     .request({ origins: SPOTLIGHT_ORIGINS })
     .then((granted) => {
       if (granted) form.bgOnline = 'spotlight'
-      else toastStore.show('没有拿到访问 Windows 聚焦的权限，还用必应每日壁纸')
+      else if (form.bgOnline !== 'spotlight') toastStore.show('没有拿到访问 Windows 聚焦的权限，还用必应每日壁纸')
     })
     .catch(() => undefined)
 }

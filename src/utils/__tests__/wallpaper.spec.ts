@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest'
-import { cleanLink, marketOf, parseBing, parseEntry, parseSpotlight, spotlightApiUrl } from '../../model/wallpaper'
+import { readFileSync } from 'node:fs'
+import { resolve } from 'node:path'
+import { SPOTLIGHT_ORIGINS, cleanLink, marketOf, parseBing, parseEntry, parseSpotlight, spotlightApiUrl } from '../../model/wallpaper'
 import { parseSettings } from '../../model/settings'
 
 describe('在线壁纸', () => {
@@ -70,5 +72,11 @@ describe('在线壁纸', () => {
     const s = parseSettings({ backgroundLight: { type: 'bing', value: '' }, backgroundDark: { type: 'spotlight', value: '' } })
     expect(s.backgroundLight.type).toBe('bing')
     expect(s.backgroundDark.type).toBe('spotlight')
+  })
+
+  it('聚焦：现在图片所在的地址也在要的权限里，清单里也声明了', () => {
+    expect(SPOTLIGHT_ORIGINS).toContain('https://res.public.onecdn.static.microsoft/*')
+    const manifest = JSON.parse(readFileSync(resolve(__dirname, '../../../public/manifest.json'), 'utf8'))
+    for (const origin of SPOTLIGHT_ORIGINS) expect(manifest.optional_host_permissions).toContain(origin)
   })
 })

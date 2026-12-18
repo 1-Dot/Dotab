@@ -1,7 +1,7 @@
 <template>
   <!-- 背景图上的叠加层（原设计稿）：渐进模糊画在 canvas 上，渐变用 CSS 盖在上面 -->
   <Teleport to="body">
-    <div v-if="active" class="page-backdrop" :class="{ 'is-ready': ready }" :style="{ '--overlay': gradient }"
+    <div v-if="active && !broken" class="page-backdrop" :class="{ 'is-ready': ready }" :style="{ '--overlay': gradient }"
       aria-hidden="true">
       <canvas ref="canvasRef" class="page-backdrop__blur" />
     </div>
@@ -26,6 +26,8 @@ const imageSrc = computed(() => {
 })
 const active = computed(() => !!imageSrc.value)
 const ready = ref(false)
+// 这张图画不了叠加层（读不出来之类）：整层撤掉，直接露出 body 上的原图，不能拿底色把图挡住
+const broken = ref(false)
 const canvasRef = ref<HTMLCanvasElement | null>(null)
 
 // 模糊后的整页缩成小图，用来看明暗（宽 192，约 10 个 CSS 像素一格，和一行字差不多大）
@@ -41,7 +43,13 @@ const sampleOf = (source: HTMLCanvasElement) => {
   if (!ctx) return null
   ctx.imageSmoothingQuality = 'high'
   ctx.drawImage(source, 0, 0, w, h)
-  return { pixels: ctx.getImageData(0, 0, w, h).data, w, h }
+  try {
+    return { pixels: ctx.getImageData(0, 0, w, h).data, w, h }
+  } catch {
+    // 别的网站的图（比如没拿到图片地址权限的聚焦壁纸）画上去以后读不了像素：
+    // 模糊照样能画，只是不能按明暗自动调浓淡，用原稿的浓度
+    return null
+  }
 }
 
 const stops = computed(() => {
@@ -149,12 +157,26 @@ const render = async () => {
     img = await loadImage(src)
   } catch {
     // 图读不出来：不盖叠加层，照常显示 body 上的背景
-    if (id === renderId) ready.value = false
+    if (id === renderId) {
+      ready.value = false
+      broken.value = true
+    }
     return
   }
   await nextTick()
   const canvas = canvasRef.value
   if (id !== renderId || !canvas) return
+  try {
+    draw(canvas, img)
+  } catch {
+    if (id === renderId) {
+      ready.value = false
+      broken.value = true
+    }
+  }
+}
+
+const draw = (canvas: HTMLCanvasElement, img: HTMLImageElement) => {
   const w = window.innerWidth
   const h = window.innerHeight
   const ratio = Math.min(window.devicePixelRatio || 1, 2)
@@ -177,6 +199,7 @@ const render = async () => {
 
 watch(imageSrc, () => {
   ready.value = false
+  broken.value = false
   void render()
 }, { immediate: true })
 

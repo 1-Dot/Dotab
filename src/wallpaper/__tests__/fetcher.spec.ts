@@ -3,6 +3,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 // 假的 chrome、Cache Storage 和网络
 const store: Record<string, unknown> = {}
 let granted = false
+const checkedOrigins: string[] = []
 const alarms = new Set<string>()
 const cached = new Map<string, Blob>()
 const fetched: string[] = []
@@ -17,7 +18,13 @@ const fakeChrome = {
       remove: async (key: string) => void delete store[key],
     },
   },
-  permissions: { contains: async () => granted },
+  // 只给了接口权限时也算能用聚焦（以前授权时还没有新的图片地址）
+  permissions: {
+    contains: async ({ origins }: { origins: string[] }) => {
+      checkedOrigins.push(...origins)
+      return granted
+    },
+  },
   alarms: {
     get: async (name: string) => (alarms.has(name) ? { name } : undefined),
     create: async (name: string) => void alarms.add(name),
@@ -172,5 +179,15 @@ describe('在线壁纸后台', () => {
     expect(store['dotab-wallpaper']).toBeUndefined()
     expect(alarms.has(WALLPAPER_ALARM)).toBe(false)
     expect(cached.size).toBe(0)
+  })
+
+  it('看能不能用聚焦时只看接口的权限，不要求图片地址的', async () => {
+    checkedOrigins.length = 0
+    store['dotab-settings'] = settings('spotlight')
+    granted = true
+    const { refreshWallpaper } = await load()
+    await refreshWallpaper('refresh')
+    expect(checkedOrigins.length).toBeGreaterThan(0)
+    expect(new Set(checkedOrigins)).toEqual(new Set(['https://fd.api.iris.microsoft.com/*']))
   })
 })

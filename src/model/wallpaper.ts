@@ -35,11 +35,16 @@ export type WallpaperAction = 'opened' | 'next' | 'refresh'
 
 // 聚焦要的网站权限：接口和图片所在的地址。打开聚焦时才要
 export const SPOTLIGHT_API = 'https://fd.api.iris.microsoft.com/v4/api/selection'
-export const SPOTLIGHT_ORIGINS = [
-  'https://fd.api.iris.microsoft.com/*',
+// 接口本身：有它才能用聚焦
+export const SPOTLIGHT_API_ORIGIN = 'https://fd.api.iris.microsoft.com/*'
+// 图片所在的地址。现在的图大多在 res.public.onecdn.static.microsoft 上。
+// 没有图片地址的权限时后台下载不了，页面只能直接用网址显示（不进缓存）
+export const SPOTLIGHT_IMAGE_ORIGINS = [
+  'https://res.public.onecdn.static.microsoft/*',
   'https://img-s-msn-com.akamaized.net/*',
   'https://img-s.msn.cn/*',
 ]
+export const SPOTLIGHT_ORIGINS = [SPOTLIGHT_API_ORIGIN, ...SPOTLIGHT_IMAGE_ORIGINS]
 
 const str = (value: unknown) => (typeof value === 'string' ? value : '')
 
