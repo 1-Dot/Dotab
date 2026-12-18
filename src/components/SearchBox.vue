@@ -11,7 +11,16 @@
     <div v-if="ghostRest" class="search-ghost" :style="{ paddingLeft: chipPadding + 'px' }" aria-hidden="true">
       <span class="ghost-typed">{{ searchQuery }}</span><span class="ghost-rest">{{ ghostRest }}</span>
     </div>
+    <!-- 占位文字动画打开时，占位文字由这一层画（输入框自己的占位文字透明），好让它收成光标 -->
+    <div v-if="morphOn" class="search-placeholder" :class="{ 'is-hidden': !morphShown, 'is-animating': morph.animating.value }"
+      :style="{ paddingLeft: chipPadding + 'px', paddingRight: inputPaddingRight + 'px' }" aria-hidden="true">
+      <span class="ph-inner">
+        <span ref="phTextRef" class="ph-text">{{ morphText }}</span>
+        <span ref="phCaretRef" class="ph-caret"></span>
+      </span>
+    </div>
     <input ref="searchInputRef" type="text" class="search-input" role="combobox" aria-autocomplete="list"
+      :class="{ 'ph-custom': morphOn, 'caret-hidden': morphOn && morph.animating.value }"
       :aria-expanded="listVisible" :aria-controls="LIST_ID"
       :aria-activedescendant="listVisible && selected >= 0 ? `${LIST_ID}-${selected}` : undefined"
       :style="{ paddingLeft: chipPadding + 'px', paddingRight: inputPaddingRight + 'px' }"
@@ -143,6 +152,7 @@ import { findLinkInText, shortLink } from '../utils/linkText'
 import { useClipboardLink } from '../composables/useClipboardLink'
 import { useSuggestions } from '../composables/useSuggestions'
 import { useAnchoredPopup } from '../composables/useAnchoredPopup'
+import { usePlaceholderMorph } from '../composables/usePlaceholderMorph'
 import SuggestionList from './SuggestionList.vue'
 import { deleteHistoryUrl, openInNewTab, openInThisTab, switchToTab } from '../utils/suggest/browser'
 import { SUGGESTION_DRAG_TYPE, type SuggestionRow, type UrlRow } from '../utils/suggest/rank'
@@ -621,6 +631,42 @@ const placeholderText = computed(() => {
   return clipVisible.value ? '' : 'What are you looking for today?'
 })
 
+// --- 占位文字收成光标（实验，设置 → 外观 → 占位文字动画）---
+const phTextRef = ref<HTMLElement | null>(null)
+const phCaretRef = ref<HTMLElement | null>(null)
+const morphOn = computed(() => settingsStore.placeholderMorph !== 'off')
+// 最后一次显示过的占位文字：清空提示时文字不在了也能把动画播完
+const morphText = ref(placeholderText.value)
+watch(placeholderText, (text) => {
+  if (text) morphText.value = text
+})
+// 框里有字、或者没有占位文字（比如提示“打开刚复制的链接”）时整层藏起来，和原生占位文字一样
+const morphShown = computed(() => !searchQuery.value && !!placeholderText.value)
+const morph = usePlaceholderMorph({
+  mode: () => settingsStore.placeholderMorph,
+  text: phTextRef,
+  caret: phCaretRef,
+  input: searchInputRef,
+})
+watch(focused, (on) => {
+  if (!morphOn.value) return
+  // 框里有字时占位文字本来就不显示：不演，免得真光标被藏一下
+  if (!morphShown.value) morph.jumpTo(on ? 1 : 0)
+  else if (on) morph.collapse()
+  else morph.expand()
+})
+// 框里有字以后不用再演：光标在框里就停在收好的样子，不在就还原（之后清空时占位文字直接在）
+watch(morphShown, (shown) => {
+  if (!morphOn.value) return
+  if (!shown) morph.jumpTo(focused.value ? 1 : 0)
+  else if (!focused.value) morph.jumpTo(0)
+})
+onUnmounted(() => morph.stop())
+watch(morphOn, (on) => {
+  if (!on) morph.stop()
+  else void nextTick(() => morph.jumpTo(focused.value ? 1 : 0))
+})
+
 // 右边提示和你打的字放不下时：先收起次要的部分（颜色只留选中的格式、时区只留时间），还放不下就从左边截掉。
 // 放得下时一点不动，和原来一样
 const TEXT_ROOM_MIN = 40
@@ -791,7 +837,7 @@ watch(() => uiStore.siteSearchContext, async (ctx) => {
     searchQuery.value = ''
     pastedLink.value = null
     await nextTick()
-    chipPadding.value = chipRef.value ? chipRef.value.offsetWidth + 20 : 22
+    chipPadding.value = chipRef.value ? chipRef.value.offsetWidth + 22 : 22
     setTimeout(() => searchInputRef.value?.focus(), 0)
   } else {
     chipPadding.value = 22
@@ -1111,6 +1157,68 @@ defineExpose({
   }
 }
 
+// 占位文字动画打开时：输入框自己的占位文字透明，由 .search-placeholder 画同样的字
+.search-input.ph-custom::placeholder {
+  color: transparent;
+}
+
+// 收成光标的过程中藏起真光标，用 .ph-caret 代替
+.search-input.caret-hidden {
+  caret-color: transparent;
+}
+
+// 盒模型和输入框一致（2px 边框 + 同样的左右内边距），字的位置才和原生占位文字重合
+.search-placeholder {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  border: 2px solid transparent;
+  border-radius: inherit;
+  font-family: var(--font-primary);
+  font-size: 17px;
+  font-weight: 400;
+  color: var(--search-placeholder-color);
+  white-space: pre;
+  overflow: hidden;
+  pointer-events: none;
+  transition: padding-left 0.25s cubic-bezier(0.4, 0, 0.2, 1);
+
+  &.is-hidden {
+    visibility: hidden;
+  }
+
+  .ph-inner {
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+    min-width: 0;
+  }
+
+  .ph-text {
+    display: inline-block;
+    line-height: normal;
+    transform-origin: left center;
+  }
+
+  // 假光标：在文字开头，和真光标同样的位置、粗细和颜色
+  .ph-caret {
+    position: absolute;
+    left: 0;
+    top: 50%;
+    width: 1px;
+    height: 20px;
+    translate: 0 calc(-50% + 0.5px); // 真光标比正中低半个像素
+    background-color: var(--accent-color);
+    opacity: 0;
+    visibility: hidden;
+  }
+
+  &.is-animating .ph-caret {
+    visibility: visible;
+  }
+}
+
 // 补全的灰字，盒模型和输入框一致才能对齐
 .search-ghost {
   position: absolute;
@@ -1423,61 +1531,55 @@ defineExpose({
   gap: 4px; // 图标间距
 }
 
-.lens-action-icon {
-  corner-shape: round;
-  color: var(--text-primary-color); // 使用 CSS 变量
+// 搜索框里的两个图标按钮：和搜索框同心的圆角矩形。
+// 按钮上下离搜索框外缘 4.5px（0.5 边框 + (54 - 46) / 2），圆角 = 25 - 4.5 = 20.5，角形也和外框一样用 superellipse(1.5)。
+// 位置和大小不变。反馈和右键菜单一样：悬停一层底色，按下再收到 94%；光标保持箭头
+.lens-action-icon,
+.search-action-icon {
+  color: var(--text-primary-color);
   background: none;
   border: none;
-  width: 46px; // 增大点击区域
+  width: 46px;
   height: 46px;
-  cursor: pointer;
-  display: flex; // To center the SVG if needed
+  cursor: default;
+  display: flex;
   align-items: center;
   justify-content: center;
-  border-radius: 50%;
-  transition: background-color 0.15s ease-out;
+  border-radius: 20.5px;
+  corner-shape: superellipse(1.5);
+  transition:
+    background-color 0.08s ease,
+    transform 0.08s ease;
 
-  svg {
-    width: 22px; // Match search-action-icon font-size visually
-    height: 22px;
-
-    path {
-      fill: var(--text-primary-color);
-    }
-  }
-
-  &:hover {
-    background-color: var(--search-suggestion-hover-bg-color); // 微妙的 hover 背景
+  &:hover,
+  &:active {
+    background-color: var(--search-suggestion-hover-bg-color);
   }
 
   &:active {
-    background-color: var(--search-suggestion-active-bg-color); // 微妙的 active 背景
+    transform: scale(0.94);
+  }
+
+  &:focus-visible {
+    outline: 2px solid var(--accent-color);
+    outline-offset: -2px;
   }
 }
 
-.search-action-icon {
-  corner-shape: round;
-  color: var(--text-primary-color); // 使用 CSS 变量
-  background: none;
-  border: none;
-  width: 46px; // 增大点击区域
-  height: 46px;
-  cursor: pointer;
-  border-radius: 50%;
-  transition: background-color 0.15s ease-out;
+.lens-action-icon svg {
+  width: 22px;
+  height: 22px;
 
-  &:hover {
-    background-color: var(--search-suggestion-hover-bg-color); // 微妙的 hover 背景
-  }
-
-  &:active {
-    background-color: var(--search-suggestion-active-bg-color); // 微妙的 active 背景
+  path {
+    fill: var(--text-primary-color);
   }
 }
 
+// 站内搜索的标签：和搜索框同心的圆角矩形，不用胶囊形。
+// 标签高 29.5px，上下离外缘 (55 - 29.5) / 2 = 12.75px，左边也留 12.75px（0.5 边框 + 12.25），圆角 = 25 - 12.75 = 12.25
 .site-search-chip {
   position: absolute;
-  left: 10px;
+  left: 12.25px;
   top: 50%;
   transform: translateY(-50%);
   z-index: 1;
@@ -1487,7 +1589,8 @@ defineExpose({
   padding: 5px 8px 5px 12px;
   background-color: var(--accent-color);
   color: var(--button-primary-text-color);
-  border-radius: 14px;
+  border-radius: 12.25px;
+  corner-shape: superellipse(1.5);
   font-size: 13px;
   font-weight: 600;
   cursor: pointer;

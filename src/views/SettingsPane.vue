@@ -126,6 +126,13 @@
                     </div>
                     <p v-if="form.openAnimation !== 'off'" class="section-note">点快捷方式时播放。淡出在动画开始时就加载网页；展开等窗口快铺满才加载，晚大约 0.3 秒，好让动画看完整。按住 Ctrl 或中键打开新标签页、或切到已开着的标签页时不播。</p>
                   </div>
+                  <div class="settings-section">
+                    <div class="select-row select-row--flush">
+                      <span class="section-label">占位文字动画 <span class="experimental">实验</span></span>
+                      <DSelect v-model="form.placeholderMorph" :options="PLACEHOLDER_MORPH_OPTIONS" aria-label="占位文字动画" />
+                    </div>
+                    <p v-if="form.placeholderMorph !== 'off'" class="section-note">点进搜索框时，占位文字收成光标；框里还是空的时候离开，再从光标展开回来。</p>
+                  </div>
                 </section>
 
                 <section v-else-if="section === 'bg'" key="bg">
@@ -333,6 +340,7 @@ import {
   DEFAULT_GREETING,
   type SettingsState,
   type OpenAnimation,
+  type PlaceholderMorph,
   type SuggestSettings,
   defaultSuggest,
   type ThemeMode,
@@ -382,6 +390,15 @@ const OPEN_ANIMATIONS: { value: OpenAnimation; label: string }[] = [
   { value: 'off', label: '关' },
   { value: 'fade', label: '放大淡出' },
   { value: 'grow', label: '展开成页面' },
+]
+// 点进搜索框时占位文字收成光标的几种做法
+const PLACEHOLDER_MORPH_OPTIONS: { value: PlaceholderMorph; label: string }[] = [
+  { value: 'off', label: '关（直接消失）' },
+  { value: 'squeeze', label: '压扁成光标' },
+  { value: 'rewind', label: '倒着擦掉' },
+  { value: 'highlight', label: '选中后收拢' },
+  { value: 'dot', label: '收成一个点' },
+  { value: 'drift', label: '飘走淡出' },
 ]
 type BgFormType = 'default' | 'color' | 'image' | 'online'
 type OnlineSource = 'bing' | 'spotlight'
@@ -562,6 +579,7 @@ const form = reactive({
   accent: 'default',
   entranceAnimation: true,
   openAnimation: 'off' as OpenAnimation,
+  placeholderMorph: 'off' as PlaceholderMorph,
   focusSearchOnOpen: false,
   switchToOpenTab: true,
   backgroundOverlay: true,
@@ -594,6 +612,7 @@ const fillForm = () => {
     accent: s.accent,
     entranceAnimation: s.entranceAnimation,
     openAnimation: s.openAnimation,
+    placeholderMorph: s.placeholderMorph,
     focusSearchOnOpen: s.focusSearchOnOpen,
     switchToOpenTab: s.switchToOpenTab,
     backgroundOverlay: s.backgroundOverlay,
@@ -699,6 +718,7 @@ const buildPatch = (): Partial<SettingsState> => {
     accent: form.accent,
     entranceAnimation: form.entranceAnimation,
     openAnimation: form.openAnimation,
+    placeholderMorph: form.placeholderMorph,
     focusSearchOnOpen: form.focusSearchOnOpen,
     switchToOpenTab: form.switchToOpenTab,
     backgroundOverlay: form.backgroundOverlay,
@@ -1623,6 +1643,16 @@ label.btn {
   padding: 2px 0 6px 30px;
   font-size: 13px;
   color: var(--text-secondary-color);
+
+  // 不挂在勾选项下面的一行：不缩进，标题和其他设置的标题一样
+  &--flush {
+    padding-left: 0;
+    justify-content: space-between;
+
+    .section-label {
+      margin: 0;
+    }
+  }
 }
 
 

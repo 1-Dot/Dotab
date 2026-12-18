@@ -18,6 +18,12 @@ export type OpenAnimation = 'off' | 'fade' | 'grow'
 export const isOpenAnimation = (value: unknown): value is OpenAnimation =>
   value === 'off' || value === 'fade' || value === 'grow'
 
+// 实验选项：点进搜索框时占位文字收成光标的几种动画，默认关闭（占位文字直接消失）
+export const PLACEHOLDER_MORPHS = ['off', 'squeeze', 'rewind', 'highlight', 'dot', 'drift'] as const
+export type PlaceholderMorph = (typeof PLACEHOLDER_MORPHS)[number]
+export const isPlaceholderMorph = (value: unknown): value is PlaceholderMorph =>
+  (PLACEHOLDER_MORPHS as readonly unknown[]).includes(value)
+
 // 搜索框下面的推荐，每种来源都能单独关掉
 export interface SuggestSettings {
   engine: boolean // 搜索引擎的联想词
@@ -78,6 +84,7 @@ export interface SettingsState {
   accent: string
   entranceAnimation: boolean
   openAnimation: OpenAnimation
+  placeholderMorph: PlaceholderMorph
   // 新标签页打开时光标进搜索框（实验，默认关闭）
   focusSearchOnOpen: boolean
   // 点快捷方式时，如果这个网站已经开着，就切到那个标签页（默认打开）
@@ -132,6 +139,7 @@ export const parseSettings = (raw: unknown): SettingsState => {
     accent: isAccentId(parsed.accent) ? parsed.accent : DEFAULT_ACCENT,
     entranceAnimation: typeof parsed.entranceAnimation === 'boolean' ? parsed.entranceAnimation : true,
     openAnimation: isOpenAnimation(parsed.openAnimation) ? parsed.openAnimation : 'off',
+    placeholderMorph: isPlaceholderMorph(parsed.placeholderMorph) ? parsed.placeholderMorph : 'off',
     focusSearchOnOpen: parsed.focusSearchOnOpen === true,
     switchToOpenTab: parsed.switchToOpenTab !== false,
     suggest: parseSuggest(parsed.suggest),
