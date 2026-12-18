@@ -7,6 +7,13 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: '0.6.44',
+    date: '2026-12-18',
+    items: [
+      '新增壁纸入场动画（设置 → 背景 → 柔化背景图下面，默认开）：打开新标签页时，壁纸从稍大一点缩回原位，同时由糊变清，0.85 秒先快后慢地停住，没有回弹。只在页面打开时播一次，关掉入场动画或系统减少动态效果时不播',
+    ],
+  },
+  {
     version: '0.6.43',
     date: '2026-12-18',
     items: [

@@ -80,6 +80,8 @@ export interface SettingsState {
   overlayStrength: number
   // 渐进模糊最上面的模糊值，和 Figma 的数值一致，原稿是 64
   overlayBlur: number
+  // 打开页面时壁纸入场：从稍大缩回原位并由糊变清（只在柔化背景图打开时有效），默认关
+  wallpaperEntrance: boolean
   themeMode: ThemeMode
   accent: string
   entranceAnimation: boolean
@@ -135,6 +137,7 @@ export const parseSettings = (raw: unknown): SettingsState => {
     overlayAdaptive: parsed.overlayAdaptive !== false,
     overlayStrength: intInRange(parsed.overlayStrength, OVERLAY_STRENGTH_RANGE, 100),
     overlayBlur: intInRange(parsed.overlayBlur, OVERLAY_BLUR_RANGE, 64),
+    wallpaperEntrance: parsed.wallpaperEntrance !== false,
     themeMode: isThemeMode(parsed.themeMode) ? parsed.themeMode : 'system',
     accent: isAccentId(parsed.accent) ? parsed.accent : DEFAULT_ACCENT,
     entranceAnimation: typeof parsed.entranceAnimation === 'boolean' ? parsed.entranceAnimation : true,

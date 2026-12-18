@@ -194,7 +194,33 @@ const draw = (canvas: HTMLCanvasElement, img: HTMLImageElement) => {
   // 看的是模糊以后的图：模糊调小了图更花，自动浓淡会跟着多盖一点
   sample.value = sampleOf(blurred)
   measureAvatar()
+  if (!entered) {
+    entered = true
+    playEntrance(canvas)
+  }
   ready.value = true
+}
+
+// 壁纸入场（设置里打开时）：打开新标签页第一次画上模糊图时，图从稍大一点缩回原位，同时由糊变清，
+// 像启动器打开应用那样先快后慢地停住，没有回弹。不透明度在前 30% 里就到满，避免先看到一层灰。
+// 只在页面打开时播一次；之后换图、调模糊、改窗口大小都不播
+const ENTRANCE_MS = 850
+const ENTRANCE_EASE = 'cubic-bezier(0.3, 0, 0, 1)'
+let entered = false
+const playEntrance = (canvas: HTMLCanvasElement) => {
+  if (!settingsStore.wallpaperEntrance || !settingsStore.entranceAnimation) return
+  if (window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) return
+  if (typeof canvas.animate !== 'function') return
+  canvas.style.transition = 'none'
+  const animation = canvas.animate(
+    [
+      { opacity: 0, transform: 'scale(1.06)', filter: 'blur(28px)' },
+      { opacity: 1, offset: 0.3 },
+      { opacity: 1, transform: 'scale(1)', filter: 'blur(0px)' },
+    ],
+    { duration: ENTRANCE_MS, easing: ENTRANCE_EASE, fill: 'backwards' },
+  )
+  animation.finished.then(() => canvas.style.removeProperty('transition'), () => undefined)
 }
 
 watch(imageSrc, () => {
@@ -251,3 +277,4 @@ onUnmounted(() => {
   }
 }
 </style>
+

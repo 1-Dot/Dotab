@@ -232,6 +232,12 @@
                           @dblclick="form[item.key] = item.default" />
                       </label>
                       <p class="section-note">双击滑块恢复默认。模糊和 Figma 里的数值一致，原稿是 64。</p>
+                      <label class="check-row">
+                        <input v-model="form.wallpaperEntrance" type="checkbox" class="check-input" />
+                        <span class="check-box" aria-hidden="true"><FluentIcon name="checkmark" :size="12" filled /></span>
+                        <span>壁纸入场动画</span>
+                      </label>
+                      <p class="section-note overlay-note">打开新标签页时，壁纸从稍大一点缩回原位，同时由糊变清。关掉入场动画时也不播。</p>
                     </div>
                   </div>
 
@@ -586,6 +592,7 @@ const form = reactive({
   overlayAdaptive: true,
   overlayStrength: 100,
   overlayBlur: 64,
+  wallpaperEntrance: true,
   suggest: defaultSuggest() as SuggestSettings,
   bgType: 'default' as BgFormType,
   bgOnline: 'bing' as OnlineSource,
@@ -619,6 +626,7 @@ const fillForm = () => {
     overlayAdaptive: s.overlayAdaptive,
     overlayStrength: s.overlayStrength,
     overlayBlur: s.overlayBlur,
+    wallpaperEntrance: s.wallpaperEntrance,
     suggest: { ...s.suggest },
     bgType: type,
     bgOnline: stored === 'spotlight' ? 'spotlight' : 'bing',
@@ -725,6 +733,7 @@ const buildPatch = (): Partial<SettingsState> => {
     overlayAdaptive: form.overlayAdaptive,
     overlayStrength: form.overlayStrength,
     overlayBlur: form.overlayBlur,
+    wallpaperEntrance: form.wallpaperEntrance,
     suggest: { ...form.suggest },
     ...backgrounds(),
   }

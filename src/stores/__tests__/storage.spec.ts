@@ -26,6 +26,7 @@ describe('loading saved settings', () => {
       overlayAdaptive: true,
       overlayStrength: 100,
       overlayBlur: 64,
+      wallpaperEntrance: true,
       themeMode: 'system',
       accent: 'default',
       entranceAnimation: true,
