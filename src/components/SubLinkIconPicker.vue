@@ -243,7 +243,7 @@ onUnmounted(cleanup)
   border-radius: 20px;
   corner-shape: superellipse(1.5);
   background-color: var(--context-menu-bg-color);
-  box-shadow: $contextMenu-shadow;
+  box-shadow: var(--shadow-flyout);
   backdrop-filter: blur(10px);
   color: var(--text-primary-color);
   overflow: visible;

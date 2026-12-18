@@ -91,7 +91,7 @@ const parts = computed(() => {
   border-radius: 20px;
   corner-shape: superellipse(1.5);
   border: 0.5px solid var(--search-border-color); // 设计稿边框
-  box-shadow: $contextMenu-shadow;
+  box-shadow: var(--shadow-flyout);
   padding: 0;
   z-index: 1000;
   min-width: 140px;

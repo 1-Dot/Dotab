@@ -428,8 +428,7 @@ onUnmounted(() => {
 
   &.is-lifted :deep(.shortcut-icon-container) {
     box-shadow:
-      0px 2px 6px 0px rgba(0, 0, 0, 0.12),
-      0px 14px 32px 0px rgba(39, 49, 74, 0.22);
+      var(--shadow-lifted);
   }
 }
 </style>

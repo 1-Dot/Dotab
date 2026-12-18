@@ -42,8 +42,9 @@ function colorVariables(color: string, dark: boolean): Record<string, string> {
     '--accent-color': color,
     '--accent-color-rgb': hexToRgb(color),
     '--button-primary-bg-color': color,
-    '--button-primary-hover-bg-color': `color-mix(in srgb, ${color}, #fff ${dark ? 15 : 10}%)`,
-    '--button-primary-active-bg-color': `color-mix(in srgb, ${color}, #000 ${dark ? 10 : 8}%)`,
+    // 深色照 Fluent：悬停 90%、按下 80% 不透明度，往弹窗外框的底色靠
+    '--button-primary-hover-bg-color': dark ? `color-mix(in srgb, ${color} 90%, #1e1f22)` : `color-mix(in srgb, ${color}, #fff 10%)`,
+    '--button-primary-active-bg-color': dark ? `color-mix(in srgb, ${color} 80%, #1e1f22)` : `color-mix(in srgb, ${color}, #000 8%)`,
     '--button-primary-under': `color-mix(in srgb, ${color}, #000 40%)`,
     '--button-primary-text-color': dark ? '#202124' : '#ffffff',
   }

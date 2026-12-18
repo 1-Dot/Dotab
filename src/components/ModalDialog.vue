@@ -89,7 +89,7 @@ onUnmounted(() => window.removeEventListener('keydown', handleKeydown))
   background-color: var(--modal-action-bg-color);
   border-radius: 40px;
   corner-shape: superellipse(1.5);
-  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.1), 0 16px 36px rgb(0, 0, 0, 0.12);
+  box-shadow: var(--shadow-dialog);
   width: 100%;
   max-width: 435px;
   max-height: 90vh;

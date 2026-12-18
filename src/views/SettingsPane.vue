@@ -1141,7 +1141,7 @@ const importBackup = async (event: Event) => {
   background-color: var(--modal-action-bg-color);
   border-radius: 40px;
   corner-shape: superellipse(1.5);
-  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.1), 0 16px 36px rgb(0, 0, 0, 0.12);
+  box-shadow: var(--shadow-dialog);
   overflow: hidden;
 }
 
@@ -1406,10 +1406,11 @@ label.btn {
       color 0.2s ease,
       box-shadow 0.2s ease;
 
+    // 选中块是凸起的：浅色白块，深色比轨道亮
     &.active {
-      background: var(--modal-bg-color);
+      background: var(--control-raised-bg-color);
       color: var(--text-primary-color);
-      box-shadow: 0 1px 4px rgba(0, 0, 0, 0.1);
+      box-shadow: var(--shadow-control);
     }
 
     &:focus-visible {
@@ -1614,24 +1615,24 @@ label.btn {
     appearance: none;
     background: var(--accent-color);
     box-shadow:
-      inset 0 0 0 5px var(--modal-bg-color),
+      inset 0 0 0 5px var(--control-raised-bg-color),
       0 0 0 1px var(--input-border-color),
-      0 1px 3px rgb(0 0 0 / 0.12);
+      var(--shadow-thumb);
     transition: box-shadow 0.12s ease;
   }
 
   &:hover::-webkit-slider-thumb {
     box-shadow:
-      inset 0 0 0 4px var(--modal-bg-color),
+      inset 0 0 0 4px var(--control-raised-bg-color),
       0 0 0 1px var(--input-border-color),
-      0 1px 3px rgb(0 0 0 / 0.12);
+      var(--shadow-thumb);
   }
 
   &:active::-webkit-slider-thumb {
     box-shadow:
-      inset 0 0 0 6px var(--modal-bg-color),
+      inset 0 0 0 6px var(--control-raised-bg-color),
       0 0 0 1px var(--input-border-color),
-      0 1px 3px rgb(0 0 0 / 0.12);
+      var(--shadow-thumb);
   }
 
   &:focus-visible {
@@ -1639,7 +1640,7 @@ label.btn {
 
     &::-webkit-slider-thumb {
       box-shadow:
-        inset 0 0 0 5px var(--modal-bg-color),
+        inset 0 0 0 5px var(--control-raised-bg-color),
         0 0 0 2px var(--accent-color);
     }
   }

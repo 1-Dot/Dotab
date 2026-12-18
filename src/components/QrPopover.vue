@@ -64,7 +64,7 @@ const short = computed(() => shortLink(props.href, 40))
   border: 0.5px solid var(--search-border-color);
   border-radius: 24px;
   corner-shape: superellipse(1.5);
-  box-shadow: $contextMenu-shadow;
+  box-shadow: var(--shadow-flyout);
   backdrop-filter: blur(10px);
   white-space: nowrap;
 }

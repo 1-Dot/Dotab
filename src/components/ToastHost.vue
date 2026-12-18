@@ -101,7 +101,7 @@ onUnmounted(clearTimer)
   border: 0.5px solid var(--search-border-color);
   border-radius: 20px;
   corner-shape: superellipse(1.5);
-  box-shadow: $contextMenu-shadow;
+  box-shadow: var(--shadow-flyout);
   font-family: var(--font-primary);
   font-size: 14px;
   font-weight: 600;

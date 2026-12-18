@@ -236,7 +236,7 @@ const onFaviconLoad = (event: Event) => {
     background-color: var(--shortcut-item-hover-bg-color);
 
     .shortcut-icon-container {
-      box-shadow: $shortcutItem-shadow; // 增强阴影
+      box-shadow: var(--shadow-raised); // 增强阴影
     }
   }
 
@@ -351,7 +351,7 @@ const onFaviconLoad = (event: Event) => {
     background-color: var(--context-menu-bg-color);
     border: 0.5px solid var(--search-border-color);
     border-radius: 12px;
-    box-shadow: $contextMenu-shadow;
+    box-shadow: var(--shadow-flyout);
     backdrop-filter: blur(10px);
     transform: translateX(-50%);
     pointer-events: none;
@@ -375,8 +375,8 @@ const onFaviconLoad = (event: Event) => {
   height: $shortcut-icon-container-size; // 设计稿尺寸
   background: var(--shortcut-icon-bg-color); // 使用 CSS 变量
   box-shadow:
-    0px 1px 4px 0px rgba(0, 0, 0, 0.12),
-    0px 4px 16px 0px rgba(39, 49, 74, 0.1);
+    var(--shadow-contact),
+    var(--shadow-ambient);
   border-radius: 25px; // 设计稿圆角
   corner-shape: superellipse(1.5);
   border: 0.5px var(--search-border-color) solid; // 使用 CSS 变量

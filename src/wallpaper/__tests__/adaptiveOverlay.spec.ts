@@ -89,7 +89,7 @@ describe('adaptive overlay', () => {
   it('writes a CSS gradient with every stop', () => {
     const css = overlayGradient(planOverlay(null, 0, 0, { dark: true, adaptive: false, strength: 1 }))
     expect(css).toBe(
-      'linear-gradient(to bottom, rgb(32 33 36 / 0.85) 0%, rgb(32 33 36 / 0.763) 25%, rgb(32 33 36 / 0.675) 50%, rgb(32 33 36 / 0.588) 75%, rgb(32 33 36 / 0.5) 100%)',
+      'linear-gradient(to bottom, rgb(37 38 42 / 0.85) 0%, rgb(36 37 41 / 0.763) 25%, rgb(35 36 39 / 0.675) 50%, rgb(33 34 38 / 0.588) 75%, rgb(32 33 36 / 0.5) 100%)',
     )
   })
 })

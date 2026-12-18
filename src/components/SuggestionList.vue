@@ -202,7 +202,7 @@ const searchSegments = (text: string): Segment[] => {
   border-radius: 20px;
   corner-shape: superellipse(1.5);
   border: 0.5px solid var(--search-border-color);
-  box-shadow: $contextMenu-shadow;
+  box-shadow: var(--shadow-flyout);
   backdrop-filter: blur(10px);
   font-family: var(--font-primary);
   cursor: default;

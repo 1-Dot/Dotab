@@ -58,7 +58,7 @@ const lastText = computed(() => {
   color: var(--text-secondary-color);
 
   &.is-error {
-    color: var(--danger-color, #c42b1c);
+    color: var(--danger-color);
   }
 }
 </style>

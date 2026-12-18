@@ -27,14 +27,17 @@ export interface OverlayStop {
 export const OVERLAY_STOP_COUNT = 5
 const MAX_ALPHA = 0.95
 
-// 原设计稿：从上到下不透明度 85% → 50%，颜色 #F7F7F7 → #FFFFFF；深色模式同样的浓淡，颜色用深色页面底色
+// 原设计稿：从上到下不透明度 85% → 50%，颜色 #F7F7F7 → #FFFFFF；深色模式同样的浓淡，
+// 颜色和浅色对称：上端稍微不那么极端 #25262A，下端是深色页面底色 #202124
 export const designAlpha = (t: number) => 0.85 + (0.5 - 0.85) * t
 const LIGHT_TOP = [247, 247, 247] as const
 const LIGHT_BOTTOM = [255, 255, 255] as const
-const DARK = [32, 33, 36] as const
-const mix = (i: number, t: number) => Math.round(LIGHT_TOP[i]! + (LIGHT_BOTTOM[i]! - LIGHT_TOP[i]!) * t)
+const DARK_TOP = [37, 38, 42] as const
+const DARK_BOTTOM = [32, 33, 36] as const
+const lerp = (from: readonly number[], to: readonly number[], t: number) =>
+  [0, 1, 2].map((i) => Math.round(from[i]! + (to[i]! - from[i]!) * t)) as unknown as readonly [number, number, number]
 const overlayColor = (t: number, dark: boolean): readonly [number, number, number] =>
-  dark ? DARK : [mix(0, t), mix(1, t), mix(2, t)]
+  dark ? lerp(DARK_TOP, DARK_BOTTOM, t) : lerp(LIGHT_TOP, LIGHT_BOTTOM, t)
 
 // 正文文字颜色的相对亮度：浅色 #333333，深色 #E8EAED
 const TEXT_LUMINANCE = { light: 0.0331, dark: 0.8166 }

@@ -233,7 +233,7 @@ onBeforeUnmount(() => {
   border: 0.5px solid var(--search-border-color);
   border-radius: 20px;
   corner-shape: superellipse(1.5);
-  box-shadow: $contextMenu-shadow;
+  box-shadow: var(--shadow-flyout);
   backdrop-filter: blur(10px);
   scrollbar-width: thin;
 

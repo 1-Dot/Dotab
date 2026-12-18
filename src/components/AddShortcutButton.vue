@@ -39,8 +39,8 @@ defineEmits(['click'])
     filter: brightness(1.05);
 
     .shortcut-icon-container.add-icon-bg {
-      box-shadow: 0px 1px 4px 0px rgba(0, 0, 0, 0.12),
-        0px 6px 20px rgba(38.9, 49.2, 73.56, 0.15);
+      box-shadow: var(--shadow-contact),
+        var(--shadow-raised);
     }
   }
 
@@ -87,8 +87,8 @@ defineEmits(['click'])
   height: $shortcut-icon-container-size; // 设计稿尺寸
   background: var(--shortcut-icon-bg-color); // 使用 CSS 变量
   box-shadow:
-    0px 1px 4px 0px rgba(0, 0, 0, 0.12),
-    0px 4px 16px 0px rgba(39, 49, 74, 0.1);
+    var(--shadow-contact),
+    var(--shadow-ambient);
   border-radius: 25px; // 设计稿圆角
   corner-shape: superellipse(1.5);
   border: 0.5px var(--search-border-color) solid; // 使用 CSS 变量

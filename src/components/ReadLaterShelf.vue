@@ -161,13 +161,13 @@ const onWheel = (event: WheelEvent) => {
   border: 0.5px solid var(--search-border-color);
   border-radius: 21px;
   corner-shape: superellipse(1.5);
-  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.15);
+  box-shadow: var(--shadow-flyout);
   transition: box-shadow 0.15s ease-out;
 
   &.is-over {
     box-shadow:
       0 0 0 2px var(--accent-color),
-      0 4px 12px rgba(0, 0, 0, 0.15);
+      var(--shadow-flyout);
   }
 }
 

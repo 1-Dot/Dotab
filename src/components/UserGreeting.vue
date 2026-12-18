@@ -100,7 +100,7 @@ const showDot = computed(() => {
 
     &:hover .avatar-img {
       transform: scale(1.03);
-      box-shadow: 0 6px 20px rgba(38.9, 49.2, 73.56, 0.18);
+      box-shadow: var(--shadow-avatar);
     }
 
     &:active .avatar-img {
@@ -144,7 +144,7 @@ const showDot = computed(() => {
     border-radius: 50%;
     background-color: var(--search-bg-color);
     border: 0.5px solid var(--search-border-color);
-    box-shadow: 0 1px 4px rgba(0, 0, 0, 0.12);
+    box-shadow: var(--shadow-contact);
     color: var(--text-secondary-color);
     opacity: 0;
     transform: scale(0.6) rotate(-60deg);

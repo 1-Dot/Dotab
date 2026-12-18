@@ -44,11 +44,10 @@ $shortcut-gap: 2px;
 
 $modal-max-width: 480px;
 
-$shortcutItem-shadow: 0px 6px 20px rgba(38.9, 49.2, 73.56, 0.15);
-$contextMenu-shadow: 0 4px 12px rgba(0, 0, 0, 0.15);
 
 $shortcut-item-hover-light: rgba(0, 0, 0, 0.067);
-$shortcut-item-hover-dark: #3c4043;
+// 深色和浅色一样用半透明叠加，放在壁纸上不会变成一块灰
+$shortcut-item-hover-dark: rgba(255, 255, 255, 0.07);
 $search-suggestion-hover-light: rgba(0, 0, 0, 0.06);
 $search-suggestion-hover-dark: rgba(255, 255, 255, 0.08);
 $search-suggestion-active-light: rgba(0, 0, 0, 0.12);
@@ -58,7 +57,10 @@ $light-button-secondary-under: #cecece;
 $dark-button-primary-bg: #4cc2ff;
 $dark-button-secondary-bg: #3c4043;
 $dark-button-primary-under: color.scale($dark-button-primary-bg, $lightness: -35%);
-$dark-button-secondary-under: color.scale($dark-button-secondary-bg, $lightness: 25%);
+// 深色弹窗外框（按钮所在的底层）
+$dark-modal-frame: #1e1f22;
+// 和浅色一样，按钮底边比按钮和外框都暗，立体感方向一致
+$dark-button-secondary-under: #141517;
 
 $_theme-color-tokens: (
   light: (
@@ -93,45 +95,71 @@ $_theme-color-tokens: (
     input-bg-color: #fafafb,
     accent-color: #0067c0,
     modal-body-border-color: #e5e5e5,
-    greeting-avatar-bg-color: #202124,
-    greeting-avatar-text-color: #ffffff,
     greeting-avatar-ring-color: rgba(0, 0, 0, 0.08),
+    control-raised-bg-color: #ffffff,
+    danger-color: #c42b1c,
+    shadow-contact: 0px 1px 4px 0px rgba(0, 0, 0, 0.12),
+    shadow-ambient: 0px 4px 16px 0px rgba(39, 49, 74, 0.1),
+    shadow-raised: 0px 6px 20px rgba(38.9, 49.2, 73.56, 0.15),
+    shadow-avatar: 0 6px 20px rgba(38.9, 49.2, 73.56, 0.18),
+    shadow-flyout: 0 4px 12px rgba(0, 0, 0, 0.15),
+    shadow-dialog: #{0 1px 4px rgba(0, 0, 0, 0.1), 0 16px 36px rgb(0, 0, 0, 0.12)},
+    shadow-lifted: #{0px 2px 6px 0px rgba(0, 0, 0, 0.12), 0px 14px 32px 0px rgba(39, 49, 74, 0.22)},
+    shadow-control: 0 1px 4px rgba(0, 0, 0, 0.1),
+    shadow-thumb: 0 1px 3px rgb(0 0 0 / 0.12),
   ),
   dark: (
     bg-color: #202124,
     text-primary-color: #e8eaed,
     text-secondary-color: #9aa0a6,
     search-bg-color: #303134,
-    search-placeholder-color: #9aa0a6,
-    search-border-color: #5f6368,
+    // 占位文字比次要文字淡一档，和浅色 #888 对 #5f5f5f 的关系一样
+    search-placeholder-color: #80868b,
+    // 细描边用半透明白，在各种深色底上对比都和浅色描边差不多
+    search-border-color: rgba(255, 255, 255, 0.12),
     search-suggestion-hover-bg-color: $search-suggestion-hover-dark,
     search-suggestion-active-bg-color: $search-suggestion-active-dark,
     shortcut-icon-bg-color: #303134,
     shortcut-item-bg-color: transparent,
     shortcut-item-hover-bg-color: $shortcut-item-hover-dark,
-    shortcut-name-text-color: #e8eaed,
+    shortcut-name-text-color: #ffffff,
     modal-backdrop-color: rgba(0, 0, 0, 0.4),
-    modal-action-bg-color: #2d2e30,
-    modal-bg-color: #202124,
-    context-menu-bg-color: #2d2e30d0,
+    // 和浅色一样：外框是底层、颜色深一点，内容区抬起来、亮一点（Fluent 深色也是这样）
+    modal-action-bg-color: $dark-modal-frame,
+    modal-bg-color: #2b2c2f,
+    context-menu-bg-color: #333438d0,
     context-menu-hover-bg-color: #ffffff10,
     button-primary-bg-color: $dark-button-primary-bg,
     button-primary-text-color: #202124,
-    button-primary-hover-bg-color: color.scale($dark-button-primary-bg, $lightness: 15%),
-    button-primary-active-bg-color: color.scale($dark-button-primary-bg, $lightness: -10%),
+    // Fluent 深色：悬停 90%、按下 80% 不透明度，往底色靠
+    button-primary-hover-bg-color: color.mix($dark-button-primary-bg, $dark-modal-frame, 90%),
+    button-primary-active-bg-color: color.mix($dark-button-primary-bg, $dark-modal-frame, 80%),
     button-secondary-bg-color: $dark-button-secondary-bg,
-    button-secondary-hover-bg-color: color.scale($dark-button-secondary-bg, $lightness: 20%),
-    button-secondary-active-bg-color: color.scale($dark-button-secondary-bg, $lightness: 35%),
+    // 悬停稍亮一点，按下往外框靠、变暗（浅色是逐级变暗，Fluent 深色按下也变暗）
+    button-secondary-hover-bg-color: #44474b,
+    button-secondary-active-bg-color: #323437,
     button-secondary-text-color: #e8eaed,
     button-primary-under: $dark-button-primary-under,
     button-secondary-under: $dark-button-secondary-under,
-    input-border-color: #5f6368,
-    input-bg-color: #303134,
+    input-border-color: rgba(255, 255, 255, 0.14),
+    input-bg-color: #35363a,
     accent-color: $dark-button-primary-bg,
-    modal-body-border-color: #3c4043,
-    greeting-avatar-bg-color: #f1f3f4,
-    greeting-avatar-text-color: #202124,
+    modal-body-border-color: rgba(255, 255, 255, 0.08),
     greeting-avatar-ring-color: rgba(255, 255, 255, 0.1),
+    // 分段控件的选中块、滑块圆钮：比轨道亮，是凸起的（接近 Fluent 深色控件实色 #454545）
+    control-raised-bg-color: #45464a,
+    // Fluent 深色的 Critical 文字色
+    danger-color: #ff99a4,
+    // 深色底上阴影要浓一倍才看得出来（Fluent 2 深色阴影约为浅色两倍），也不用偏蓝
+    shadow-contact: 0px 1px 4px 0px rgba(0, 0, 0, 0.24),
+    shadow-ambient: 0px 4px 16px 0px rgba(0, 0, 0, 0.2),
+    shadow-raised: 0px 6px 20px rgba(0, 0, 0, 0.32),
+    shadow-avatar: 0 6px 20px rgba(0, 0, 0, 0.36),
+    shadow-flyout: 0 4px 12px rgba(0, 0, 0, 0.3),
+    shadow-dialog: #{0 1px 4px rgba(0, 0, 0, 0.2), 0 16px 36px rgb(0, 0, 0, 0.24)},
+    shadow-lifted: #{0px 2px 6px 0px rgba(0, 0, 0, 0.24), 0px 14px 32px 0px rgba(0, 0, 0, 0.44)},
+    shadow-control: 0 1px 4px rgba(0, 0, 0, 0.28),
+    shadow-thumb: 0 1px 3px rgb(0 0 0 / 0.3),
   ),
 );
 
