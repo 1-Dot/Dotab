@@ -1,9 +1,9 @@
 <template>
   <div class="sync">
-    <label class="check-row">
-      <input type="checkbox" :checked="syncEnabled" :disabled="!syncAvailable || busy" @change="toggle" class="check-input" />
-      <span class="check-box" aria-hidden="true"><FluentIcon name="checkmark" :size="12" filled /></span>
-      <span>在电脑之间同步</span>
+    <label class="switch-row">
+      <input type="checkbox" :checked="syncEnabled" :disabled="!syncAvailable || busy" @change="toggle" role="switch" class="switch-input" />
+      <span class="switch-label">在电脑之间同步</span>
+      <span class="switch" aria-hidden="true"></span>
     </label>
     <p class="sync-note">
       快捷方式和设置会同步到登录同一 Google 账号、开着 Chrome 同步的电脑。上传的头像、背景图和图标只留在这台电脑上。
@@ -16,7 +16,6 @@
 
 <script setup lang="ts">
 import { computed, ref } from 'vue'
-import FluentIcon from '../FluentIcon.vue'
 import { syncAvailable, syncControls, syncEnabled, syncError, syncLastAt } from '../../composables/useSync'
 
 const busy = ref(false)
@@ -47,14 +46,14 @@ const lastText = computed(() => {
 
 <style lang="scss" scoped>
 .sync-note {
-  margin: 8px 0 0 30px;
+  margin: 8px 0 0;
   font-size: 12.5px;
   line-height: 1.6;
   color: var(--text-secondary-color);
 }
 
 .sync-status {
-  margin: 6px 0 0 30px;
+  margin: 6px 0 0;
   font-size: 12.5px;
   color: var(--text-secondary-color);
 

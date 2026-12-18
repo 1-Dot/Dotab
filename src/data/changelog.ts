@@ -7,6 +7,14 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: '0.6.40',
+    date: '2026-12-18',
+    items: [
+      '设置面板改到页面左边打开：从左边滑进来，宽屏时页面往右让开；关闭时侧栏和页面一起退回，时长和曲线不变',
+      '设置里的开关类选项从勾选框换成 Switch（入场动画、未读数、柔化背景图、搜索推荐来源、同步等）：文字在左、开关在右，悬停时圆点稍大，按住时横向拉长，开关时圆点先快后慢滑过去，不回弹',
+    ],
+  },
+  {
     version: '0.6.39',
     date: '2026-12-18',
     items: [

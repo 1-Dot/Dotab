@@ -113,3 +113,133 @@ textarea {
     transition: none !important;
   }
 }
+
+// 设置里的开关：整行和勾选行一样，悬停浅底、按下微缩；文字在左，开关靠右。
+// 开关照 WinUI 的 ToggleSwitch：40×20 的胶囊，关着是描边、里面一个小圆点，开着填强调色、白点在右；
+// 悬停点稍微变大，按住时点横向拉长。点的移动用先快后慢的曲线，不回弹
+.switch-row {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  margin: 0 -10px;
+  padding: 7px 10px;
+  min-height: 36px;
+  box-sizing: border-box;
+  border-radius: 15px;
+  corner-shape: superellipse(1.5);
+  font-size: 13px;
+  color: var(--text-primary-color);
+  cursor: default;
+  transition:
+    background-color 0.08s ease,
+    transform 0.08s ease;
+
+  &:hover {
+    background-color: var(--context-menu-hover-bg-color);
+  }
+
+  &:active {
+    transform: scale(0.985);
+  }
+
+  &:has(.switch-input:disabled) {
+    color: var(--text-secondary-color);
+    background-color: transparent;
+    transform: none;
+  }
+}
+
+.switch-label {
+  flex: 1;
+  min-width: 0;
+}
+
+.switch-input {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: 0;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.switch {
+  --knob-w: 12px;
+  --knob-h: 12px;
+  --knob-gap: 4px;
+  --switch-stroke: color-mix(in srgb, var(--text-primary-color) 55%, transparent);
+  flex: none;
+  position: relative;
+  width: 40px;
+  height: 20px;
+  box-sizing: border-box;
+  border-radius: 10px;
+  background-color: var(--input-bg-color);
+  outline: 1px solid var(--switch-stroke);
+  outline-offset: -1px;
+  transition:
+    background-color 0.15s ease,
+    outline-color 0.15s ease;
+
+  &::after {
+    content: '';
+    position: absolute;
+    top: 50%;
+    left: var(--knob-gap);
+    width: var(--knob-w);
+    height: var(--knob-h);
+    border-radius: 999px;
+    background-color: var(--switch-stroke);
+    transform: translateY(-50%);
+    transition:
+      left 0.25s cubic-bezier(0.17, 0.84, 0.44, 1),
+      width 0.15s cubic-bezier(0.17, 0.84, 0.44, 1),
+      height 0.15s cubic-bezier(0.17, 0.84, 0.44, 1),
+      background-color 0.15s ease;
+  }
+
+  .switch-row:hover & {
+    --knob-w: 14px;
+    --knob-h: 14px;
+    --knob-gap: 3px;
+  }
+
+  .switch-row:active & {
+    --knob-w: 17px;
+    --knob-h: 14px;
+    --knob-gap: 3px;
+  }
+
+  .switch-input:checked ~ & {
+    background-color: var(--accent-color);
+    outline-color: var(--accent-color);
+
+    &::after {
+      left: calc(100% - var(--knob-gap) - var(--knob-w));
+      background-color: var(--button-primary-text-color);
+    }
+  }
+
+  .switch-input:focus-visible ~ & {
+    outline: 2px solid var(--accent-color);
+    outline-offset: 2px;
+  }
+
+  .switch-input:disabled ~ & {
+    opacity: 0.45;
+  }
+
+  .switch-row:has(.switch-input:disabled) & {
+    --knob-w: 12px;
+    --knob-h: 12px;
+    --knob-gap: 4px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .switch,
+  .switch::after {
+    transition: none !important;
+  }
+}

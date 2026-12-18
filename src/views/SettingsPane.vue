@@ -82,35 +82,35 @@
                     </div>
                   </div>
                   <div class="settings-section">
-                    <label class="check-row">
-                      <input v-model="form.entranceAnimation" type="checkbox" class="check-input" />
-                      <span class="check-box" aria-hidden="true"><FluentIcon name="checkmark" :size="12" filled /></span>
-                      <span>入场动画</span>
+                    <label class="switch-row">
+                      <input v-model="form.entranceAnimation" type="checkbox" role="switch" class="switch-input" />
+                      <span class="switch-label">入场动画</span>
+                      <span class="switch" aria-hidden="true"></span>
                     </label>
                   </div>
                   <div class="settings-section">
-                    <label class="check-row">
-                      <input v-model="form.focusSearchOnOpen" type="checkbox" class="check-input" />
-                      <span class="check-box" aria-hidden="true"><FluentIcon name="checkmark" :size="12" filled /></span>
-                      <span>新标签页打开时光标进搜索框 <span class="experimental">实验</span></span>
+                    <label class="switch-row">
+                      <input v-model="form.focusSearchOnOpen" type="checkbox" role="switch" class="switch-input" />
+                      <span class="switch-label">新标签页打开时光标进搜索框 <span class="experimental">实验</span></span>
+                      <span class="switch" aria-hidden="true"></span>
                     </label>
                     <p v-if="form.focusSearchOnOpen" class="section-note">打开新标签页时会换一次标签页，地址栏会显示扩展地址。下次打开新标签页时生效。</p>
                   </div>
                   <div class="settings-section">
-                    <label class="check-row">
-                      <input v-model="form.switchToOpenTab" type="checkbox" class="check-input" />
-                      <span class="check-box" aria-hidden="true"><FluentIcon name="checkmark" :size="12" filled /></span>
-                      <span>网站已经开着时，点快捷方式切过去</span>
+                    <label class="switch-row">
+                      <input v-model="form.switchToOpenTab" type="checkbox" role="switch" class="switch-input" />
+                      <span class="switch-label">网站已经开着时，点快捷方式切过去</span>
+                      <span class="switch" aria-hidden="true"></span>
                     </label>
                     <p v-if="form.switchToOpenTab" class="section-note">开着的网站图标下面有一道短横。按住 Alt 点击仍在当前页打开。</p>
                   </div>
                   <div class="settings-section check-list">
                     <span class="section-label">快捷方式上显示未读数</span>
                     <template v-for="item in unreadToggles" :key="item.id">
-                      <label class="check-row">
-                        <input :checked="item.on.value" type="checkbox" class="check-input" @change="item.toggle" />
-                        <span class="check-box" aria-hidden="true"><FluentIcon name="checkmark" :size="12" filled /></span>
-                        <span>{{ item.label }}</span>
+                      <label class="switch-row">
+                        <input :checked="item.on.value" type="checkbox" role="switch" class="switch-input" @change="item.toggle" />
+                        <span class="switch-label">{{ item.label }}</span>
+                        <span class="switch" aria-hidden="true"></span>
                       </label>
                       <p v-if="item.on.value" class="section-note unread-note">{{ item.note }}</p>
                     </template>
@@ -156,10 +156,10 @@
                   </div>
 
                   <div v-if="form.bgType === 'image'" class="settings-section bg-image-section">
-                    <label class="check-row">
-                      <input v-model="form.bgImageSeparate" type="checkbox" class="check-input" />
-                      <span class="check-box" aria-hidden="true"><FluentIcon name="checkmark" :size="12" filled /></span>
-                      <span>分别设置浅色和深色背景图</span>
+                    <label class="switch-row">
+                      <input v-model="form.bgImageSeparate" type="checkbox" role="switch" class="switch-input" />
+                      <span class="switch-label">分别设置浅色和深色背景图</span>
+                      <span class="switch" aria-hidden="true"></span>
                     </label>
                     <div class="bg-image-cards">
                       <div v-for="slot in imageSlots" :key="slot.target" class="bg-image-card">
@@ -200,17 +200,17 @@
                   </div>
 
                   <div v-if="form.bgType === 'image' || form.bgType === 'online'" class="settings-section">
-                    <label class="check-row">
-                      <input v-model="form.backgroundOverlay" type="checkbox" class="check-input" />
-                      <span class="check-box" aria-hidden="true"><FluentIcon name="checkmark" :size="12" filled /></span>
-                      <span>柔化背景图</span>
+                    <label class="switch-row">
+                      <input v-model="form.backgroundOverlay" type="checkbox" role="switch" class="switch-input" />
+                      <span class="switch-label">柔化背景图</span>
+                      <span class="switch" aria-hidden="true"></span>
                     </label>
                     <p v-if="form.backgroundOverlay" class="section-note">图上盖一层上浓下淡的半透明底色，并且从上往下由糊到清，文字和图标更好认。</p>
                     <div v-if="form.backgroundOverlay" class="overlay-options">
-                      <label class="check-row">
-                        <input v-model="form.overlayAdaptive" type="checkbox" class="check-input" />
-                        <span class="check-box" aria-hidden="true"><FluentIcon name="checkmark" :size="12" filled /></span>
-                        <span>按图片明暗自动调整浓淡</span>
+                      <label class="switch-row">
+                        <input v-model="form.overlayAdaptive" type="checkbox" role="switch" class="switch-input" />
+                        <span class="switch-label">按图片明暗自动调整浓淡</span>
+                        <span class="switch" aria-hidden="true"></span>
                       </label>
                       <p class="section-note overlay-note">{{ form.overlayAdaptive
                         ? '亮的图少盖一点，暗的或花的图多盖一点，让文字对比度够用。'
@@ -238,54 +238,54 @@
                   <h3>搜索</h3>
                   <div class="settings-section check-list">
                     <span class="section-label">搜索框下面的推荐</span>
-                    <label class="check-row">
-                      <input v-model="form.suggest.engine" type="checkbox" class="check-input" />
-                      <span class="check-box" aria-hidden="true"><FluentIcon name="checkmark" :size="12" filled /></span>
-                      <span>搜索引擎联想</span>
+                    <label class="switch-row">
+                      <input v-model="form.suggest.engine" type="checkbox" role="switch" class="switch-input" />
+                      <span class="switch-label">搜索引擎联想</span>
+                      <span class="switch" aria-hidden="true"></span>
                     </label>
                     <div v-if="form.suggest.engine" class="select-row">
                       <span>联想来源</span>
                       <DSelect v-model="form.suggest.source" :options="suggestSourceOptions" aria-label="联想来源" />
                     </div>
-                    <label class="check-row">
-                      <input v-model="form.suggest.tabs" type="checkbox" class="check-input" />
-                      <span class="check-box" aria-hidden="true"><FluentIcon name="checkmark" :size="12" filled /></span>
-                      <span>已打开的标签页</span>
+                    <label class="switch-row">
+                      <input v-model="form.suggest.tabs" type="checkbox" role="switch" class="switch-input" />
+                      <span class="switch-label">已打开的标签页</span>
+                      <span class="switch" aria-hidden="true"></span>
                     </label>
-                    <label class="check-row">
-                      <input v-model="form.suggest.devices" type="checkbox" class="check-input" />
-                      <span class="check-box" aria-hidden="true"><FluentIcon name="checkmark" :size="12" filled /></span>
-                      <span>其他设备上的标签页（要在 Chrome 里登录并开启同步）</span>
+                    <label class="switch-row">
+                      <input v-model="form.suggest.devices" type="checkbox" role="switch" class="switch-input" />
+                      <span class="switch-label">其他设备上的标签页（要在 Chrome 里登录并开启同步）</span>
+                      <span class="switch" aria-hidden="true"></span>
                     </label>
-                    <label class="check-row">
-                      <input v-model="form.suggest.bookmarks" type="checkbox" class="check-input" />
-                      <span class="check-box" aria-hidden="true"><FluentIcon name="checkmark" :size="12" filled /></span>
-                      <span>收藏夹</span>
+                    <label class="switch-row">
+                      <input v-model="form.suggest.bookmarks" type="checkbox" role="switch" class="switch-input" />
+                      <span class="switch-label">收藏夹</span>
+                      <span class="switch" aria-hidden="true"></span>
                     </label>
-                    <label class="check-row">
-                      <input v-model="form.suggest.history" type="checkbox" class="check-input" />
-                      <span class="check-box" aria-hidden="true"><FluentIcon name="checkmark" :size="12" filled /></span>
-                      <span>浏览过的网页</span>
+                    <label class="switch-row">
+                      <input v-model="form.suggest.history" type="checkbox" role="switch" class="switch-input" />
+                      <span class="switch-label">浏览过的网页</span>
+                      <span class="switch" aria-hidden="true"></span>
                     </label>
-                    <label class="check-row">
-                      <input v-model="form.suggest.autofill" type="checkbox" class="check-input" />
-                      <span class="check-box" aria-hidden="true"><FluentIcon name="checkmark" :size="12" filled /></span>
-                      <span>自动补全常去的网址</span>
+                    <label class="switch-row">
+                      <input v-model="form.suggest.autofill" type="checkbox" role="switch" class="switch-input" />
+                      <span class="switch-label">自动补全常去的网址</span>
+                      <span class="switch" aria-hidden="true"></span>
                     </label>
-                    <label class="check-row">
-                      <input v-model="form.suggest.learnPicks" type="checkbox" class="check-input" />
-                      <span class="check-box" aria-hidden="true"><FluentIcon name="checkmark" :size="12" filled /></span>
-                      <span>记住我选过的网页，同样的开头下次排第一</span>
+                    <label class="switch-row">
+                      <input v-model="form.suggest.learnPicks" type="checkbox" role="switch" class="switch-input" />
+                      <span class="switch-label">记住我选过的网页，同样的开头下次排第一</span>
+                      <span class="switch" aria-hidden="true"></span>
                     </label>
                     <button v-if="form.suggest.learnPicks && pickCount" type="button" class="btn btn--secondary picks-clear"
                       @click="clearPicks">清除记住的 {{ pickCount }} 条</button>
                   </div>
                   <div class="settings-section check-list">
                     <span class="section-label">打开链接</span>
-                    <label class="check-row">
-                      <input v-model="form.suggest.stripTracking" type="checkbox" class="check-input" />
-                      <span class="check-box" aria-hidden="true"><FluentIcon name="checkmark" :size="12" filled /></span>
-                      <span>去掉链接里的跟踪参数（utm_、fbclid 等）</span>
+                    <label class="switch-row">
+                      <input v-model="form.suggest.stripTracking" type="checkbox" role="switch" class="switch-input" />
+                      <span class="switch-label">去掉链接里的跟踪参数（utm_、fbclid 等）</span>
+                      <span class="switch" aria-hidden="true"></span>
                     </label>
                   </div>
                 </section>
@@ -413,7 +413,7 @@ const indRef = ref<HTMLElement | null>(null)
 const contentRef = ref<HTMLElement | null>(null)
 const section = ref<SectionId>('me')
 
-// 屏幕够宽时侧栏不挡住页面：页面往左让开，改动直接看得到
+// 屏幕够宽时侧栏不挡住页面：页面往右让开，改动直接看得到
 const WIDE = window.matchMedia('(min-width: 1560px)')
 const aside = ref(WIDE.matches)
 
@@ -792,7 +792,7 @@ const ENTER = { duration: 420, easing: 'cubic-bezier(0.17, 0.84, 0.44, 1)' }
 // 关闭：起步稍缓一点点，随即走掉大半，最后页面慢慢落回原位。
 // 以前是先慢后快（加速），页面要停在屏幕上，用加速曲线会先愣一下再猛地撞停
 const LEAVE = { duration: 300, easing: 'cubic-bezier(0.3, 0, 0, 1)' }
-const OFFSCREEN = 'translateX(calc(100% + 24px))'
+const OFFSCREEN = 'translateX(calc(-100% - 24px))'
 const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)')
 let motion: Animation[] = []
 
@@ -813,13 +813,13 @@ const onEnterCancelled = () => {
   stopMotion()
 }
 
-// 关闭时页面右移回原位也用 JS 驱动，和侧栏滑出同一刻开始、同一时长和曲线。
+// 关闭时页面左移回原位也用 JS 驱动，和侧栏滑出同一刻开始、同一时长和曲线。
 // 以前是删掉 settings-aside 后交给 #app 的 CSS 过渡（420ms 先快后慢），侧栏却是 240ms 先慢后快，两边对不上。
 let appShift: Animation | null = null
 
 const pageRoot = () => document.getElementById('app')
 
-// 关到一半又打开：把页面定在当前位置，交回 CSS 过渡从这里接着往左让
+// 关到一半又打开：把页面定在当前位置，交回 CSS 过渡从这里接着往右让
 const releasePage = () => {
   const app = pageRoot()
   if (appShift && app) {
@@ -861,7 +861,7 @@ const onEnter = (el: Element, done: () => void) => {
     if (!dialog.isConnected || !uiStore.isSettingsModalOpen) return
     pane.style.transform = ''
     dialog.style.backgroundColor = ''
-    // 页面往左让位和侧栏滑入同一刻开始
+    // 页面往右让位和侧栏滑入同一刻开始
     pageRoot()?.style.removeProperty('transform')
     document.documentElement.classList.toggle('settings-aside', aside.value)
     const slide = pane.animate([{ transform: OFFSCREEN }, { transform: 'none' }], ENTER)
@@ -921,7 +921,7 @@ watch(
       aside.value = WIDE.matches
       fillForm()
       readUnreadToggles()
-      // settings-aside（页面左移让位）在 onEnter 里、侧栏真正开始滑的那一刻再加，在 onLeave 里和侧栏滑出同一刻去掉
+      // settings-aside（页面右移让位）在 onEnter 里、侧栏真正开始滑的那一刻再加，在 onLeave 里和侧栏滑出同一刻去掉
     }
   },
 )
@@ -1104,7 +1104,7 @@ const importBackup = async (event: Event) => {
 .pane {
   position: absolute;
   top: 12px;
-  right: 12px;
+  left: 12px;
   bottom: 12px;
   width: min(660px, calc(100vw - 24px));
   display: grid;
@@ -1512,12 +1512,12 @@ label.btn {
   gap: 2px;
 
   .unread-note {
-    margin: 0 0 4px 30px;
+    margin: 0 0 4px;
   }
 
   .picks-clear {
     align-self: flex-start;
-    margin: 4px 0 4px 30px;
+    margin: 4px 0 4px;
   }
 
   .section-label {
@@ -1525,13 +1525,13 @@ label.btn {
   }
 }
 
-// 叠加层的细项：缩进到复选框文字下面
+// 叠加层的细项：往里缩一级，开关仍和上面的对齐在右边
 .overlay-options {
-  margin: 6px 0 0 30px;
+  margin: 6px 0 0 20px;
 
-  .check-row {
-    margin-left: -40px;
-    padding-left: 40px;
+  .switch-row {
+    margin-left: -30px;
+    padding-left: 30px;
   }
 
   .overlay-note {
@@ -1781,13 +1781,13 @@ label.btn {
 </style>
 
 <style lang="scss">
-// 宽屏时页面往左让开半个侧栏，改动不被挡住
+// 宽屏时页面往右让开半个侧栏，改动不被挡住
 #app {
   transition: transform 0.42s cubic-bezier(0.17, 0.84, 0.44, 1);
 }
 
 html.settings-aside #app {
-  transform: translateX(calc(-1 * min(660px, 100vw - 24px) / 2 - 6px));
+  transform: translateX(calc(min(660px, 100vw - 24px) / 2 + 6px));
 }
 
 @media (prefers-reduced-motion: reduce) {
