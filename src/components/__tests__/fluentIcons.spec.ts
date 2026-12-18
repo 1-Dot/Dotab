@@ -1,7 +1,7 @@
 import { readdirSync, readFileSync, statSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { describe, expect, it } from 'vitest'
-import { COLOR_SUBSTITUTE, SOURCE_SIZE, fluentIconBody, fluentIcons } from '../../utils/fluentIcons'
+import { SOURCE_SIZE, fluentIconBody, fluentIcons } from '../../utils/fluentIcons'
 
 const SRC = resolve(__dirname, '../..')
 
@@ -50,15 +50,15 @@ describe('Fluent 图标', () => {
     }
   })
 
-  it('设置侧栏的分区图标都有 Color 版（没有同名的用替代）', () => {
+  it('设置侧栏的分区图标（写在数据里）有 16 的 Regular 和 Filled', () => {
     for (const name of ['person', 'color', 'image_multiple', 'search', 'library', 'info']) {
-      expect(fluentIcons[`${COLOR_SUBSTITUTE[name] ?? name}_20_color`], name).toBeTruthy()
+      expect(fluentIcons[`${name}_16_regular`], name).toBeTruthy()
+      expect(fluentIcons[`${name}_16_filled`], name).toBeTruthy()
     }
   })
 
   it('只取 SVG 里的图形，颜色跟随文字', () => {
     const body = fluentIconBody('<svg width="20" height="20" viewBox="0 0 20 20" fill="none" xmlns="http://www.w3.org/2000/svg">\n<path d="M1 1" fill="#212121"/>\n</svg>\n')
     expect(body).toBe('<path d="M1 1"/>')
-    expect(fluentIconBody('<svg><path d="M1 1" fill="#0F6CBD"/></svg>', true)).toBe('<path d="M1 1" fill="#0F6CBD"/>')
   })
 })

@@ -7,6 +7,14 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: '0.6.47',
+    date: '2026-12-18',
+    items: [
+      '设置侧栏的图标改回普通线条图标，和其他地方一样用小一号的图形放大，选中和悬停时换成实心',
+      '普通和实心之间不再瞬间切换：两层交叉淡入淡出，150ms 先快后慢；系统减少动态效果时直接切换',
+    ],
+  },
+  {
     version: '0.6.46',
     date: '2026-12-18',
     items: [
