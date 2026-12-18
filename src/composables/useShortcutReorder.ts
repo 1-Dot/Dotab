@@ -1,4 +1,4 @@
-import { computed, nextTick, onUnmounted, reactive, type Ref } from 'vue'
+import { computed, nextTick, onUnmounted, reactive, watch, type Ref } from 'vue'
 import { moveItem, useShortcutsStore, type Shortcut } from '../stores/shortcuts'
 import { useUiStore } from '../stores/ui'
 import { findSiteSearchPattern } from '../data/siteSearch'
@@ -22,14 +22,21 @@ const escapeHtml = (text: string) =>
 interface DragState {
   id: string | null
   active: boolean
-  lifted: boolean
-  landing: boolean
   order: string[] | null
+  overSearch: boolean
+}
+
+// 浮起的副本。松手后副本自己飞回格子，拖动本身当场结束：
+// 飞的这一小段里快捷方式列表照常能点、能悬停、能右键、能接着拖
+export interface DragGhost {
+  key: number
+  id: string
   x: number
   y: number
   width: number
   height: number
-  overSearch: boolean
+  lifted: boolean
+  landing: boolean
   outside: boolean
   // 199 拖动带惯性：副本随横向拖动速度轻轻倾斜（角度），停下或松手回正
   tilt: number
@@ -47,40 +54,39 @@ export function useShortcutReorder(gridRef: Ref<HTMLElement | null>) {
   const drag = reactive<DragState>({
     id: null,
     active: false,
-    lifted: false,
-    landing: false,
     order: null,
-    x: 0,
-    y: 0,
-    width: 0,
-    height: 0,
     overSearch: false,
-    outside: false,
-    tilt: 0,
   })
+
+  // 正在拖的副本和还在飞回去的副本（连着拖几次时可能同时有几个在飞）
+  const ghosts = reactive<DragGhost[]>([])
+  let ghostKey = 0
+  // 跟着指针的那个
+  const liveGhost = (): DragGhost | null => ghosts.find((g) => !g.landing) ?? null
+  const landTimers = new Map<number, ReturnType<typeof setTimeout>>()
 
   // 每帧按横向速度算一个目标角度，再慢慢追过去；指针停住时速度归零，自然回正
   const TILT_MAX = 6 // 度
   const TILT_PER_SPEED = 3.5 // 每 1px/ms 的横向速度倾斜多少度
   const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)')
   let tiltFrame = 0
-  const runTilt = () => {
+  const runTilt = (ghost: DragGhost) => {
     cancelAnimationFrame(tiltFrame)
-    drag.tilt = 0
+    ghost.tilt = 0
     if (reduceMotion.matches) return
-    let lastX = drag.x
+    let lastX = ghost.x
     let lastT = performance.now()
     let speed = 0
     const step = (now: number) => {
-      if (!drag.active || drag.landing) return
+      if (!drag.active || ghost.landing) return
       const dt = Math.max(now - lastT, 1)
-      const v = (drag.x - lastX) / dt
-      lastX = drag.x
+      const v = (ghost.x - lastX) / dt
+      lastX = ghost.x
       lastT = now
       speed = speed * 0.8 + v * 0.2
       const target = Math.max(-TILT_MAX, Math.min(TILT_MAX, speed * TILT_PER_SPEED))
-      const next = drag.tilt + (target - drag.tilt) * 0.22
-      drag.tilt = Math.abs(next) < 0.05 && Math.abs(target) < 0.05 ? 0 : next
+      const next = ghost.tilt + (target - ghost.tilt) * 0.22
+      ghost.tilt = Math.abs(next) < 0.05 && Math.abs(target) < 0.05 ? 0 : next
       tiltFrame = requestAnimationFrame(step)
     }
     tiltFrame = requestAnimationFrame(step)
@@ -92,16 +98,17 @@ export function useShortcutReorder(gridRef: Ref<HTMLElement | null>) {
     return drag.order.map((id) => byId.get(id)).filter((s): s is Shortcut => !!s)
   })
 
-  const draggedShortcut = computed(() =>
-    drag.id ? (shortcutsStore.shortcuts.find((s) => s.id === drag.id) ?? null) : null,
-  )
+  const shortcutById = (id: string | null) => (id ? (shortcutsStore.shortcuts.find((s) => s.id === id) ?? null) : null)
+  const draggedShortcut = computed(() => shortcutById(drag.id))
+
+  // 副本还在往回飞的格子：先不显示，但照常接收点击、悬停和右键，副本落下时正好接上
+  const landingIds = computed(() => new Set(ghosts.filter((g) => g.landing).map((g) => g.id)))
 
   let startX = 0
   let startY = 0
   let grabOffsetX = 0
   let grabOffsetY = 0
   let pendingEl: HTMLElement | null = null
-  let landTimer: ReturnType<typeof setTimeout> | undefined
   // 浏览器原生拖动（能拖到书签栏、别的窗口和应用里）进行中
   let nativeDrag = false
   let outsideTimer: ReturnType<typeof setTimeout> | undefined
@@ -147,23 +154,33 @@ export function useShortcutReorder(gridRef: Ref<HTMLElement | null>) {
   }
 
   const beginDrag = (el: HTMLElement, shortcut: Shortcut) => {
+    // 又拿起了一个还在往回飞的：那个副本不用再飞了，从这个格子重新浮起
+    for (const g of ghosts.filter((g) => g.landing && g.id === shortcut.id)) removeGhost(g)
     const rect = el.getBoundingClientRect()
     grabOffsetX = startX - rect.left
     grabOffsetY = startY - rect.top
     drag.id = shortcut.id
     drag.order = shortcutsStore.shortcuts.map((s) => s.id)
-    drag.width = el.offsetWidth
-    drag.height = el.offsetHeight
-    drag.x = rect.left
-    drag.y = rect.top
     drag.active = true
-    drag.lifted = false
-    drag.landing = false
+    const ghost = reactive<DragGhost>({
+      key: ++ghostKey,
+      id: shortcut.id,
+      x: rect.left,
+      y: rect.top,
+      width: el.offsetWidth,
+      height: el.offsetHeight,
+      lifted: false,
+      landing: false,
+      outside: false,
+      tilt: 0,
+    })
+    ghosts.push(ghost)
+    const live = ghosts[ghosts.length - 1]
     // 下一帧再加上浮起效果，让缩放和阴影有过渡
     requestAnimationFrame(() => requestAnimationFrame(() => {
-      if (drag.active && !drag.landing) drag.lifted = true
+      if (!live.landing && ghosts.includes(live)) live.lifted = true
     }))
-    runTilt()
+    runTilt(live)
   }
 
   const onPointerMove = (event: PointerEvent) => {
@@ -178,9 +195,10 @@ export function useShortcutReorder(gridRef: Ref<HTMLElement | null>) {
   }
 
   const moveTo = (x: number, y: number) => {
-    if (drag.landing) return
-    drag.x = x - grabOffsetX
-    drag.y = y - grabOffsetY
+    const ghost = liveGhost()
+    if (!drag.active || !ghost) return
+    ghost.x = x - grabOffsetX
+    ghost.y = y - grabOffsetY
     updateOverSearch(x, y)
     if (drag.overSearch || !drag.order || !drag.id) return
     const target = targetIndexAt(x, y)
@@ -200,45 +218,69 @@ export function useShortcutReorder(gridRef: Ref<HTMLElement | null>) {
     setTimeout(() => window.removeEventListener('click', stop, { capture: true }), 0)
   }
 
-  const finish = () => {
-    if (landTimer !== undefined) clearTimeout(landTimer)
-    landTimer = undefined
+  function removeGhost(ghost: DragGhost) {
+    const timer = landTimers.get(ghost.key)
+    if (timer !== undefined) clearTimeout(timer)
+    landTimers.delete(ghost.key)
+    const index = ghosts.findIndex((g) => g.key === ghost.key)
+    if (index !== -1) ghosts.splice(index, 1)
+  }
+
+  // 拖动当场结束，列表马上恢复正常
+  const endDrag = () => {
     drag.active = false
-    drag.lifted = false
-    drag.landing = false
     drag.order = null
     drag.id = null
     drag.overSearch = false
-    drag.tilt = 0
     cancelAnimationFrame(tiltFrame)
+  }
+
+  // 让飞回去的副本瞄准它格子现在的位置；格子没了就直接收掉
+  const aim = (ghost: DragGhost) => {
+    const slot = slotElement(ghost.id)
+    if (!slot) return removeGhost(ghost)
+    const r = layoutRect(slot)
+    if (r.left === ghost.x && r.top === ghost.y && landTimers.has(ghost.key)) return
+    ghost.x = r.left
+    ghost.y = r.top
+    // 过渡没正常收尾（被打断、标签页在后台）时的兜底
+    const timer = landTimers.get(ghost.key)
+    if (timer !== undefined) clearTimeout(timer)
+    landTimers.set(ghost.key, setTimeout(() => removeGhost(ghost), LAND_DURATION + 80))
   }
 
   // 副本飞回 id 对应的格子
   const land = async () => {
-    drag.landing = true
-    drag.lifted = false
-    // 松手：倾斜跟着落位动画一起回正（见 App.vue 的 .drag-ghost-tilt）
-    drag.tilt = 0
-    drag.overSearch = false
+    const ghost = liveGhost()
+    endDrag()
     uiStore.setShortcutDragOverSearch(false)
+    if (!ghost) return
+    ghost.landing = true
+    ghost.lifted = false
+    // 松手：倾斜跟着落位动画一起回正（见 App.vue 的 .drag-ghost-tilt）
+    ghost.tilt = 0
     await nextTick()
-    const slot = drag.id ? slotElement(drag.id) : null
-    if (!slot) return finish()
-    const r = layoutRect(slot)
-    drag.x = r.left
-    drag.y = r.top
-    landTimer = setTimeout(finish, LAND_DURATION + 80)
+    if (ghosts.includes(ghost)) aim(ghost)
   }
 
-  const onGhostTransitionEnd = (event: TransitionEvent) => {
-    if (drag.landing && event.target === event.currentTarget && event.propertyName === 'transform') {
-      finish()
+  // 副本飞回去的路上格子又挪了（接着拖了别的、删了、加了）：改飞到新位置
+  watch(
+    displayShortcuts,
+    () => {
+      for (const g of ghosts) if (g.landing && landTimers.has(g.key)) aim(g)
+    },
+    { flush: 'post' },
+  )
+
+  const onGhostTransitionEnd = (event: TransitionEvent, ghost: DragGhost) => {
+    if (ghost.landing && event.target === event.currentTarget && event.propertyName === 'transform') {
+      removeGhost(ghost)
     }
   }
 
   const onPointerUp = (event: PointerEvent) => {
     cleanupListeners()
-    if (!drag.active || drag.landing) return
+    if (!drag.active) return
     suppressNextClick()
     commit(event.clientX, event.clientY)
   }
@@ -262,7 +304,7 @@ export function useShortcutReorder(gridRef: Ref<HTMLElement | null>) {
     // 原生拖动开始时浏览器会发 pointercancel，这时交给原生拖动接着走
     if (nativeDrag) return
     cleanupListeners()
-    if (!drag.active || drag.landing) return
+    if (!drag.active) return
     drag.order = null
     void land()
   }
@@ -304,7 +346,8 @@ export function useShortcutReorder(gridRef: Ref<HTMLElement | null>) {
 
   let depth = 0
   const markInside = () => {
-    drag.outside = false
+    const ghost = liveGhost()
+    if (ghost) ghost.outside = false
     if (outsideTimer !== undefined) clearTimeout(outsideTimer)
     outsideTimer = undefined
   }
@@ -312,8 +355,9 @@ export function useShortcutReorder(gridRef: Ref<HTMLElement | null>) {
     if (outsideTimer !== undefined) clearTimeout(outsideTimer)
     outsideTimer = setTimeout(() => {
       // 离开窗口：副本先藏起来，顺序回到原样，回来时再接着排
-      if (!nativeDrag || drag.landing) return
-      drag.outside = true
+      const ghost = liveGhost()
+      if (!nativeDrag || !drag.active || !ghost) return
+      ghost.outside = true
       drag.overSearch = false
       uiStore.setShortcutDragOverSearch(false)
       drag.order = shortcutsStore.shortcuts.map((s) => s.id)
@@ -334,7 +378,7 @@ export function useShortcutReorder(gridRef: Ref<HTMLElement | null>) {
     event.preventDefault()
     event.stopPropagation()
     endNative()
-    if (!drag.active || drag.landing) return
+    if (!drag.active) return
     commit(event.clientX, event.clientY)
   }
 
@@ -342,7 +386,7 @@ export function useShortcutReorder(gridRef: Ref<HTMLElement | null>) {
     if (!nativeDrag) return
     // 放到了页面外（书签栏、别的窗口）或按了 Esc：快捷方式留在原位
     endNative()
-    if (!drag.active || drag.landing) return
+    if (!drag.active) return
     drag.order = null
     void land()
   }
@@ -363,7 +407,8 @@ export function useShortcutReorder(gridRef: Ref<HTMLElement | null>) {
 
   function endNative() {
     nativeDrag = false
-    drag.outside = false
+    const ghost = liveGhost()
+    if (ghost) ghost.outside = false
     if (outsideTimer !== undefined) clearTimeout(outsideTimer)
     outsideTimer = undefined
     window.removeEventListener('dragover', onNativeDragOver, true)
@@ -376,7 +421,7 @@ export function useShortcutReorder(gridRef: Ref<HTMLElement | null>) {
   const onDragStart = (event: DragEvent, shortcut: Shortcut) => {
     const dt = event.dataTransfer
     const el = event.currentTarget as HTMLElement | null
-    if (!dt || !el || drag.landing) {
+    if (!dt || !el || drag.active) {
       event.preventDefault()
       return
     }
@@ -432,8 +477,19 @@ export function useShortcutReorder(gridRef: Ref<HTMLElement | null>) {
   onUnmounted(() => {
     endNative()
     cleanupListeners()
-    if (landTimer !== undefined) clearTimeout(landTimer)
+    for (const timer of landTimers.values()) clearTimeout(timer)
+    landTimers.clear()
   })
 
-  return { drag, displayShortcuts, draggedShortcut, onPointerDown, onDragStart, onGhostTransitionEnd }
+  return {
+    drag,
+    ghosts,
+    landingIds,
+    displayShortcuts,
+    draggedShortcut,
+    shortcutById,
+    onPointerDown,
+    onDragStart,
+    onGhostTransitionEnd,
+  }
 }

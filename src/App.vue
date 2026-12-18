@@ -9,6 +9,7 @@
         <ShortcutItem v-for="shortcut in displayShortcuts" :key="shortcut.id" :shortcut="shortcut"
           :data-shortcut-id="shortcut.id" :class="{
             'is-drag-placeholder': drag.active && drag.id === shortcut.id,
+            'is-landing-slot': landingIds.has(shortcut.id),
             'is-match': uiStore.matchedShortcutId === shortcut.id,
           }" :mod-hint="modHint" link-drag @pointerdown="onPointerDown" @dragstart="(event: DragEvent) => onDragStart(event, shortcut)"
           @contextmenu="(event: MouseEvent) => openContextMenu(event, shortcut)" />
@@ -38,16 +39,18 @@
 
     <!-- 拖拽排序时跟随指针的浮起副本 -->
     <Teleport to="body">
-      <div v-if="drag.active && draggedShortcut" class="drag-ghost"
-        :class="{ 'is-lifted': drag.lifted, 'is-landing': drag.landing, 'is-outside': drag.outside }"
-        :style="{ width: `${drag.width}px`, height: `${drag.height}px`, transform: `translate3d(${drag.x}px, ${drag.y}px, 0)` }"
-        aria-hidden="true" @transitionend="onGhostTransitionEnd">
-        <div class="drag-ghost-inner">
-          <div class="drag-ghost-tilt" :style="{ transform: `rotate(${drag.tilt}deg)` }">
-            <ShortcutItem :shortcut="draggedShortcut" tabindex="-1" />
+      <template v-for="ghost in ghosts" :key="ghost.key">
+        <div v-if="shortcutById(ghost.id)" class="drag-ghost"
+          :class="{ 'is-lifted': ghost.lifted, 'is-landing': ghost.landing, 'is-outside': ghost.outside }"
+          :style="{ width: `${ghost.width}px`, height: `${ghost.height}px`, transform: `translate3d(${ghost.x}px, ${ghost.y}px, 0)` }"
+          aria-hidden="true" @transitionend="(event: TransitionEvent) => onGhostTransitionEnd(event, ghost)">
+          <div class="drag-ghost-inner">
+            <div class="drag-ghost-tilt" :style="{ transform: `rotate(${ghost.tilt}deg)` }">
+              <ShortcutItem :shortcut="shortcutById(ghost.id)!" tabindex="-1" />
+            </div>
           </div>
         </div>
-      </div>
+      </template>
     </Teleport>
 
     <ReadLaterShelf :link-dragging="linkDragging" :over="shelfOver" />
@@ -152,7 +155,7 @@ const handleBlankSettings = () => {
 }
 
 const gridRef = ref<HTMLElement | null>(null)
-const { drag, displayShortcuts, draggedShortcut, onPointerDown, onDragStart, onGhostTransitionEnd } =
+const { drag, ghosts, landingIds, displayShortcuts, shortcutById, onPointerDown, onDragStart, onGhostTransitionEnd } =
   useShortcutReorder(gridRef)
 
 const handleEditShortcut = (shortcut: Shortcut) => {
@@ -338,6 +341,11 @@ onUnmounted(() => {
   // 拖动的那一项留出空位
   > .is-drag-placeholder {
     visibility: hidden;
+  }
+
+  // 副本还在飞回来：格子先透明，但照常能点、能悬停、能右键、能再拖，副本落下时接上
+  > .is-landing-slot:not(.is-drag-placeholder) {
+    opacity: 0;
   }
 
   // 其余图标让位的 FLIP 动画
