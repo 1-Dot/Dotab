@@ -288,10 +288,13 @@ const onFaviconLoad = (event: Event) => {
     animation: open-indicator-in 0.25s cubic-bezier(0.17, 0.84, 0.44, 1);
   }
 
+  // 未读角标整体往左下挪一点，多压在图标角上
+  $unread-shift: 4px;
+
   .unread-badge {
     position: absolute;
-    top: 14px - 8px;
-    left: calc(50% + #{$shortcut-icon-container-size * 0.5} - 14px);
+    top: 14px - 8px + $unread-shift;
+    left: calc(50% + #{$shortcut-icon-container-size * 0.5} - 14px - #{$unread-shift});
     z-index: 1;
     box-sizing: border-box;
     min-width: 20px;
@@ -318,8 +321,8 @@ const onFaviconLoad = (event: Event) => {
 
     // 只知道有未读、不知道几条：一个点，圆心和一位数的数字对齐
     &.is-dot {
-      top: 14px - 3px;
-      left: calc(50% + #{$shortcut-icon-container-size * 0.5} - 9px);
+      top: 14px - 3px + $unread-shift;
+      left: calc(50% + #{$shortcut-icon-container-size * 0.5} - 9px - #{$unread-shift});
       min-width: 10px;
       width: 10px;
       height: 10px;
