@@ -243,3 +243,21 @@ textarea {
     transition: none !important;
   }
 }
+
+// Fluent 图标的 Regular 和 Filled 两份图形（见 FluentIcon.vue）：平时显示 Regular，
+// 悬停、按下、选中，以及所在输入框聚焦时换成 Filled，和 Fluent UI 自己的组件一样
+.fluent-icon .fi-f {
+  display: none;
+}
+
+:is(li, button, .btn):not(:disabled):is(:hover, :active, .active, .is-pressed, [aria-current='page']) > .fluent-icon,
+:is(li, button, .btn):not(:disabled):is(:hover, :active, .active, .is-pressed, [aria-current='page']) > .mi > .fluent-icon,
+.input-field:focus ~ .input-icon {
+  .fi-r {
+    display: none;
+  }
+
+  .fi-f {
+    display: inline;
+  }
+}

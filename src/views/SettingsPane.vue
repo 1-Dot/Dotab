@@ -12,7 +12,7 @@
               <button v-for="item in SECTIONS" :key="item.id" type="button" :data-section="item.id"
                 :class="{ active: section === item.id }" :aria-current="section === item.id ? 'page' : undefined"
                 @click="selectSection(item.id)">
-                <FluentIcon :name="item.icon" :size="20" />{{ item.label }}
+                <FluentIcon :name="item.icon" :size="20" color />{{ item.label }}
               </button>
             </nav>
           </div>
