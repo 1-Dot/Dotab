@@ -23,301 +23,281 @@
               <Transition name="section" mode="out-in">
                 <section v-if="section === 'me'" key="me">
                   <h3>个人</h3>
-                  <div class="settings-section">
-                    <div class="avatar-section">
-                      <img :src="form.avatarUrl" alt="头像" class="avatar-preview" draggable="false" />
-                      <div class="avatar-actions">
-                        <label class="btn btn--secondary">
-                          <FluentIcon name="arrow_upload" :size="20" /> 更换头像
-                          <input type="file" accept="image/*" class="visually-hidden-input" @change="handleAvatarUpload" />
-                        </label>
-                        <button v-if="form.avatarUrl !== DEFAULT_AVATAR" type="button" class="btn btn--secondary"
-                          @click="form.avatarUrl = DEFAULT_AVATAR">
-                          重置
-                        </button>
-                      </div>
-                    </div>
-                  </div>
-                  <div class="settings-section">
-                    <div class="form-group">
-                      <input ref="greetingInputRef" v-model="form.greeting" type="text" class="input-field"
-                        placeholder="欢迎消息" aria-label="欢迎消息" />
-                      <FluentIcon name="chat" :size="20" class="input-icon" />
-                    </div>
-                    <!-- 问候语可以按时段变：点一下把占位符插到光标处 -->
-                    <div class="greeting-tokens">
-                      <button v-for="item in GREETING_TOKENS" :key="item.token" type="button" class="token-chip"
-                        :title="'插入 ' + item.token" @click="insertToken(item.token)">{{ item.label }}</button>
-                      <span v-if="greetingPreview" class="token-preview">现在显示：{{ greetingPreview }}</span>
+                  <div class="sgroup">
+                    <div class="sgroup-body">
+                      <SettingRow title="头像">
+                        <template #lead>
+                          <img :src="form.avatarUrl" alt="" class="row-avatar" draggable="false" />
+                        </template>
+                        <template #control>
+                          <button v-if="form.avatarUrl !== DEFAULT_AVATAR" type="button" class="btn btn--secondary btn--row"
+                            @click="form.avatarUrl = DEFAULT_AVATAR">重置</button>
+                          <label class="btn btn--secondary btn--row">
+                            更换头像
+                            <input type="file" accept="image/*" class="visually-hidden-input" @change="handleAvatarUpload" />
+                          </label>
+                        </template>
+                      </SettingRow>
+                      <SettingRow icon="chat" title="欢迎消息" :desc="greetingPreview ? '现在显示：' + greetingPreview : undefined">
+                        <template #body>
+                          <input ref="greetingInputRef" v-model="form.greeting" type="text" class="input-field row-input"
+                            placeholder="欢迎消息" aria-label="欢迎消息" />
+                          <!-- 问候语可以按时段变：点一下把占位符插到光标处 -->
+                          <div class="greeting-tokens">
+                            <button v-for="item in GREETING_TOKENS" :key="item.token" type="button" class="token-chip"
+                              :title="'插入 ' + item.token" @click="insertToken(item.token)">{{ item.label }}</button>
+                          </div>
+                        </template>
+                      </SettingRow>
                     </div>
                   </div>
                 </section>
 
                 <section v-else-if="section === 'look'" key="look">
                   <h3>外观</h3>
-                  <div class="settings-section">
-                    <span class="section-label">主题</span>
-                    <div class="segmented" role="radiogroup" aria-label="主题">
-                      <button v-for="mode in THEME_MODES" :key="mode.value" type="button" role="radio"
-                        :aria-checked="form.themeMode === mode.value" :class="{ active: form.themeMode === mode.value }"
-                        @click="form.themeMode = mode.value">{{ mode.label }}</button>
+                  <div class="sgroup">
+                    <h4 class="sgroup-title">颜色</h4>
+                    <div class="sgroup-body">
+                      <SettingRow icon="dark_theme" title="主题">
+                        <template #body>
+                          <div class="theme-tiles" role="radiogroup" aria-label="主题">
+                            <button v-for="mode in THEME_MODES" :key="mode.value" type="button" role="radio"
+                              class="theme-tile" :class="[`is-${mode.value}`, { active: form.themeMode === mode.value }]"
+                              :aria-checked="form.themeMode === mode.value" @click="form.themeMode = mode.value">
+                              <span class="theme-thumb" aria-hidden="true">
+                                <span class="tt-half tt-light"><i class="tt-dot"></i><i class="tt-bar"></i><i class="tt-row"></i></span>
+                                <span class="tt-half tt-dark"><i class="tt-dot"></i><i class="tt-bar"></i><i class="tt-row"></i></span>
+                              </span>
+                              <span class="theme-name">{{ mode.label }}</span>
+                            </button>
+                          </div>
+                        </template>
+                      </SettingRow>
+                      <SettingRow icon="color" title="强调色" :desc="accentName">
+                        <template #body>
+                          <div class="accent-swatches" role="radiogroup" aria-label="强调色">
+                            <button v-for="item in ACCENTS" :key="item.id" type="button" class="accent-swatch" role="radio"
+                              :aria-checked="form.accent === item.id" :class="{ active: form.accent === item.id }"
+                              :title="item.name" :aria-label="item.name"
+                              :style="{ '--swatch-color': isDark ? item.dark : item.light }" @click="form.accent = item.id">
+                              <i></i>
+                            </button>
+                            <!-- 跟随背景：颜色从当前背景里取，色块里的小圆点表示“自动” -->
+                            <button type="button" class="accent-swatch is-auto" role="radio"
+                              :aria-checked="form.accent === AUTO_ACCENT" :class="{ active: form.accent === AUTO_ACCENT }"
+                              title="跟随背景" aria-label="跟随背景" :style="{ '--swatch-color': autoSwatch }"
+                              @click="form.accent = AUTO_ACCENT">
+                              <i></i>
+                            </button>
+                          </div>
+                        </template>
+                      </SettingRow>
                     </div>
                   </div>
-                  <div class="settings-section">
-                    <span class="section-label">强调色</span>
-                    <div class="accent-swatches" role="radiogroup" aria-label="强调色">
-                      <button v-for="item in ACCENTS" :key="item.id" type="button" class="accent-swatch" role="radio"
-                        :aria-checked="form.accent === item.id" :class="{ active: form.accent === item.id }"
-                        :title="item.name" :aria-label="item.name"
-                        :style="{ '--swatch-color': isDark ? item.dark : item.light }" @click="form.accent = item.id">
-                        <i></i>
-                      </button>
-                      <!-- 跟随背景：颜色从当前背景里取，色块里的小圆点表示“自动” -->
-                      <button type="button" class="accent-swatch is-auto" role="radio"
-                        :aria-checked="form.accent === AUTO_ACCENT" :class="{ active: form.accent === AUTO_ACCENT }"
-                        title="跟随背景" aria-label="跟随背景" :style="{ '--swatch-color': autoSwatch }"
-                        @click="form.accent = AUTO_ACCENT">
-                        <i></i>
-                      </button>
+
+                  <div class="sgroup">
+                    <h4 class="sgroup-title">动画</h4>
+                    <div class="sgroup-body">
+                      <SettingRow v-model:on="form.entranceAnimation" toggle icon="sparkle" title="入场动画" />
+                      <SettingRow icon="window_arrow_up" title="打开动画" experimental
+                        :desc="form.openAnimation !== 'off' ? '点快捷方式时播放。按住 Ctrl、中键打开或切到已开着的标签页时不播。' : undefined">
+                        <template #control>
+                          <DSelect v-model="form.openAnimation" :options="OPEN_ANIMATIONS" aria-label="打开动画" />
+                        </template>
+                      </SettingRow>
+                      <SettingRow icon="text_field" title="占位文字动画" experimental
+                        :desc="form.placeholderMorph !== 'off' ? '点进搜索框时，占位文字收成光标。' : undefined">
+                        <template #control>
+                          <DSelect v-model="form.placeholderMorph" :options="PLACEHOLDER_MORPH_OPTIONS" aria-label="占位文字动画" />
+                        </template>
+                      </SettingRow>
                     </div>
                   </div>
-                  <div class="settings-section">
-                    <label class="switch-row">
-                      <input v-model="form.entranceAnimation" type="checkbox" role="switch" class="switch-input" />
-                      <span class="switch-label">入场动画</span>
-                      <span class="switch" aria-hidden="true"></span>
-                    </label>
-                  </div>
-                  <div class="settings-section">
-                    <label class="switch-row">
-                      <input v-model="form.focusSearchOnOpen" type="checkbox" role="switch" class="switch-input" />
-                      <span class="switch-label">新标签页打开时光标进搜索框 <span class="experimental">实验</span></span>
-                      <span class="switch" aria-hidden="true"></span>
-                    </label>
-                    <p v-if="form.focusSearchOnOpen" class="section-note">打开新标签页时会换一次标签页，地址栏会显示扩展地址。下次打开新标签页时生效。</p>
-                  </div>
-                  <div class="settings-section">
-                    <label class="switch-row">
-                      <input v-model="form.switchToOpenTab" type="checkbox" role="switch" class="switch-input" />
-                      <span class="switch-label">网站已经开着时，点快捷方式切过去</span>
-                      <span class="switch" aria-hidden="true"></span>
-                    </label>
-                    <p v-if="form.switchToOpenTab" class="section-note">开着的网站图标下面有一道短横。按住 Alt 点击仍在当前页打开。</p>
-                  </div>
-                  <div class="settings-section check-list">
-                    <span class="section-label">快捷方式上显示未读数</span>
-                    <template v-for="item in unreadToggles" :key="item.id">
-                      <label class="switch-row">
-                        <input :checked="item.on.value" type="checkbox" role="switch" class="switch-input" @change="item.toggle" />
-                        <span class="switch-label">{{ item.label }}</span>
-                        <span class="switch" aria-hidden="true"></span>
-                      </label>
-                      <p v-if="item.on.value" class="section-note unread-note">{{ item.note }}</p>
-                    </template>
-                    <p v-if="unreadToggles.some((item) => item.on.value)" class="section-note">用你在 Chrome 里已经登录的账号查，不用另外登录。</p>
-                  </div>
-                  <div class="settings-section">
-                    <span class="section-label">打开动画 <span class="experimental">实验</span></span>
-                    <div class="segmented" role="radiogroup" aria-label="打开动画">
-                      <button v-for="opt in OPEN_ANIMATIONS" :key="opt.value" type="button" role="radio"
-                        :aria-checked="form.openAnimation === opt.value"
-                        :class="{ active: form.openAnimation === opt.value }"
-                        @click="form.openAnimation = opt.value">{{ opt.label }}</button>
+
+                  <div class="sgroup">
+                    <h4 class="sgroup-title">快捷方式</h4>
+                    <div class="sgroup-body">
+                      <SettingRow v-model:on="form.switchToOpenTab" toggle icon="tab_desktop_arrow_clockwise"
+                        title="网站已经开着时，点快捷方式切过去" desc="开着的网站图标下面有一道短横。按住 Alt 点击仍在当前页打开。" />
+                      <SettingRow v-model:open="unreadOpen" expander icon="alert_badge" title="快捷方式上显示未读数"
+                        desc="用你在 Chrome 里已经登录的账号查，不用另外登录。">
+                        <template #control>
+                          <span class="row-summary">{{ unreadSummary }}</span>
+                        </template>
+                        <template #children>
+                          <SettingRow v-for="item in unreadToggles" :key="item.id" toggle :on="item.on.value"
+                            :title="item.label" :desc="item.note" @update:on="item.toggle" />
+                        </template>
+                      </SettingRow>
                     </div>
-                    <p v-if="form.openAnimation !== 'off'" class="section-note">点快捷方式时播放。淡出在动画开始时就加载网页；展开等窗口快铺满才加载，晚大约 0.3 秒，好让动画看完整。按住 Ctrl 或中键打开新标签页、或切到已开着的标签页时不播。</p>
-                  </div>
-                  <div class="settings-section">
-                    <div class="select-row select-row--flush">
-                      <span class="section-label">占位文字动画 <span class="experimental">实验</span></span>
-                      <DSelect v-model="form.placeholderMorph" :options="PLACEHOLDER_MORPH_OPTIONS" aria-label="占位文字动画" />
-                    </div>
-                    <p v-if="form.placeholderMorph !== 'off'" class="section-note">点进搜索框时，占位文字收成光标；框里还是空的时候离开，再从光标展开回来。</p>
                   </div>
                 </section>
 
                 <section v-else-if="section === 'bg'" key="bg">
                   <h3>背景</h3>
-                  <div class="settings-section">
-                    <div class="segmented" role="radiogroup" aria-label="背景">
-                      <button v-for="opt in BG_TYPES" :key="opt.value" type="button" role="radio"
-                        :aria-checked="form.bgType === opt.value" :class="{ active: form.bgType === opt.value }"
-                        @click="form.bgType = opt.value">{{ opt.label }}</button>
+                  <div class="sgroup">
+                    <div class="sgroup-body">
+                      <SettingRow icon="image" title="背景" :desc="bgDesc">
+                        <template #control>
+                          <DSelect v-model="bgChoice" :options="BG_CHOICES" aria-label="背景" />
+                        </template>
+                        <template v-if="form.bgType === 'online'" #body>
+                          <div class="bg-online-card">
+                            <img v-if="onlinePreview" :src="onlinePreview.src" alt="" class="bg-online-preview" draggable="false" />
+                            <div v-else class="bg-online-preview is-loading">正在取图…</div>
+                            <div v-if="onlinePreview" class="bg-online-info">
+                              <span class="bg-online-text">
+                                <span v-if="onlinePreview.title" class="bg-online-title">{{ onlinePreview.title }}</span>
+                                <span v-if="onlinePreview.copyright" class="bg-online-copyright">{{ onlinePreview.copyright }}</span>
+                              </span>
+                              <a v-if="onlinePreview.link" :href="onlinePreview.link" target="_blank" rel="noopener noreferrer"
+                                class="btn btn--secondary btn--row">了解这张图</a>
+                              <button v-if="form.bgOnline === 'spotlight' && !onlinePreview.fallback" type="button"
+                                class="btn btn--secondary btn--row" @click="askWallpaper('next')">换一张</button>
+                            </div>
+                          </div>
+                        </template>
+                      </SettingRow>
+
+                      <template v-if="form.bgType === 'color'">
+                        <SettingRow v-for="slot in colorSlots" :key="slot.key" :title="slot.label">
+                          <template #lead><span class="row-lead-space"></span></template>
+                          <template #control>
+                            <span class="color-hex">{{ form[slot.key] }}</span>
+                            <input v-model="form[slot.key]" type="color" class="color-input" :aria-label="slot.label" />
+                          </template>
+                        </SettingRow>
+                      </template>
+
+                      <template v-if="form.bgType === 'image'">
+                        <SettingRow v-model:on="form.bgImageSeparate" toggle title="分别设置浅色和深色背景图">
+                          <template #lead><span class="row-lead-space"></span></template>
+                        </SettingRow>
+                        <SettingRow v-for="slot in imageSlots" :key="slot.target" :title="slot.label || '背景图'"
+                          :desc="slot.value ? undefined : '还没选，先用默认背景'">
+                          <template #lead>
+                            <img v-if="slot.value" :src="slot.value" alt="" class="row-thumb" draggable="false" />
+                            <span v-else class="row-thumb is-empty"><FluentIcon name="image" :size="16" /></span>
+                          </template>
+                          <template #control>
+                            <label class="btn btn--secondary btn--row">
+                              选择图片
+                              <input type="file" accept="image/*" class="visually-hidden-input"
+                                @change="(e) => handleBgImageUpload(e, slot.target)" />
+                            </label>
+                          </template>
+                        </SettingRow>
+                      </template>
                     </div>
                   </div>
 
-                  <div v-if="form.bgType === 'color'" class="settings-section bg-color-dual">
-                    <label class="bg-color-item">
-                      <span class="bg-color-label">浅色背景</span>
-                      <span class="bg-color-row">
-                        <input v-model="form.bgLight" type="color" class="color-input" />
-                        <span class="color-hex">{{ form.bgLight }}</span>
-                      </span>
-                    </label>
-                    <label class="bg-color-item">
-                      <span class="bg-color-label">深色背景</span>
-                      <span class="bg-color-row">
-                        <input v-model="form.bgDark" type="color" class="color-input" />
-                        <span class="color-hex">{{ form.bgDark }}</span>
-                      </span>
-                    </label>
-                  </div>
-
-                  <div v-if="form.bgType === 'image'" class="settings-section bg-image-section">
-                    <label class="switch-row">
-                      <input v-model="form.bgImageSeparate" type="checkbox" role="switch" class="switch-input" />
-                      <span class="switch-label">分别设置浅色和深色背景图</span>
-                      <span class="switch" aria-hidden="true"></span>
-                    </label>
-                    <div class="bg-image-cards">
-                      <div v-for="slot in imageSlots" :key="slot.target" class="bg-image-card">
-                        <span v-if="slot.label" class="bg-color-label">{{ slot.label }}</span>
-                        <label class="btn btn--secondary">
-                          <FluentIcon name="arrow_upload" :size="20" /> 选择图片
-                          <input type="file" accept="image/*" class="visually-hidden-input"
-                            @change="(e) => handleBgImageUpload(e, slot.target)" />
-                        </label>
-                        <img v-if="slot.value" :src="slot.value" alt="" class="bg-image-preview" draggable="false" />
-                      </div>
+                  <div v-if="form.bgType === 'image' || form.bgType === 'online'" class="sgroup">
+                    <h4 class="sgroup-title">效果</h4>
+                    <div class="sgroup-body">
+                      <SettingRow v-model:on="form.backgroundOverlay" toggle icon="blur" title="柔化背景图"
+                        desc="图上盖一层上浓下淡的底色，从上往下由糊到清，文字和图标更好认。">
+                        <template v-if="form.backgroundOverlay" #children>
+                          <SettingRow v-model:on="form.overlayAdaptive" toggle title="按图片明暗自动调整浓淡"
+                            :desc="form.overlayAdaptive ? '亮的图少盖一点，暗的或花的图多盖一点。' : '按原设计稿的浓淡盖，上面 85%，下面 50%。'" />
+                          <SettingRow v-for="item in overlaySliders" :key="item.key" :title="item.label"
+                            :desc="item.key === 'overlayBlur' ? '和 Figma 的数值一致，原稿是 64。双击滑块恢复默认。' : undefined">
+                            <template #control>
+                              <span class="slider-value">{{ item.display(form[item.key]) }}</span>
+                              <input v-model.number="form[item.key]" type="range" class="slider" :min="item.min" :max="item.max"
+                                :step="item.step" :aria-label="item.label"
+                                :style="{ '--fill': `${((form[item.key] - item.min) / (item.max - item.min)) * 100}%` }"
+                                @dblclick="form[item.key] = item.default" />
+                            </template>
+                          </SettingRow>
+                        </template>
+                      </SettingRow>
+                      <SettingRow v-model:on="form.wallpaperEntrance" toggle icon="image_sparkle" title="壁纸入场动画"
+                        desc="壁纸从稍大一点缩回原位，同时由糊变清。关掉入场动画时也不播。" />
                     </div>
                   </div>
-
-                  <div v-if="form.bgType === 'online'" class="settings-section">
-                    <span class="section-label">来源</span>
-                    <div class="segmented" role="radiogroup" aria-label="在线壁纸来源">
-                      <button v-for="opt in ONLINE_SOURCES" :key="opt.value" type="button" role="radio"
-                        :aria-checked="form.bgOnline === opt.value" :class="{ active: form.bgOnline === opt.value }"
-                        @click="pickOnlineSource(opt.value)">{{ opt.label }}</button>
-                    </div>
-                    <p class="section-note">{{ onlineNote }}</p>
-                    <div v-if="onlinePreview" class="bg-online-card">
-                      <img :src="onlinePreview.src" alt="" class="bg-online-preview" />
-                      <div class="bg-online-info">
-                        <span v-if="onlinePreview.title" class="bg-online-title">{{ onlinePreview.title }}</span>
-                        <span v-if="onlinePreview.copyright" class="bg-online-copyright">{{ onlinePreview.copyright }}</span>
-                        <a v-if="onlinePreview.link" :href="onlinePreview.link" target="_blank" rel="noopener noreferrer"
-                          class="bg-online-link">了解这张图</a>
-                      </div>
-                    </div>
-                    <p v-else class="section-note">正在取图…</p>
-                    <p v-if="onlinePreview?.fallback" class="section-note">Windows 聚焦暂时没拿到图，先显示必应每日壁纸，过一会儿会再试。</p>
-                    <button v-if="form.bgOnline === 'spotlight' && onlinePreview && !onlinePreview.fallback" type="button"
-                      class="btn btn--secondary bg-online-next" @click="askWallpaper('next')">
-                      <FluentIcon name="arrow_shuffle" :size="20" /> 换一张
-                    </button>
-                  </div>
-
-                  <div v-if="form.bgType === 'image' || form.bgType === 'online'" class="settings-section">
-                    <label class="switch-row">
-                      <input v-model="form.backgroundOverlay" type="checkbox" role="switch" class="switch-input" />
-                      <span class="switch-label">柔化背景图</span>
-                      <span class="switch" aria-hidden="true"></span>
-                    </label>
-                    <p v-if="form.backgroundOverlay" class="section-note">图上盖一层上浓下淡的半透明底色，并且从上往下由糊到清，文字和图标更好认。</p>
-                    <div v-if="form.backgroundOverlay" class="overlay-options">
-                      <label class="switch-row">
-                        <input v-model="form.overlayAdaptive" type="checkbox" role="switch" class="switch-input" />
-                        <span class="switch-label">按图片明暗自动调整浓淡</span>
-                        <span class="switch" aria-hidden="true"></span>
-                      </label>
-                      <p class="section-note overlay-note">{{ form.overlayAdaptive
-                        ? '亮的图少盖一点，暗的或花的图多盖一点，让文字对比度够用。'
-                        : '按原设计稿的浓淡盖，上面 85%，下面 50%。' }}</p>
-                      <label v-for="item in overlaySliders" :key="item.key" class="slider-field">
-                        <span class="slider-head">
-                          <span>{{ item.label }}</span>
-                          <span class="slider-value">{{ item.display(form[item.key]) }}</span>
-                        </span>
-                        <input v-model.number="form[item.key]" type="range" class="slider" :min="item.min" :max="item.max"
-                          :step="item.step" :style="{ '--fill': `${((form[item.key] - item.min) / (item.max - item.min)) * 100}%` }"
-                          @dblclick="form[item.key] = item.default" />
-                      </label>
-                      <p class="section-note">双击滑块恢复默认。模糊和 Figma 里的数值一致，原稿是 64。</p>
-                      <label class="check-row">
-                        <input v-model="form.wallpaperEntrance" type="checkbox" class="check-input" />
-                        <span class="check-box" aria-hidden="true"><FluentIcon name="checkmark" :size="12" filled /></span>
-                        <span>壁纸入场动画</span>
-                      </label>
-                      <p class="section-note overlay-note">打开新标签页时，壁纸从稍大一点缩回原位，同时由糊变清。关掉入场动画时也不播。</p>
-                    </div>
-                  </div>
-
-                  <button v-if="form.bgType !== 'default'" type="button" class="btn btn--secondary bg-reset-btn"
-                    @click="form.bgType = 'default'">
-                    <FluentIcon name="arrow_clockwise" :size="20" /> 重置背景
-                  </button>
                 </section>
 
                 <section v-else-if="section === 'search'" key="search">
                   <h3>搜索</h3>
-                  <div class="settings-section check-list">
-                    <span class="section-label">搜索框下面的推荐</span>
-                    <label class="switch-row">
-                      <input v-model="form.suggest.engine" type="checkbox" role="switch" class="switch-input" />
-                      <span class="switch-label">搜索引擎联想</span>
-                      <span class="switch" aria-hidden="true"></span>
-                    </label>
-                    <div v-if="form.suggest.engine" class="select-row">
-                      <span>联想来源</span>
-                      <DSelect v-model="form.suggest.source" :options="suggestSourceOptions" aria-label="联想来源" />
+                  <div class="sgroup">
+                    <h4 class="sgroup-title">搜索框</h4>
+                    <div class="sgroup-body">
+                      <SettingRow v-model:on="form.focusSearchOnOpen" toggle icon="cursor" title="新标签页打开时光标进搜索框" experimental
+                        :desc="form.focusSearchOnOpen ? '会换一次标签页，地址栏显示扩展地址。下次打开新标签页时生效。' : undefined" />
                     </div>
-                    <label class="switch-row">
-                      <input v-model="form.suggest.tabs" type="checkbox" role="switch" class="switch-input" />
-                      <span class="switch-label">已打开的标签页</span>
-                      <span class="switch" aria-hidden="true"></span>
-                    </label>
-                    <label class="switch-row">
-                      <input v-model="form.suggest.devices" type="checkbox" role="switch" class="switch-input" />
-                      <span class="switch-label">其他设备上的标签页（要在 Chrome 里登录并开启同步）</span>
-                      <span class="switch" aria-hidden="true"></span>
-                    </label>
-                    <label class="switch-row">
-                      <input v-model="form.suggest.bookmarks" type="checkbox" role="switch" class="switch-input" />
-                      <span class="switch-label">收藏夹</span>
-                      <span class="switch" aria-hidden="true"></span>
-                    </label>
-                    <label class="switch-row">
-                      <input v-model="form.suggest.history" type="checkbox" role="switch" class="switch-input" />
-                      <span class="switch-label">浏览过的网页</span>
-                      <span class="switch" aria-hidden="true"></span>
-                    </label>
-                    <label class="switch-row">
-                      <input v-model="form.suggest.autofill" type="checkbox" role="switch" class="switch-input" />
-                      <span class="switch-label">自动补全常去的网址</span>
-                      <span class="switch" aria-hidden="true"></span>
-                    </label>
-                    <label class="switch-row">
-                      <input v-model="form.suggest.learnPicks" type="checkbox" role="switch" class="switch-input" />
-                      <span class="switch-label">记住我选过的网页，同样的开头下次排第一</span>
-                      <span class="switch" aria-hidden="true"></span>
-                    </label>
-                    <button v-if="form.suggest.learnPicks && pickCount" type="button" class="btn btn--secondary picks-clear"
-                      @click="clearPicks">清除记住的 {{ pickCount }} 条</button>
                   </div>
-                  <div class="settings-section check-list">
-                    <span class="section-label">打开链接</span>
-                    <label class="switch-row">
-                      <input v-model="form.suggest.stripTracking" type="checkbox" role="switch" class="switch-input" />
-                      <span class="switch-label">去掉链接里的跟踪参数（utm_、fbclid 等）</span>
-                      <span class="switch" aria-hidden="true"></span>
-                    </label>
+                  <div class="sgroup">
+                    <h4 class="sgroup-title">搜索框下面的推荐</h4>
+                    <div class="sgroup-body">
+                      <SettingRow v-model:on="form.suggest.engine" toggle icon="search_sparkle" title="搜索引擎联想">
+                        <template v-if="form.suggest.engine" #children>
+                          <SettingRow title="联想来源">
+                            <template #control>
+                              <DSelect v-model="form.suggest.source" :options="suggestSourceOptions" aria-label="联想来源" />
+                            </template>
+                          </SettingRow>
+                        </template>
+                      </SettingRow>
+                      <SettingRow v-model:on="form.suggest.tabs" toggle icon="tab_desktop_multiple" title="已打开的标签页" />
+                      <SettingRow v-model:on="form.suggest.devices" toggle icon="phone_laptop" title="其他设备上的标签页"
+                        desc="要在 Chrome 里登录并开启同步" />
+                      <SettingRow v-model:on="form.suggest.bookmarks" toggle icon="bookmark" title="收藏夹" />
+                      <SettingRow v-model:on="form.suggest.history" toggle icon="history" title="浏览过的网页" />
+                      <SettingRow v-model:on="form.suggest.autofill" toggle icon="textbox" title="自动补全常去的网址" />
+                      <SettingRow v-model:on="form.suggest.learnPicks" toggle icon="brain" title="记住我选过的网页"
+                        desc="同样的开头，下次排第一">
+                        <template v-if="form.suggest.learnPicks && pickCount" #children>
+                          <SettingRow :title="`已经记住 ${pickCount} 条`">
+                            <template #control>
+                              <button type="button" class="btn btn--secondary btn--row" @click="clearPicks">清除</button>
+                            </template>
+                          </SettingRow>
+                        </template>
+                      </SettingRow>
+                    </div>
+                  </div>
+                  <div class="sgroup">
+                    <h4 class="sgroup-title">打开链接</h4>
+                    <div class="sgroup-body">
+                      <SettingRow v-model:on="form.suggest.stripTracking" toggle icon="link_dismiss" title="去掉链接里的跟踪参数"
+                        desc="utm_、fbclid 这类" />
+                    </div>
                   </div>
                 </section>
 
                 <section v-else-if="section === 'data'" key="data">
                   <h3>数据</h3>
-                  <div class="settings-section data-actions">
-                    <button type="button" class="btn btn--secondary" @click="exportBackup">
-                      <FluentIcon name="arrow_download" :size="20" /> 导出备份
-                    </button>
-                    <label class="btn btn--secondary">
-                      <FluentIcon name="arrow_upload" :size="20" /> 从文件导入
-                      <input type="file" accept="application/json,.json" class="visually-hidden-input"
-                        @change="importBackup" />
-                    </label>
+                  <div class="sgroup">
+                    <h4 class="sgroup-title">备份</h4>
+                    <div class="sgroup-body">
+                      <SettingRow icon="arrow_download" title="导出备份" desc="快捷方式和设置存成一个文件">
+                        <template #control>
+                          <button type="button" class="btn btn--secondary btn--row" @click="exportBackup">导出</button>
+                        </template>
+                      </SettingRow>
+                      <SettingRow icon="arrow_upload" title="从文件导入">
+                        <template #control>
+                          <label class="btn btn--secondary btn--row">
+                            选择文件
+                            <input type="file" accept="application/json,.json" class="visually-hidden-input" @change="importBackup" />
+                          </label>
+                        </template>
+                      </SettingRow>
+                    </div>
                   </div>
-                  <div class="settings-section">
-                    <span class="section-label">同步</span>
-                    <SyncSetting />
+                  <div class="sgroup">
+                    <h4 class="sgroup-title">同步</h4>
+                    <div class="sgroup-body">
+                      <SettingRow toggle icon="arrow_sync" title="在电脑之间同步" :on="syncEnabled || syncBusy"
+                        :disabled="!syncAvailable || syncBusy" @update:on="toggleSync">
+                        <template #desc>
+                          快捷方式和设置会同步到登录同一 Google 账号、开着 Chrome 同步的电脑。上传的头像、背景图和图标只留在这台电脑上。
+                          <span v-if="!syncAvailable" class="row-status">只有作为扩展安装后才能同步。</span>
+                          <span v-else-if="syncEnabled && syncError" class="row-status is-error">{{ syncError }}</span>
+                          <span v-else-if="syncEnabled && syncLastAt" class="row-status">上次同步：{{ syncLastText }}</span>
+                        </template>
+                      </SettingRow>
+                    </div>
                   </div>
                 </section>
 
@@ -361,7 +341,8 @@ import { ENGINES, engineById, type EngineId } from '../data/searchEngines'
 import { guessDefaultEngine } from '../utils/suggest/browser'
 import { setPicks, usePicks } from '../utils/suggest/picks'
 import AboutSection from '../components/settings/AboutSection.vue'
-import SyncSetting from '../components/settings/SyncSetting.vue'
+import SettingRow from '../components/settings/SettingRow.vue'
+import { syncAvailable, syncControls, syncEnabled, syncError, syncLastAt } from '../composables/useSync'
 import { autoAccent } from '../composables/useAutoAccent'
 import { GREETING_TOKENS, hasGreetingTokens, renderGreeting } from '../utils/greeting'
 import { onPageHide } from '../utils/pageHide'
@@ -408,16 +389,16 @@ const PLACEHOLDER_MORPH_OPTIONS: { value: PlaceholderMorph; label: string }[] = 
 ]
 type BgFormType = 'default' | 'color' | 'image' | 'online'
 type OnlineSource = 'bing' | 'spotlight'
-const BG_TYPES: { value: BgFormType; label: string }[] = [
+// 背景只用一个下拉框选：在线壁纸的两个来源直接并进来，和 Windows 11“个性化 > 背景”一样
+type BgChoice = 'default' | 'color' | 'image' | OnlineSource
+const BG_CHOICES: { value: BgChoice; label: string }[] = [
   { value: 'default', label: '默认' },
   { value: 'color', label: '纯色' },
   { value: 'image', label: '图片' },
-  { value: 'online', label: '在线壁纸' },
-]
-const ONLINE_SOURCES: { value: OnlineSource; label: string }[] = [
   { value: 'bing', label: '必应每日壁纸' },
   { value: 'spotlight', label: 'Windows 聚焦' },
 ]
+
 // 联想来源选“跟随”时，括号里写猜到的是哪个
 const detectedEngine = ref<EngineId | null>(null)
 void guessDefaultEngine().then((id) => (detectedEngine.value = id))
@@ -497,9 +478,7 @@ const makeUnreadToggle = (options: {
       on.value = false
     }
   }
-  const toggle = (event: Event) => {
-    const input = event.target as HTMLInputElement
-    const want = input.checked
+  const toggle = (want: boolean) => {
     const permissions = extensionApi()?.permissions
     if (!want) {
       on.value = false
@@ -512,12 +491,12 @@ const makeUnreadToggle = (options: {
       on.value = true
       return
     }
-    // 要在这次点击里直接调用，Chrome 才肯弹授权框
+    // 要在这次点击里直接调用，Chrome 才肯弹授权框；等授权时开关先显示为开，没拿到再关回去
+    on.value = true
     permissions
       .request(request)
       .then(async (granted) => {
         if (!granted) {
-          input.checked = false
           on.value = false
           toastStore.show(`没有拿到访问 ${options.name} 的权限，没打开`)
           return
@@ -526,7 +505,6 @@ const makeUnreadToggle = (options: {
         await setFlag(true)
       })
       .catch(() => {
-        input.checked = false
         on.value = false
       })
   }
@@ -794,6 +772,60 @@ const imageSlots = computed(() =>
       ]
     : [{ target: 'both' as const, label: '', value: form.bgImageLight }],
 )
+
+const colorSlots = [
+  { key: 'bgLight', label: '浅色背景' },
+  { key: 'bgDark', label: '深色背景' },
+] as const
+
+const bgChoice = computed<BgChoice>({
+  get: () => (form.bgType === 'online' ? form.bgOnline : form.bgType),
+  set: (value) => {
+    if (value === 'bing' || value === 'spotlight') {
+      // 先切过去显示，聚焦没拿到权限时 pickOnlineSource 会退回必应
+      const wasOnline = form.bgType === 'online'
+      form.bgType = 'online'
+      if (!wasOnline && value === 'bing') form.bgOnline = 'bing'
+      else pickOnlineSource(value)
+    } else {
+      form.bgType = value
+    }
+  },
+})
+const bgDesc = computed(() => (form.bgType === 'online' ? onlineNote.value : undefined))
+
+const accentName = computed(() =>
+  form.accent === AUTO_ACCENT ? '跟随背景' : (ACCENTS.find((item) => item.id === form.accent)?.name ?? ''),
+)
+
+const unreadOpen = ref(false)
+const unreadSummary = computed(() => {
+  const n = unreadToggles.filter((item) => item.on.value).length
+  return n ? `开了 ${n} 个` : '关'
+})
+
+// --- 同步 ---
+const syncBusy = ref(false)
+const toggleSync = async (on: boolean) => {
+  if (!on) {
+    void syncControls.disable?.()
+    return
+  }
+  syncBusy.value = true
+  try {
+    await syncControls.enable?.()
+  } finally {
+    syncBusy.value = false
+  }
+}
+const syncLastText = computed(() => {
+  if (!syncLastAt.value) return ''
+  const date = new Date(syncLastAt.value)
+  const sameDay = date.toDateString() === new Date().toDateString()
+  return sameDay
+    ? date.toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit' })
+    : date.toLocaleString('zh-CN', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' })
+})
 
 const handleBgImageUpload = (event: Event, target: 'light' | 'dark' | 'both') => {
   const input = event.target as HTMLInputElement
@@ -1319,39 +1351,6 @@ const importBackup = async (event: Event) => {
   }
 }
 
-// --- 以下控件和原来设置对话框里的一样 ---
-.settings-section {
-  margin-bottom: 20px;
-}
-
-.section-label {
-  display: block;
-  margin-bottom: 10px;
-  font-size: 13px;
-  font-weight: 600;
-  color: var(--text-secondary-color);
-}
-
-.avatar-section {
-  display: flex;
-  align-items: center;
-  gap: 18px;
-
-  .avatar-preview {
-    width: 62px;
-    height: 62px;
-    border-radius: 25px;
-    corner-shape: superellipse(1.5);
-    object-fit: cover;
-  }
-
-  .avatar-actions {
-    display: flex;
-    gap: 8px;
-    align-items: center;
-  }
-}
-
 .btn--secondary {
   display: inline-flex;
   align-items: center;
@@ -1360,64 +1359,6 @@ const importBackup = async (event: Event) => {
 
 label.btn {
   cursor: default;
-}
-
-.form-group {
-  position: relative;
-  height: 43px;
-
-  .input-icon {
-    position: absolute;
-    top: 50%;
-    left: 16px;
-    transform: translateY(-50%);
-    pointer-events: none;
-  }
-
-  .input-field {
-    padding-left: 42px;
-  }
-}
-
-.segmented {
-  display: flex;
-  padding: 3px;
-  background: var(--input-bg-color);
-  border-radius: 18px;
-  corner-shape: superellipse(1.5);
-  outline: 1px solid var(--input-border-color);
-  outline-offset: -1px;
-
-  button {
-    flex: 1;
-    padding: 6px 0;
-    border: none;
-    border-radius: 15px;
-    corner-shape: superellipse(1.5);
-    background: transparent;
-    color: var(--text-secondary-color);
-    font-family: inherit;
-    font-size: 13px;
-    font-weight: 500;
-    white-space: nowrap;
-    cursor: default;
-    transition:
-      background-color 0.2s ease,
-      color 0.2s ease,
-      box-shadow 0.2s ease;
-
-    // 选中块是凸起的：浅色白块，深色比轨道亮
-    &.active {
-      background: var(--control-raised-bg-color);
-      color: var(--text-primary-color);
-      box-shadow: var(--shadow-control);
-    }
-
-    &:focus-visible {
-      outline: 2px solid var(--accent-color);
-      outline-offset: -2px;
-    }
-  }
 }
 
 .accent-swatches {
@@ -1510,84 +1451,15 @@ label.btn {
     }
   }
 
-  .token-preview {
-    font-size: 12.5px;
-    color: var(--text-secondary-color);
-    margin-left: 4px;
-  }
 }
 
-// 实验选项的小标记，和设置里其他标签同一套颜色
-.experimental {
-  margin-left: 6px;
-  padding: 1px 7px;
-  border-radius: 8px;
-  font-size: 10.5px;
-  font-weight: 700;
-  color: var(--accent-color);
-  background: color-mix(in srgb, var(--accent-color) 12%, transparent);
-}
-
-.section-note {
-  margin: 8px 0 0;
-  font-size: 12.5px;
-  line-height: 1.6;
-  color: var(--text-secondary-color);
-}
-
-
-.check-list {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-
-  .unread-note {
-    margin: 0 0 4px;
-  }
-
-  .picks-clear {
-    align-self: flex-start;
-    margin: 4px 0 4px;
-  }
-
-  .section-label {
-    margin-bottom: 4px;
-  }
-}
-
-// 叠加层的细项：往里缩一级，开关仍和上面的对齐在右边
-.overlay-options {
-  margin: 6px 0 0 20px;
-
-  .switch-row {
-    margin-left: -30px;
-    padding-left: 30px;
-  }
-
-  .overlay-note {
-    margin: 0 0 6px;
-  }
-}
-
-// 滑块：WinUI 的样式，细轨道，走过的一段填强调色；圆钮中间是强调色的圆点，悬停变大、按住变小
-.slider-field {
-  display: block;
-  padding: 8px 0 2px;
-}
-
-.slider-head {
-  display: flex;
-  justify-content: space-between;
-  margin-bottom: 4px;
-  font-size: 13px;
-  color: var(--text-primary-color);
-}
 
 .slider-value {
   color: var(--text-secondary-color);
   font-variant-numeric: tabular-nums;
 }
 
+// 滑块：WinUI 的样式，细轨道，走过的一段填强调色；圆钮中间是强调色的圆点，悬停变大、按住变小
 .slider {
   display: block;
   width: 100%;
@@ -1646,55 +1518,6 @@ label.btn {
   }
 }
 
-.select-row {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  padding: 2px 0 6px 30px;
-  font-size: 13px;
-  color: var(--text-secondary-color);
-
-  // 不挂在勾选项下面的一行：不缩进，标题和其他设置的标题一样
-  &--flush {
-    padding-left: 0;
-    justify-content: space-between;
-
-    .section-label {
-      margin: 0;
-    }
-  }
-}
-
-
-.bg-color-dual {
-  display: flex;
-  gap: 12px;
-}
-
-.bg-color-item {
-  flex: 1;
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-}
-
-.bg-color-label {
-  font-size: 12px;
-  font-weight: 500;
-  color: var(--text-secondary-color);
-}
-
-.bg-color-row {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  padding: 6px 10px;
-  background: var(--input-bg-color);
-  outline: 1px solid var(--input-border-color);
-  outline-offset: -1px;
-  border-radius: 12px;
-  corner-shape: superellipse(1.5);
-}
 
 .color-input {
   flex-shrink: 0;
@@ -1719,34 +1542,6 @@ label.btn {
   font-family: monospace;
   font-size: 12px;
   color: var(--text-secondary-color);
-}
-
-.bg-image-section {
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-}
-
-.bg-image-cards {
-  display: flex;
-  gap: 12px;
-}
-
-.bg-image-card {
-  flex: 1;
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: 8px;
-  min-width: 0;
-}
-
-.bg-image-preview {
-  width: 100%;
-  max-height: 100px;
-  border-radius: 10px;
-  corner-shape: superellipse(1.5);
-  object-fit: cover;
 }
 
 .bg-online-card {
@@ -1782,42 +1577,255 @@ label.btn {
   color: var(--text-secondary-color);
 }
 
-.bg-online-link {
-  align-self: flex-start;
-  color: var(--accent-color);
+
+// ===== 新版面：分组 + 行 =====
+.sgroup {
+  margin-bottom: 24px;
+}
+
+.sgroup-title {
+  margin: 0 0 8px;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--text-primary-color);
+}
+
+.row-avatar {
+  width: 40px;
+  height: 40px;
+  margin: -2px 0;
+  border-radius: 16px;
+  corner-shape: superellipse(1.5);
+  object-fit: cover;
+}
+
+.row-lead-space {
+  width: 20px;
+  flex: none;
+}
+
+.row-thumb {
+  flex: none;
+  width: 56px;
+  height: 36px;
+  border-radius: 8px;
+  corner-shape: superellipse(1.5);
+  object-fit: cover;
+
+  &.is-empty {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    color: var(--text-secondary-color);
+    background: var(--input-bg-color);
+    outline: 1px dashed var(--input-border-color);
+    outline-offset: -1px;
+  }
+}
+
+.row-input {
+  height: 36px;
+  padding-left: 14px;
+}
+
+.row-summary {
+  font-size: 13px;
+  color: var(--text-secondary-color);
+}
+
+.row-status {
+  display: block;
+  margin-top: 4px;
+
+  &.is-error {
+    color: var(--danger-color);
+  }
+}
+
+.btn--row {
+  height: 32px;
+  padding: 0 14px;
+  font-size: 13px;
+  white-space: nowrap;
   text-decoration: none;
 
-  &:hover {
-    text-decoration: underline;
-  }
-}
-
-.bg-online-next {
-  margin-top: 12px;
-  height: 34px;
-  padding: 6px 14px;
-  font-size: 12px;
-
   &:active {
-    height: 32px;
+    height: 30px;
   }
 }
 
-.bg-reset-btn {
-  height: 34px;
-  padding: 6px 14px;
+.srow-ctrl .slider {
+  width: 140px;
+}
+
+.srow-ctrl .slider-value {
+  min-width: 34px;
+  text-align: right;
+  font-size: 13px;
+}
+
+.srow-ctrl .color-hex {
   font-size: 12px;
-
-  &:active {
-    height: 32px;
-  }
 }
 
-.data-actions {
+.pcont :deep(.srow-body) .accent-swatches {
+  gap: 4px;
+  margin-left: -7px;
+}
+
+.bg-online-card {
+  margin-top: 2px;
+}
+
+.bg-online-preview.is-loading {
   display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 12px;
+  color: var(--text-secondary-color);
+  background: var(--input-bg-color);
+}
+
+.bg-online-info {
+  flex-direction: row;
+  align-items: center;
   gap: 8px;
 }
 
+.bg-online-text {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+// 主题的图示：三张小预览，浅色、深色、半边浅半边深
+.theme-tiles {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.theme-tile {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 6px;
+  padding: 0;
+  border: none;
+  background: none;
+  font: inherit;
+  font-size: 12.5px;
+  color: var(--text-primary-color);
+  cursor: default;
+
+  &:focus-visible {
+    outline: none;
+
+    .theme-thumb {
+      outline: 2px solid var(--accent-color);
+    }
+  }
+}
+
+.theme-thumb {
+  position: relative;
+  display: flex;
+  height: 62px;
+  border-radius: 12px;
+  corner-shape: superellipse(1.5);
+  overflow: hidden;
+  outline: 1px solid var(--modal-body-border-color);
+  outline-offset: -1px;
+  transition: outline-color 0.12s ease;
+
+  .theme-tile:hover & {
+    outline-color: var(--input-border-color);
+  }
+
+  .theme-tile.active & {
+    outline: 2px solid var(--accent-color);
+    outline-offset: -2px;
+  }
+}
+
+.tt-half {
+  position: relative;
+  flex: 1;
+  overflow: hidden;
+
+  i {
+    position: absolute;
+    display: block;
+  }
+
+  // 都画成整张的样子，只露出一半
+  .tt-dot {
+    top: 13px;
+    left: 50%;
+    width: 9px;
+    height: 9px;
+    border-radius: 50%;
+  }
+
+  .tt-bar {
+    top: 27px;
+    left: 18%;
+    width: 64%;
+    height: 9px;
+    border-radius: 5px;
+  }
+
+  .tt-row {
+    top: 43px;
+    left: 26%;
+    width: 48%;
+    height: 6px;
+    border-radius: 2px;
+  }
+}
+
+.tt-light {
+  background: #f9fafb;
+
+  .tt-dot { background: #c9ccd1; }
+  .tt-bar { background: #fff; box-shadow: 0 0 0 0.5px #d2d3d6; }
+  .tt-row { background: repeating-linear-gradient(90deg, #dfe1e5 0 6px, transparent 6px 10px); }
+}
+
+.tt-dark {
+  background: #202124;
+
+  .tt-dot { background: #5f6368; }
+  .tt-bar { background: #303134; }
+  .tt-row { background: repeating-linear-gradient(90deg, #4a4c50 0 6px, transparent 6px 10px); }
+}
+
+// 一个预览由两半拼成：浅色只显示左半边那张整图的全部，深色同理，跟随系统各露一半
+.theme-tile.is-light .tt-dark,
+.theme-tile.is-dark .tt-light {
+  display: none;
+}
+
+.theme-tile.is-system .tt-half i {
+  left: auto;
+}
+
+.theme-tile.is-system .tt-light {
+  .tt-dot { right: -4.5px; }
+  .tt-bar { right: -64%; width: 128%; }
+  .tt-row { right: -48%; width: 96%; }
+}
+
+.theme-tile.is-system .tt-dark {
+  .tt-dot { left: -4.5px; }
+  .tt-bar { left: -64%; width: 128%; }
+  .tt-row { left: -48%; width: 96%; }
+}
+
+.theme-tile:not(.is-system) .tt-dot {
+  transform: translateX(-50%);
+}
 </style>
 
 <style lang="scss">
