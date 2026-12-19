@@ -296,7 +296,13 @@ export function useShortcutReorder(gridRef: Ref<HTMLElement | null>) {
       { duration: 280, delay: 120, easing: 'cubic-bezier(0.2, 0, 0, 1)', fill: 'backwards' },
     )
     await morph
-    if (uiStore.morphingSite === urlTemplate) uiStore.setMorphingSite(null)
+    if (uiStore.morphingSite !== urlTemplate) return
+    // 真标签直接换上：先关掉它自己的透明度过渡，不然会从 0 再淡入一遍
+    chip.style.transition = 'none'
+    uiStore.setMorphingSite(null)
+    await nextTick()
+    void chip.offsetWidth
+    requestAnimationFrame(() => chip.style.removeProperty('transition'))
   }
 
   // 副本飞回去的路上格子又挪了（接着拖了别的、删了、加了）：改飞到新位置

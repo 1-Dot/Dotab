@@ -7,6 +7,14 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: '0.6.54',
+    date: '2026-12-20',
+    items: [
+      '修好站内搜索标签的退场动画：去掉最后一个标签时，它不再先往下跳半个标签再消失，而是在原地缩小淡出',
+      '快捷方式形变成搜索标签的结尾不再重新淡入一下：形变完直接换成真标签',
+    ],
+  },
+  {
     version: '0.6.53',
     date: '2026-12-19',
     items: ['占位文字淡出成光标改成默认打开；以前装过的也会打开，不想要可以在 设置 → 外观 里关掉'],

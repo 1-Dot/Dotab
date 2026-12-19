@@ -1686,24 +1686,24 @@ defineExpose({
 
 // 站内搜索的标签：和搜索框同心的圆角矩形，不用胶囊形。
 // 标签高 29.5px，上下离外缘 (55 - 29.5) / 2 = 12.75px，左边也留 12.75px（0.5 边框 + 12.25），圆角 = 25 - 12.75 = 12.25
-// 几个标签排成一排，间距 4px
+// 几个标签排成一排，间距 4px。
+// 这一排上下撑满搜索框、标签在里面竖直居中：退场的标签脱离排版时这一排高度不变，
+// 最后一个标签退场时才不会跟着往下跳（之前按 top 50% + translateY(-50%) 居中，高度一变就跳）
 .site-search-chips {
   position: absolute;
   left: 12.25px;
-  top: 50%;
-  transform: translateY(-50%);
+  top: 0;
+  bottom: 0;
   z-index: 1;
   display: flex;
   align-items: center;
   gap: 4px;
-
-  &:empty {
-    pointer-events: none;
-  }
+  pointer-events: none;
 }
 
 .site-search-chip {
   position: relative;
+  pointer-events: auto;
   display: flex;
   flex: none;
   align-items: center;
