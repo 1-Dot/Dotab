@@ -1312,6 +1312,20 @@ defineExpose({
   &.is-animating .ph-caret {
     visibility: visible;
   }
+
+  // 动画时盖在原句上、按字拆开的那层（由脚本生成，所以用 :deep）
+  :deep(.ph-glyphs) {
+    position: absolute;
+    inset: 0;
+    line-height: normal;
+  }
+
+  :deep(.ph-glyph) {
+    position: absolute;
+    top: 0;
+    transform-origin: left center;
+    will-change: transform, opacity;
+  }
 }
 
 // 补全的灰字，盒模型和输入框一致才能对齐

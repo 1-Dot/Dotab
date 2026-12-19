@@ -1,114 +1,64 @@
-// 点进搜索框时，占位文字收成光标；离开时（框里还是空的）再从光标展开回去。
-// 几种做法都是一组 WAAPI 动画，进度 0 = 文字完整、1 = 只剩光标。
-// 中途反向（刚点进去又点走）时从当前进度倒着播，不会跳。
+// 点进搜索框时，占位文字从句末往开头一字一字淡掉，淡到开头时光标亮起；
+// 离开时（框里还是空的）再倒着淡回来。
+// 做法是把这句话按字拆开（动画开始时现量每个字的位置，盖一层一模一样的字），每个字自己淡。
+// 进度 0 = 文字完整、1 = 只剩光标；所有轨道时长相同，错开写在各自关键帧里，
+// 所以中途反向（刚点进去又点走）时整体从当前进度倒着播，不会跳。
 // 动画期间把输入框真正的光标藏起来，由一根假光标代替；收完再把真光标交还。
 import { ref, type Ref } from 'vue'
 import type { PlaceholderMorph } from '../model/settings'
 
-type Mode = Exclude<PlaceholderMorph, 'off'>
-
 // 起步快、收尾慢慢落定，没有回弹（和打开动画、设置面板同一类曲线）
 const EASE = 'cubic-bezier(0.2, 0, 0, 1)'
-const COLLAPSE_MS: Record<Mode, number> = { squeeze: 320, rewind: 380, highlight: 420, dot: 520, drift: 260 }
+const COLLAPSE_MS = 320
 // 离开时展开稍快一点
 const EXPAND_RATE = 1.25
 
-interface Parts {
-  text: HTMLElement
-  caret: HTMLElement
+interface Glyph {
+  ch: string
+  x: number // 相对文字开头
+  w: number
 }
 
 interface Geometry {
   width: number
   caretH: number
-  textH: number
-  accent: string
-  select: string
-  selectStrong: string
+  glyphs: Glyph[]
 }
 
-// 第三项是整体曲线，不写就是 EASE
+// 第三项是整体曲线，不写就是线性（各段曲线写在关键帧上）
 type Track = [HTMLElement, Keyframe[], string?]
 
-const tracks = (mode: Mode, { text, caret }: Parts, g: Geometry): Track[] => {
-  const w = Math.max(g.width, 1)
-  switch (mode) {
-    // 文字往左边横向压扁成一条，光标从那条线里长出来
-    case 'squeeze':
-      return [
-        [text, [
-          { transform: 'scaleX(1)', opacity: 1, offset: 0 },
-          { opacity: 1, offset: 0.35 },
-          { transform: 'scaleX(0)', opacity: 0, offset: 0.85 },
-          { transform: 'scaleX(0)', opacity: 0, offset: 1 },
-        ]],
-        [caret, [
-          { opacity: 0, transform: 'scaleY(0.35)', offset: 0 },
-          { opacity: 0, transform: 'scaleY(0.35)', offset: 0.45 },
-          { opacity: 1, transform: 'scaleY(1)', offset: 1 },
-        ]],
-      ]
-    // 光标从句末倒着扫回开头，扫过的字被擦掉，像按住退格
-    case 'rewind':
-      return [
-        [text, [
-          { clipPath: 'inset(-4px 0 -4px 0)' },
-          { clipPath: 'inset(-4px 100% -4px 0)' },
-        ]],
-        [caret, [
-          { transform: `translateX(${w}px)`, opacity: 0, offset: 0 },
-          { opacity: 1, offset: 0.12 },
-          { transform: 'translateX(0)', opacity: 1, offset: 1 },
-        ]],
-      ]
-    // 整句先被选中（一块浅色底），文字淡掉，选区收成一根光标
-    // 这条和下一条整体匀速，节奏和曲线写在各段关键帧上
-    case 'highlight':
-      return [
-        [text, [
-          { opacity: 1, offset: 0 },
-          { opacity: 1, offset: 0.16, easing: EASE },
-          { opacity: 0, offset: 0.55 },
-          { opacity: 0, offset: 1 },
-        ], 'linear'],
-        [caret, [
-          { width: `${w}px`, height: `${g.textH}px`, opacity: 0, backgroundColor: g.select, borderRadius: '4px', offset: 0, easing: 'ease-out' },
-          { width: `${w}px`, height: `${g.textH}px`, opacity: 1, backgroundColor: g.select, borderRadius: '4px', offset: 0.16, easing: EASE },
-          { width: '2px', height: `${g.caretH}px`, opacity: 1, backgroundColor: g.selectStrong, borderRadius: '1px', offset: 0.82, easing: EASE },
-          { width: '1px', height: `${g.caretH}px`, opacity: 1, backgroundColor: g.accent, borderRadius: '0.5px', offset: 1 },
-        ], 'linear'],
-      ]
-    // 文字收成一个强调色的小圆点（和问候语末尾的点一样），停一下，点再竖着拉成光标
-    case 'dot':
-      return [
-        [text, [
-          { transform: 'scaleX(1)', opacity: 1, offset: 0, easing: EASE },
-          { transform: 'scaleX(0.04)', opacity: 0.5, offset: 0.34 },
-          { transform: 'scaleX(0)', opacity: 0, offset: 0.4 },
-          { transform: 'scaleX(0)', opacity: 0, offset: 1 },
-        ], 'linear'],
-        [caret, [
-          { width: '6px', height: '6px', borderRadius: '3px', opacity: 0, transform: 'scale(0.4)', offset: 0 },
-          { width: '6px', height: '6px', borderRadius: '3px', opacity: 0, transform: 'scale(0.4)', offset: 0.24, easing: EASE },
-          { width: '6px', height: '6px', borderRadius: '3px', opacity: 1, transform: 'scale(1)', offset: 0.42 },
-          { width: '6px', height: '6px', borderRadius: '3px', opacity: 1, transform: 'scale(1)', offset: 0.56, easing: EASE },
-          { width: '1px', height: `${g.caretH}px`, borderRadius: '0.5px', opacity: 1, transform: 'scale(1)', offset: 1 },
-        ], 'linear'],
-      ]
-    // 文字往光标那边飘一点、变模糊淡掉，光标淡入
-    case 'drift':
-      return [
-        [text, [
-          { transform: 'translateX(0)', opacity: 1, filter: 'blur(0px)' },
-          { transform: 'translateX(-14px)', opacity: 0, filter: 'blur(5px)' },
-        ]],
-        [caret, [
-          { opacity: 0, offset: 0 },
-          { opacity: 0, offset: 0.3 },
-          { opacity: 1, offset: 1 },
-        ]],
-      ]
-  }
+const clamp = (v: number) => Math.min(1, Math.max(0, v))
+
+// 一个元素在 [a, b] 这段进度里从 from 变到 to，前后保持不动
+const span = (a: number, b: number, from: Keyframe, to: Keyframe, easing = EASE): Keyframe[] => {
+  const s = clamp(a)
+  const e = Math.max(clamp(b), s + 0.001)
+  const frames: Keyframe[] = []
+  if (s > 0) frames.push({ ...from, offset: 0 })
+  frames.push({ ...from, offset: s, easing })
+  frames.push({ ...to, offset: Math.min(e, 1) })
+  if (e < 1) frames.push({ ...to, offset: 1 })
+  return frames
+}
+
+interface Parts {
+  text: HTMLElement
+  caret: HTMLElement
+  glyphEls: HTMLElement[]
+}
+
+// 从句末往开头一字一字淡掉，淡到开头时光标亮起
+const tracks = (p: Parts, g: Geometry): Track[] => {
+  const W = Math.max(g.width, 1)
+  // 原来那句字一开始就让位给拆开的那层
+  const out: Track[] = [[p.text, [{ opacity: 0 }, { opacity: 0 }]]]
+  g.glyphs.forEach((gl, i) => {
+    const a = (1 - (gl.x + gl.w) / W) * 0.6
+    out.push([p.glyphEls[i], span(a, a + 0.32, { opacity: 1 }, { opacity: 0 }, 'ease-out')])
+  })
+  out.push([p.caret, span(0.6, 1, { opacity: 0 }, { opacity: 1 }, 'ease-out')])
+  return out
 }
 
 export interface PlaceholderMorphOptions {
@@ -122,18 +72,38 @@ export const usePlaceholderMorph = (opts: PlaceholderMorphOptions) => {
   // 动画中（或停在中间）：假光标显示、真光标藏起来
   const animating = ref(false)
   let running: Animation[] = []
+  let layer: HTMLElement | null = null
   let progress = 0 // 0 文字完整，1 只剩光标
 
   const reduced = () => typeof window.matchMedia === 'function' && window.matchMedia('(prefers-reduced-motion: reduce)').matches
 
+  // 量出每个字的位置（用 Range 量原文，字距和连字都和原句一致）
   const measure = (text: HTMLElement): Geometry => {
     const cs = getComputedStyle(text)
     const fontSize = parseFloat(cs.fontSize) || 17
     // Chrome 输入框光标的高度 ≈ 这款字体一行文字的高度（line-height: normal）
     const textH = text.offsetHeight || Math.round(fontSize * 1.2)
-    // 选区那块底色：强调色淡淡一层，像选中文字
-    const accent = cs.getPropertyValue('--accent-color').trim() || '#0067c0'
-    return { width: text.offsetWidth, caretH: textH, textH, accent, select: `color-mix(in srgb, ${accent} 24%, transparent)`, selectStrong: `color-mix(in srgb, ${accent} 60%, transparent)` }
+    const glyphs: Glyph[] = []
+    const node = text.firstChild
+    const base = text.getBoundingClientRect().left
+    if (node && node.nodeType === Node.TEXT_NODE) {
+      const str = node.textContent ?? ''
+      const range = document.createRange()
+      // 按码位拆，emoji 这类代理对不会被劈开
+      const seg: { ch: string; i: number }[] = []
+      for (let i = 0; i < str.length; ) {
+        const ch = String.fromCodePoint(str.codePointAt(i) ?? 0)
+        seg.push({ ch, i })
+        i += ch.length
+      }
+      for (const { ch, i } of seg) {
+        range.setStart(node, i)
+        range.setEnd(node, i + ch.length)
+        const r = range.getBoundingClientRect()
+        if (!/\s/.test(ch)) glyphs.push({ ch, x: r.left - base, w: r.width })
+      }
+    }
+    return { width: text.offsetWidth, caretH: textH, glyphs }
   }
 
   const currentProgress = () => {
@@ -144,9 +114,15 @@ export const usePlaceholderMorph = (opts: PlaceholderMorphOptions) => {
     return Math.min(1, Math.max(0, t / total))
   }
 
+  const removeLayer = () => {
+    layer?.remove()
+    layer = null
+  }
+
   const stop = () => {
     running.forEach((a) => a.cancel())
     running = []
+    removeLayer()
   }
 
   const settle = (to: 0 | 1) => {
@@ -180,11 +156,11 @@ export const usePlaceholderMorph = (opts: PlaceholderMorphOptions) => {
     if (reduced() || from === to) {
       progress = to
       animating.value = false
-      if (to === 1) build(mode, text, caret, 1)
+      if (to === 1) build(text, caret, 1)
       return
     }
     animating.value = true
-    build(mode, text, caret, from)
+    build(text, caret, from)
     const rate = to === 1 ? 1 : -EXPAND_RATE
     running.forEach((a) => {
       a.playbackRate = rate
@@ -199,12 +175,36 @@ export const usePlaceholderMorph = (opts: PlaceholderMorphOptions) => {
     }
   }
 
+  // 盖在原句上的那层：每个字一个元素，位置和原句逐字对齐
+  const makeLayer = (text: HTMLElement, g: Geometry) => {
+    const host = text.parentElement
+    if (!host) return null
+    const el = document.createElement('span')
+    el.className = 'ph-glyphs'
+    el.setAttribute('aria-hidden', 'true')
+    const glyphEls = g.glyphs.map((gl) => {
+      const s = document.createElement('span')
+      s.className = 'ph-glyph'
+      s.textContent = gl.ch
+      s.style.left = `${gl.x}px`
+      s.style.width = `${gl.w}px`
+      el.appendChild(s)
+      return s
+    })
+    host.appendChild(el)
+    return { el, glyphEls }
+  }
+
   // 建好动画，停在 at（0..1）的位置
-  const build = (mode: Mode, text: HTMLElement, caret: HTMLElement, at: number) => {
+  const build = (text: HTMLElement, caret: HTMLElement, at: number) => {
+    removeLayer()
     const g = measure(text)
-    const duration = COLLAPSE_MS[mode]
+    const made = makeLayer(text, g)
+    if (!made) return
+    layer = made.el
+    const duration = COLLAPSE_MS
     caret.style.height = `${g.caretH}px`
-    running = tracks(mode, { text, caret }, g).map(([el, frames, easing = EASE]) => {
+    running = tracks({ text, caret, glyphEls: made.glyphEls }, g).map(([el, frames, easing = 'linear']) => {
       const a = el.animate(frames, { duration, easing, fill: 'both' })
       a.pause()
       a.currentTime = at * duration
@@ -221,7 +221,7 @@ export const usePlaceholderMorph = (opts: PlaceholderMorphOptions) => {
     stop()
     progress = to
     animating.value = false
-    if (to === 1 && mode !== 'off' && text && caret) build(mode, text, caret, 1)
+    if (to === 1 && mode !== 'off' && text && caret) build(text, caret, 1)
   }
 
   return { animating, collapse: () => play(1), expand: () => play(0), jumpTo, stop }

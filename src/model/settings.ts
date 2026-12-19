@@ -19,7 +19,7 @@ export const isOpenAnimation = (value: unknown): value is OpenAnimation =>
   value === 'off' || value === 'fade' || value === 'grow'
 
 // 实验选项：点进搜索框时占位文字收成光标的几种动画，默认关闭（占位文字直接消失）
-export const PLACEHOLDER_MORPHS = ['off', 'squeeze', 'rewind', 'highlight', 'dot', 'drift'] as const
+export const PLACEHOLDER_MORPHS = ['off', 'fade'] as const
 export type PlaceholderMorph = (typeof PLACEHOLDER_MORPHS)[number]
 export const isPlaceholderMorph = (value: unknown): value is PlaceholderMorph =>
   (PLACEHOLDER_MORPHS as readonly unknown[]).includes(value)

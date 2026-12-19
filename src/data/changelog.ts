@@ -7,6 +7,14 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: '0.6.52',
+    date: '2026-12-19',
+    items: [
+      '占位文字动画换成“淡出成光标”：点进搜索框时，占位文字从句末往开头一字一字淡掉，淡到开头时光标亮起；框里还是空的时候离开，再一字一字淡回来。原来的五种做法去掉了',
+      '设置里这一项改成开关，默认还是关',
+    ],
+  },
+  {
     version: '0.6.51',
     date: '2026-12-20',
     items: [

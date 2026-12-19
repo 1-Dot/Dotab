@@ -105,12 +105,9 @@
                           <DSelect v-model="form.openAnimation" :options="OPEN_ANIMATIONS" aria-label="打开动画" />
                         </template>
                       </SettingRow>
-                      <SettingRow icon="text_field" title="占位文字动画" experimental
-                        :desc="form.placeholderMorph !== 'off' ? '点进搜索框时，占位文字收成光标。' : undefined">
-                        <template #control>
-                          <DSelect v-model="form.placeholderMorph" :options="PLACEHOLDER_MORPH_OPTIONS" aria-label="占位文字动画" />
-                        </template>
-                      </SettingRow>
+                      <SettingRow toggle :on="form.placeholderMorph !== 'off'" icon="text_field" title="占位文字淡出成光标" experimental
+                        desc="点进搜索框时，占位文字从句末往开头一字一字淡掉，淡到开头时光标亮起。"
+                        @update:on="(on: boolean) => (form.placeholderMorph = on ? 'fade' : 'off')" />
                     </div>
                   </div>
 
@@ -377,15 +374,6 @@ const OPEN_ANIMATIONS: { value: OpenAnimation; label: string }[] = [
   { value: 'off', label: '关' },
   { value: 'fade', label: '放大淡出' },
   { value: 'grow', label: '展开成页面' },
-]
-// 点进搜索框时占位文字收成光标的几种做法
-const PLACEHOLDER_MORPH_OPTIONS: { value: PlaceholderMorph; label: string }[] = [
-  { value: 'off', label: '关（直接消失）' },
-  { value: 'squeeze', label: '压扁成光标' },
-  { value: 'rewind', label: '倒着擦掉' },
-  { value: 'highlight', label: '选中后收拢' },
-  { value: 'dot', label: '收成一个点' },
-  { value: 'drift', label: '飘走淡出' },
 ]
 type BgFormType = 'default' | 'color' | 'image' | 'online'
 type OnlineSource = 'bing' | 'spotlight'
