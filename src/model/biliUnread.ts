@@ -16,6 +16,14 @@ export const BILI_REFRESH_MESSAGE = 'dotab-bili-refresh'
 
 export const BILI_MESSAGE_CENTER = 'https://message.bilibili.com/'
 
+// 稍后再看：只有这个接口会给总数（连带整个列表一起返回，所以查得比未读消息少）
+export const BILI_TOVIEW_URL = 'https://api.bilibili.com/x/v2/history/toview'
+
+export interface BiliToview {
+  count: number
+  checkedAt: number
+}
+
 export interface BiliCounts {
   reply: number
   at: number
@@ -144,4 +152,41 @@ export const describe = (counts: BiliCounts): string => {
     .map(([label, n]) => `${label} ${n}`)
     .join(' · ')
   return text ? `B站未读：${text}。点这里打开消息中心` : ''
+}
+
+export type ToviewResult = { kind: 'ok'; count: number } | { kind: 'loggedOut' } | { kind: 'error' }
+
+export const parseToview = (raw: unknown): ToviewResult => {
+  const { code, data } = envelope(raw)
+  if (code === LOGGED_OUT) return { kind: 'loggedOut' }
+  if (code !== 0 || !data || typeof data.count !== 'number') return { kind: 'error' }
+  return { kind: 'ok', count: count(data.count) }
+}
+
+export const parseStoredToview = (raw: unknown): BiliToview | null => {
+  if (!raw || typeof raw !== 'object') return null
+  const value = raw as Record<string, unknown>
+  if (typeof value.count !== 'number') return null
+  return { count: count(value.count), checkedAt: count(value.checkedAt) }
+}
+
+const hostPath = (url: string | undefined): { host: string; path: string } | null => {
+  if (!url) return null
+  try {
+    const { protocol, hostname, pathname } = new URL(url)
+    if (protocol !== 'https:' && protocol !== 'http:') return null
+    return { host: hostname.toLowerCase(), path: pathname }
+  } catch {
+    return null
+  }
+}
+
+// 子链接是不是 B站 消息中心
+export const isBiliMessageUrl = (url: string | undefined): boolean => hostPath(url)?.host === 'message.bilibili.com'
+
+// 子链接是不是 B站 稍后再看（www.bilibili.com/watchlater/…）
+export const isBiliWatchlaterUrl = (url: string | undefined): boolean => {
+  const target = hostPath(url)
+  if (!target) return false
+  return (target.host === 'www.bilibili.com' || target.host === 'bilibili.com') && /^\/watchlater(\/|$)/.test(target.path)
 }

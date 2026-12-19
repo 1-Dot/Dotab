@@ -12,6 +12,9 @@ export const SEARCH_ENGINE_KEY = 'dotab-search-engine'
 // B站未读消息：开关只在这台电脑上（权限也是一台一台给的），数字由后台写
 export const BILI_NOTIFY_KEY = 'dotab-bili-notify'
 export const BILI_UNREAD_KEY = 'dotab-bili-unread'
+// B站稍后再看总数：开关和数字
+export const BILI_TOVIEW_KEY = 'dotab-bili-toview'
+export const BILI_TOVIEW_COUNT_KEY = 'dotab-bili-toview-count'
 // YouTube、GitHub 未读数：和 B站 一样只在这台电脑上
 export const YOUTUBE_NOTIFY_KEY = 'dotab-youtube-notify'
 export const YOUTUBE_UNREAD_KEY = 'dotab-youtube-unread'

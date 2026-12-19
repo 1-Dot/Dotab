@@ -7,6 +7,14 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: '0.6.55',
+    date: '2026-12-20',
+    items: [
+      '右键菜单的子链接右边显示数字：B站“消息”、GitHub“通知”挂和图标角标一样的未读数，B站“稍后再看”显示一共几个视频',
+      '设置 → 外观 → 快捷方式上显示未读数里多了“B站稍后再看总数”开关，大约三分钟查一次；和 B站未读用同一份权限，关掉其中一个不会把另一个也停掉',
+    ],
+  },
+  {
     version: '0.6.54',
     date: '2026-12-20',
     items: [

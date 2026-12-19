@@ -3,13 +3,17 @@ import { ref, type Ref } from 'vue'
 import {
   badgeText,
   describe,
+  isBiliMessageUrl,
   isBiliUrl,
+  isBiliWatchlaterUrl,
   messageCenterUrl,
   parseStored,
+  parseStoredToview,
+  type BiliToview,
   type BiliUnread,
 } from '@/model/biliUnread'
 import { SITES, UNREAD_REFRESH_MESSAGE, hasUnread, parseStoredSite, siteOf, type SiteId, type SiteUnread } from '@/model/siteUnread'
-import { BILI_NOTIFY_KEY, BILI_UNREAD_KEY } from '@/data/storageKeys'
+import { BILI_NOTIFY_KEY, BILI_TOVIEW_COUNT_KEY, BILI_TOVIEW_KEY, BILI_UNREAD_KEY } from '@/data/storageKeys'
 
 interface StorageArea {
   get(keys: string[]): Promise<Record<string, unknown>>
@@ -47,6 +51,13 @@ const bili: Slot<BiliUnread> = {
   enabled: false,
   value: ref(null),
 }
+const toview: Slot<BiliToview> = {
+  notifyKey: BILI_TOVIEW_KEY,
+  unreadKey: BILI_TOVIEW_COUNT_KEY,
+  parse: parseStoredToview,
+  enabled: false,
+  value: ref(null),
+}
 const sites: Record<SiteId, Slot<SiteUnread>> = {
   youtube: {
     notifyKey: SITES.youtube.notifyKey,
@@ -63,7 +74,11 @@ const sites: Record<SiteId, Slot<SiteUnread>> = {
     value: ref(null),
   },
 }
-const slots: Slot<unknown>[] = [bili as Slot<unknown>, ...(Object.values(sites) as Slot<unknown>[])]
+const slots: Slot<unknown>[] = [
+  bili as Slot<unknown>,
+  toview as Slot<unknown>,
+  ...(Object.values(sites) as Slot<unknown>[]),
+]
 
 let started = false
 
@@ -123,7 +138,40 @@ export const badgeFor = (url: string | undefined): UnreadBadge | null => {
   return { text: value.count > 0 ? badgeText(value.count) : '', title: spec.describe(value), url: spec.openUrl }
 }
 
+export interface SubLinkCount {
+  // 空字符串时只画一个点
+  text: string
+  title: string
+  // true：和图标角标一样的主题色底（未读）；false：普通的灰字（稍后再看这种总数）
+  accent: boolean
+}
+
+// 右键菜单里子链接右边的数字：消息中心、GitHub 通知页挂和图标一样的未读数，稍后再看挂总数
+export const subLinkCountFor = (url: string | undefined): SubLinkCount | null => {
+  if (isBiliMessageUrl(url)) {
+    const value = bili.value.value
+    if (!value || value.total <= 0) return null
+    return { text: badgeText(value.total), title: describe(value.counts), accent: true }
+  }
+  if (isBiliWatchlaterUrl(url)) {
+    const value = toview.value.value
+    if (!value) return null
+    return { text: String(value.count), title: `稍后再看里有 ${value.count} 个视频`, accent: false }
+  }
+  if (siteOf(url) === 'github') {
+    try {
+      if (new URL(url!).pathname.replace(/\/+$/, '') !== '/notifications') return null
+    } catch {
+      return null
+    }
+    const value = sites.github.value.value
+    if (!hasUnread(value)) return null
+    return { text: value.count > 0 ? badgeText(value.count) : '', title: SITES.github.describe(value), accent: true }
+  }
+  return null
+}
+
 export function useUnreadBadges() {
   if (!started) start()
-  return { badgeFor }
+  return { badgeFor, subLinkCountFor }
 }

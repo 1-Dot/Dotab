@@ -344,7 +344,7 @@ import { onPageHide } from '../utils/pageHide'
 import { backupFileName, createBackup, parseBackup, type BackupFile } from '../utils/backup'
 import { BILI_ORIGINS } from '../model/biliUnread'
 import { SITES } from '../model/siteUnread'
-import { BILI_NOTIFY_KEY } from '../data/storageKeys'
+import { BILI_NOTIFY_KEY, BILI_TOVIEW_KEY } from '../data/storageKeys'
 import { SPOTLIGHT_ORIGINS } from '../model/wallpaper'
 import { askWallpaper, shownWallpaper } from '../wallpaper/page'
 
@@ -469,7 +469,11 @@ const makeUnreadToggle = (options: {
     if (!want) {
       on.value = false
       void setFlag(false)
-      permissions?.remove(request).catch(() => undefined)
+      // B站 的两个开关用同一份权限：另一个还开着就不还
+      const shared = unreadToggles.some(
+        (other) => other.id !== options.id && other.on.value && other.origins.join() === options.origins.join(),
+      )
+      if (!shared) permissions?.remove(request).catch(() => undefined)
       return
     }
     // 开发模式里没有扩展 API，只切换开关
@@ -494,15 +498,24 @@ const makeUnreadToggle = (options: {
         on.value = false
       })
   }
-  return { id: options.id, label: options.label, note: options.note, on, read, toggle }
+  return { id: options.id, label: options.label, note: options.note, origins: options.origins, on, read, toggle }
 }
 const unreadToggles = [
   makeUnreadToggle({
     id: 'bili',
     label: 'B站',
-    note: '回复、@、赞、系统通知和关注的人的私信，大约每分钟查一次。点数字打开消息中心。',
+    note: '回复、@、赞、系统通知和关注的人的私信，大约每分钟查一次。点数字打开消息中心；右键菜单里“消息”右边也有。',
     name: 'B站',
     notifyKey: BILI_NOTIFY_KEY,
+    origins: BILI_ORIGINS,
+    permissions: [],
+  }),
+  makeUnreadToggle({
+    id: 'bili-toview',
+    label: 'B站稍后再看总数',
+    note: '右键菜单里“稍后再看”右边显示一共几个视频，大约三分钟查一次。',
+    name: 'B站',
+    notifyKey: BILI_TOVIEW_KEY,
     origins: BILI_ORIGINS,
     permissions: [],
   }),
@@ -518,7 +531,7 @@ const unreadToggles = [
   makeUnreadToggle({
     id: 'github',
     label: 'GitHub',
-    note: '未读通知，大约两分钟查一次，数不出条数时只显示一个点。点它打开通知页。',
+    note: '未读通知，大约两分钟查一次，数不出条数时只显示一个点。点它打开通知页；右键菜单里“通知”右边也有。',
     name: 'GitHub',
     notifyKey: SITES.github.notifyKey,
     origins: SITES.github.origins,

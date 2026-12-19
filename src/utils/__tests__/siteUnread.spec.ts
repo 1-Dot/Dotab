@@ -78,3 +78,18 @@ describe('哪个快捷方式挂哪个数字', () => {
     expect(SITES.youtube.describe({ count: 2, dot: false, checkedAt: 0 })).toContain('2 条新通知')
   })
 })
+
+describe('子链接上的数字', () => {
+  it('认得出消息中心、稍后再看和 GitHub 通知页', async () => {
+    const { isBiliMessageUrl, isBiliWatchlaterUrl, parseToview } = await import('@/model/biliUnread')
+    expect(isBiliMessageUrl('https://message.bilibili.com/#/reply')).toBe(true)
+    expect(isBiliMessageUrl('https://www.bilibili.com/')).toBe(false)
+    expect(isBiliWatchlaterUrl('https://www.bilibili.com/watchlater/#/list')).toBe(true)
+    expect(isBiliWatchlaterUrl('https://www.bilibili.com/watchlater')).toBe(true)
+    expect(isBiliWatchlaterUrl('https://www.bilibili.com/watchlaterx')).toBe(false)
+    expect(parseToview({ code: 0, data: { count: 12, list: [] } })).toEqual({ kind: 'ok', count: 12 })
+    expect(parseToview({ code: 0, data: { count: 0 } })).toEqual({ kind: 'ok', count: 0 })
+    expect(parseToview({ code: -101 })).toEqual({ kind: 'loggedOut' })
+    expect(parseToview({ code: 0, data: { list: [] } })).toEqual({ kind: 'error' })
+  })
+})

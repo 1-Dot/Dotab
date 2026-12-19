@@ -11,9 +11,11 @@
           <li v-if="isSearchable" @click="emit('search', shortcut)"><span class="mi"><FluentIcon name="search" :size="20" />搜索</span></li>
           <hr v-if="subLinks.length && isSearchable">
           <!-- 副链接：直接去这个网站的子页面。Ctrl 或中键点击在新标签页打开 -->
-          <li v-for="link in subLinks" :key="link.url" class="sub-link" :title="link.url"
+          <li v-for="link in subLinkItems" :key="link.url" class="sub-link" :title="link.url"
             @click="(e: MouseEvent) => emit('open', link.url, e.ctrlKey || e.metaKey || e.shiftKey)"
-            @auxclick="(e: MouseEvent) => e.button === 1 && emit('open', link.url, true)"><span class="mi"><SubLinkIcon :name="subLinkIcon(link)" /><span class="sub-link-name">{{ link.name }}</span></span></li>
+            @auxclick="(e: MouseEvent) => e.button === 1 && emit('open', link.url, true)"><span class="mi"><SubLinkIcon :name="subLinkIcon(link)" /><span class="sub-link-name">{{ link.name }}</span><span
+                v-if="link.count" class="sub-link-count" :class="{ accent: link.count.accent, 'is-dot': !link.count.text }"
+                :title="link.count.title">{{ link.count.text }}</span></span></li>
         </ul>
         <!-- 没有搜索和副链接时，菜单里只剩这三项，照普通菜单项竖着排开、带文字 -->
         <ul v-else-if="part === 'plain'">
@@ -45,6 +47,7 @@ import type { Shortcut } from '../stores/shortcuts'
 import { findSiteSearchPattern } from '../data/siteSearch'
 import { subLinksOf } from '../data/subLinks'
 import { subLinkIcon } from '../data/subLinkIcons'
+import { useUnreadBadges } from '../composables/useUnreadBadges'
 
 const props = defineProps<{
   visible: boolean
@@ -68,6 +71,9 @@ const emit = defineEmits<{
 
 // 菜单不要太长，多了只显示前 6 个
 const subLinks = computed(() => (props.shortcut ? subLinksOf(props.shortcut).slice(0, 6) : []))
+// 消息、通知、稍后再看这几个子链接右边挂数字（设置 → 外观 → 快捷方式上显示未读数里打开）
+const { subLinkCountFor } = useUnreadBadges()
+const subLinkItems = computed(() => subLinks.value.map((link) => ({ ...link, count: subLinkCountFor(link.url) })))
 
 const isSearchable = computed(() => {
   if (!props.shortcut) return false
@@ -214,6 +220,37 @@ const parts = computed(() => {
       white-space: nowrap;
       overflow: hidden;
       text-overflow: ellipsis;
+    }
+
+    // 数字靠右：未读用和图标角标一样的主题色底，稍后再看这种总数用普通灰字
+    .sub-link-count {
+      flex-shrink: 0;
+      margin-left: auto;
+      padding-left: 4px;
+      font-size: 12.5px;
+      font-weight: 600;
+      font-variant-numeric: tabular-nums;
+      color: var(--text-secondary-color);
+
+      &.accent {
+        box-sizing: border-box;
+        min-width: 20px;
+        height: 20px;
+        padding: 0 5px;
+        border-radius: 10px;
+        line-height: 20px;
+        text-align: center;
+        color: var(--button-primary-text-color);
+        background-color: var(--accent-color);
+      }
+
+      &.accent.is-dot {
+        min-width: 10px;
+        width: 10px;
+        height: 10px;
+        padding: 0;
+        margin-right: 5px;
+      }
     }
   }
 }

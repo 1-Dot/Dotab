@@ -141,3 +141,58 @@ describe('B站未读后台查询', () => {
     expect(calls).toBe(1)
   })
 })
+
+describe('B站稍后再看总数', () => {
+  const route = (toview: unknown, feedCalls: { n: number }) =>
+    vi.stubGlobal('fetch', (url: string) => {
+      const { hostname, pathname } = new URL(url)
+      if (pathname === '/x/v2/history/toview') return json(toview)()
+      feedCalls.n++
+      return hostname === 'api.vc.bilibili.com' ? json(DM)() : json(FEED)()
+    })
+
+  it('只开稍后再看时只查它，写入总数', async () => {
+    store['dotab-bili-toview'] = true
+    const feed = { n: 0 }
+    route({ code: 0, data: { count: 42, list: [] } }, feed)
+    const { syncBiliAlarm, BILI_ALARM } = await load()
+    await syncBiliAlarm(true)
+    expect(alarms.has(BILI_ALARM)).toBe(true)
+    expect(store['dotab-bili-toview-count']).toMatchObject({ count: 42 })
+    expect(feed.n).toBe(0)
+    expect(store['dotab-bili-unread']).toBeUndefined()
+  })
+
+  it('三分钟内定时查询不再拉稍后再看', async () => {
+    store['dotab-bili-toview'] = true
+    store['dotab-bili-notify'] = true
+    let toviewCalls = 0
+    vi.stubGlobal('fetch', (url: string) => {
+      const { hostname, pathname } = new URL(url)
+      if (pathname === '/x/v2/history/toview') {
+        toviewCalls++
+        return json({ code: 0, data: { count: 3 } })()
+      }
+      return hostname === 'api.vc.bilibili.com' ? json(DM)() : json(FEED)()
+    })
+    const { pollBili } = await load()
+    await pollBili(true, true)
+    await pollBili(true)
+    await pollBili(true)
+    expect(toviewCalls).toBe(1)
+    expect(store['dotab-bili-unread']).toMatchObject({ total: 5 })
+  })
+
+  it('退出登录时清掉，关掉开关也清掉', async () => {
+    store['dotab-bili-toview'] = true
+    store['dotab-bili-toview-count'] = { count: 9, checkedAt: 1 }
+    route({ code: -101 }, { n: 0 })
+    const { pollBili, syncBiliAlarm } = await load()
+    await pollBili(true, true)
+    expect(store['dotab-bili-toview-count']).toBeUndefined()
+    store['dotab-bili-toview-count'] = { count: 9, checkedAt: 1 }
+    store['dotab-bili-toview'] = false
+    await syncBiliAlarm(true)
+    expect(store['dotab-bili-toview-count']).toBeUndefined()
+  })
+})
