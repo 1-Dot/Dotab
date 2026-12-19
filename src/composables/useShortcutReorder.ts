@@ -2,6 +2,7 @@ import { computed, nextTick, onUnmounted, reactive, watch, type Ref } from 'vue'
 import { moveItem, useShortcutsStore, type Shortcut } from '../stores/shortcuts'
 import { useUiStore } from '../stores/ui'
 import { findSiteSearchPattern } from '../data/siteSearch'
+import { playChipMorph } from '../utils/chipMorph'
 
 // 鼠标按下后移动超过这个距离才算开始拖动，避免和点击冲突
 const DRAG_THRESHOLD = 4
@@ -263,6 +264,41 @@ export function useShortcutReorder(gridRef: Ref<HTMLElement | null>) {
     if (ghosts.includes(ghost)) aim(ghost)
   }
 
+  // 拖到搜索框上松手：副本变成站内搜索标签，格子里的原图标轻轻浮现回来。
+  // 拖动当场结束，列表马上能用（和飞回格子一样）
+  const morphIntoChip = async (urlTemplate: string) => {
+    const ghost = liveGhost()
+    endDrag()
+    uiStore.setShortcutDragOverSearch(false)
+    if (!ghost) return
+    // 不再跟着指针；格子先继续空着，等形变接手
+    ghost.landing = true
+    const ghostEl = document.querySelector<HTMLElement>(`.drag-ghost[data-ghost-key="${ghost.key}"]`)
+    uiStore.setMorphingSite(urlTemplate)
+    await nextTick()
+    const chip = Array.from(document.querySelectorAll<HTMLElement>('.site-search-chip')).find(
+      (el) => el.dataset.site === urlTemplate,
+    )
+    const slot = slotElement(ghost.id)
+    if (!ghostEl || !chip || reduceMotion.matches) {
+      removeGhost(ghost)
+      uiStore.setMorphingSite(null)
+      return
+    }
+    const morph = playChipMorph(ghostEl, chip, ghost.tilt)
+    // 形变层已经接手，同一帧收掉副本，格子里的图标淡入回来
+    removeGhost(ghost)
+    if (typeof slot?.animate === 'function') slot.animate(
+      [
+        { opacity: 0, transform: 'scale(0.85)' },
+        { opacity: 1, transform: 'scale(1)' },
+      ],
+      { duration: 280, delay: 120, easing: 'cubic-bezier(0.2, 0, 0, 1)', fill: 'backwards' },
+    )
+    await morph
+    if (uiStore.morphingSite === urlTemplate) uiStore.setMorphingSite(null)
+  }
+
   // 副本飞回去的路上格子又挪了（接着拖了别的、删了、加了）：改飞到新位置
   watch(
     displayShortcuts,
@@ -291,7 +327,12 @@ export function useShortcutReorder(gridRef: Ref<HTMLElement | null>) {
     if (drag.overSearch) {
       const shortcut = draggedShortcut.value
       const matched = shortcut ? findSiteSearchPattern(shortcut.url) : null
-      if (matched) uiStore.activateSiteSearch({ name: matched.name, urlTemplate: matched.urlTemplate })
+      // 加上了（或者本来就有）：副本就地形变成那个标签；满了或这个站不能站内搜索：照常飞回格子
+      if (matched && uiStore.activateSiteSearch({ name: matched.name, urlTemplate: matched.urlTemplate })) {
+        drag.order = null
+        void morphIntoChip(matched.urlTemplate)
+        return
+      }
     } else if (drag.order) {
       shortcutsStore.reorderShortcuts(drag.order)
     }

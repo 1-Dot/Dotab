@@ -5,6 +5,7 @@
     <TransitionGroup ref="chipsRef" tag="div" name="chip-pop" class="site-search-chips no-select"
       :class="{ 'is-crowded': uiStore.siteSearches.length > 2 }" @before-leave="pinLeavingChip">
       <div v-for="(site, i) in uiStore.siteSearches" :key="site.urlTemplate" class="site-search-chip"
+        :class="{ 'is-morph-target': uiStore.morphingSite === site.urlTemplate }" :data-site="site.urlTemplate"
         :title="uiStore.siteSearches.length > 2 ? site.name : undefined" @click="removeChip(i)">
         <span class="chip-label">{{ site.name }}</span>
         <FluentIcon name="dismiss" :size="12" class="chip-close" />
@@ -1711,6 +1712,12 @@ defineExpose({
   &:active {
     transform: scale(0.95);
   }
+}
+
+// 快捷方式正在形变成这个标签：形变完之前真标签藏着，也不播自己的弹出动画
+.site-search-chip.is-morph-target {
+  opacity: 0 !important;
+  transition: none !important;
 }
 
 // 三个以上时名字太长的截断，鼠标停上去看全名

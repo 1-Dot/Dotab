@@ -19,6 +19,7 @@ interface UiState {
   editingShortcut: Shortcut | null // 用于编辑模式
   activeShortcutId: string | null // 新增：用于追踪活动的快捷方式
   siteSearches: SiteSearchContext[] // 站内搜索标签，可以叠几个，回车时每个各开一个标签页
+  morphingSite: string | null // 快捷方式正在形变成的那个标签（按 urlTemplate），形变完之前真标签藏着
   siteSearchPing: number // 每次要进站内搜索都加一，搜索框据此拿焦点（加的是已有的站也算）
   shortcutDragOverSearch: boolean // 正在把快捷方式拖到搜索框上
   matchedShortcutId: string | null // 搜索框补全命中的快捷方式，图标下亮一个小点
@@ -35,6 +36,7 @@ export const useUiStore = defineStore('ui', {
     activeShortcutId: null, // 初始化
     siteSearches: [],
     siteSearchPing: 0,
+    morphingSite: null,
     shortcutDragOverSearch: false,
     matchedShortcutId: null,
     pendingLensImage: null,
@@ -104,6 +106,9 @@ export const useUiStore = defineStore('ui', {
       }
       this.siteSearches = [...this.siteSearches, context]
       return true
+    },
+    setMorphingSite(urlTemplate: string | null) {
+      this.morphingSite = urlTemplate
     },
     removeSiteSearch(index: number) {
       this.siteSearches = this.siteSearches.filter((_, i) => i !== index)

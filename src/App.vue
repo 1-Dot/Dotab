@@ -40,7 +40,7 @@
     <!-- 拖拽排序时跟随指针的浮起副本 -->
     <Teleport to="body">
       <template v-for="ghost in ghosts" :key="ghost.key">
-        <div v-if="shortcutById(ghost.id)" class="drag-ghost"
+        <div v-if="shortcutById(ghost.id)" class="drag-ghost" :data-ghost-key="ghost.key"
           :class="{ 'is-lifted': ghost.lifted, 'is-landing': ghost.landing, 'is-outside': ghost.outside }"
           :style="{ width: `${ghost.width}px`, height: `${ghost.height}px`, transform: `translate3d(${ghost.x}px, ${ghost.y}px, 0)` }"
           aria-hidden="true" @transitionend="(event: TransitionEvent) => onGhostTransitionEnd(event, ghost)">
