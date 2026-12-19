@@ -7,6 +7,11 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: '0.6.50',
+    date: '2026-12-19',
+    items: ['修好：宽屏打开设置时页面往右让开，底部多出一条水平滚动条；现在打开、打开中和关闭全程都不会出现'],
+  },
+  {
     version: '0.6.49',
     date: '2026-12-19',
     items: [

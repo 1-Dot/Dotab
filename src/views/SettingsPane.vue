@@ -1826,6 +1826,16 @@ label.btn {
   transition: transform 0.42s cubic-bezier(0.17, 0.84, 0.44, 1);
 }
 
+// 页面往右让开时会伸出窗口右边，浏览器就给整页加一条水平滚动条（往左让时伸出去的部分不算可滚动区域，以前没这个问题）。
+// body 横向裁掉伸出去的部分，裁剪不产生滚动区域，打开、打开中、关闭全程都不会出现滚动条
+html {
+  overflow-x: hidden;
+}
+
+body {
+  overflow-x: clip;
+}
+
 html.settings-aside #app {
   transform: translateX(calc(min(660px, 100vw - 24px) / 2 + 6px));
 }
