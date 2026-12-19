@@ -682,7 +682,7 @@ const placeholderText = computed(() => {
 // --- 占位文字收成光标（实验，设置 → 外观 → 占位文字动画）---
 const phTextRef = ref<HTMLElement | null>(null)
 const phCaretRef = ref<HTMLElement | null>(null)
-const morphOn = computed(() => settingsStore.placeholderMorph !== 'off')
+const morphOn = computed(() => settingsStore.placeholderFade)
 // 最后一次显示过的占位文字：清空提示时文字不在了也能把动画播完
 const morphText = ref(placeholderText.value)
 watch(placeholderText, (text) => {
@@ -691,7 +691,7 @@ watch(placeholderText, (text) => {
 // 框里有字、或者没有占位文字（比如提示“打开刚复制的链接”）时整层藏起来，和原生占位文字一样
 const morphShown = computed(() => !searchQuery.value && !!placeholderText.value)
 const morph = usePlaceholderMorph({
-  mode: () => settingsStore.placeholderMorph,
+  mode: () => (settingsStore.placeholderFade ? 'fade' : 'off'),
   text: phTextRef,
   caret: phCaretRef,
   input: searchInputRef,

@@ -105,9 +105,8 @@
                           <DSelect v-model="form.openAnimation" :options="OPEN_ANIMATIONS" aria-label="打开动画" />
                         </template>
                       </SettingRow>
-                      <SettingRow toggle :on="form.placeholderMorph !== 'off'" icon="text_field" title="占位文字淡出成光标" experimental
-                        desc="点进搜索框时，占位文字从句末往开头一字一字淡掉，淡到开头时光标亮起。"
-                        @update:on="(on: boolean) => (form.placeholderMorph = on ? 'fade' : 'off')" />
+                      <SettingRow v-model:on="form.placeholderFade" toggle icon="text_field" title="占位文字淡出成光标" experimental
+                        desc="点进搜索框时，占位文字从句末往开头一字一字淡掉，淡到开头时光标亮起。" />
                     </div>
                   </div>
 
@@ -323,7 +322,6 @@ import {
   DEFAULT_GREETING,
   type SettingsState,
   type OpenAnimation,
-  type PlaceholderMorph,
   type SuggestSettings,
   defaultSuggest,
   type ThemeMode,
@@ -551,7 +549,7 @@ const form = reactive({
   accent: 'default',
   entranceAnimation: true,
   openAnimation: 'off' as OpenAnimation,
-  placeholderMorph: 'off' as PlaceholderMorph,
+  placeholderFade: true,
   focusSearchOnOpen: false,
   switchToOpenTab: true,
   backgroundOverlay: true,
@@ -585,7 +583,7 @@ const fillForm = () => {
     accent: s.accent,
     entranceAnimation: s.entranceAnimation,
     openAnimation: s.openAnimation,
-    placeholderMorph: s.placeholderMorph,
+    placeholderFade: s.placeholderFade,
     focusSearchOnOpen: s.focusSearchOnOpen,
     switchToOpenTab: s.switchToOpenTab,
     backgroundOverlay: s.backgroundOverlay,
@@ -692,7 +690,7 @@ const buildPatch = (): Partial<SettingsState> => {
     accent: form.accent,
     entranceAnimation: form.entranceAnimation,
     openAnimation: form.openAnimation,
-    placeholderMorph: form.placeholderMorph,
+    placeholderFade: form.placeholderFade,
     focusSearchOnOpen: form.focusSearchOnOpen,
     switchToOpenTab: form.switchToOpenTab,
     backgroundOverlay: form.backgroundOverlay,

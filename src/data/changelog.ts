@@ -7,6 +7,11 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: '0.6.53',
+    date: '2026-12-19',
+    items: ['占位文字淡出成光标改成默认打开；以前装过的也会打开，不想要可以在 设置 → 外观 里关掉'],
+  },
+  {
     version: '0.6.52',
     date: '2026-12-19',
     items: [
