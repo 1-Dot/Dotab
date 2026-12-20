@@ -35,12 +35,12 @@
           </template>
           <template v-else-if="row.kind === 'jump'">
             <span class="row-main">打开{{ row.label }} <span class="em">{{ row.target }}</span></span>
-            <span class="row-sub">{{ displayUrl(row.url) }}</span>
+            <span class="row-sub no-autospace">{{ displayUrl(row.url) }}</span>
           </template>
           <template v-else>
             <span v-if="row.title" class="row-main"><span v-for="(seg, j) in segments(row.title)" :key="j"
                 :class="{ em: seg.hit }">{{ seg.text }}</span></span>
-            <span class="row-sub" :class="{ 'is-only': !row.title }"><span v-for="(seg, j) in segments(displayUrl(row.url))"
+            <span class="row-sub no-autospace" :class="{ 'is-only': !row.title }"><span v-for="(seg, j) in segments(displayUrl(row.url))"
                 :key="j" :class="{ em: seg.hit }">{{ seg.text }}</span></span>
           </template>
         </span>

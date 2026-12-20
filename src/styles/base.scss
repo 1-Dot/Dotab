@@ -102,6 +102,29 @@ body {
   user-select: text;
 }
 
+// 中西文自动留空、标点挤压（Chrome 自带的排版能力，只改显示，复制出来的文字不变）：
+// - 中文和英文字母、数字挨着时自动留出 1/8 个字宽的空隙，原来已经打了空格的地方不再加
+// - 全角标点在每一行行首去掉前面的空白（相邻的标点 Chrome 本来就会挤紧），要字体带这个功能（思源黑体、苹方等）
+:root {
+  text-autospace: normal;
+  text-spacing-trim: trim-start;
+}
+
+// 你自己打的字照原样显示：输入框、文本框、可编辑区、代码，以及叠在输入框上照着它画的层、网址（加 .no-autospace）
+:where(
+  input,
+  textarea,
+  [contenteditable]:not([contenteditable='false']),
+  pre,
+  code,
+  kbd,
+  samp,
+  .no-autospace
+) {
+  text-autospace: no-autospace;
+  text-spacing-trim: normal;
+}
+
 #app {
   width: 100%;
   box-sizing: border-box;

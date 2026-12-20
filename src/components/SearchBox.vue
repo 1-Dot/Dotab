@@ -12,11 +12,11 @@
       </div>
     </TransitionGroup>
     <!-- 补全的灰字：和输入框同样的字体和内边距，叠在输入框下面 -->
-    <div v-if="ghostRest" class="search-ghost" :style="{ paddingLeft: chipPadding + 'px' }" aria-hidden="true">
+    <div v-if="ghostRest" class="search-ghost no-autospace" :style="{ paddingLeft: chipPadding + 'px' }" aria-hidden="true">
       <span class="ghost-typed">{{ searchQuery }}</span><span class="ghost-rest">{{ ghostRest }}</span>
     </div>
     <!-- 占位文字动画打开时，占位文字由这一层画（输入框自己的占位文字透明），好让它收成光标 -->
-    <div v-if="morphOn" class="search-placeholder" :class="{ 'is-hidden': !morphShown, 'is-animating': morph.animating.value }"
+    <div v-if="morphOn" class="search-placeholder no-autospace" :class="{ 'is-hidden': !morphShown, 'is-animating': morph.animating.value }"
       :style="{ paddingLeft: chipPadding + 'px', paddingRight: inputPaddingRight + 'px' }" aria-hidden="true">
       <span class="ph-inner">
         <span ref="phTextRef" class="ph-text">{{ morphText }}</span>
@@ -89,7 +89,7 @@
       <div v-if="clipVisible" class="clip-link" :title="clip.link.value ?? ''">
         <button type="button" class="clip-open" @mousedown.prevent @click="openClipLink()">
           <FluentIcon name="link" :size="16" />打开刚复制的链接
-          <span class="clip-host">{{ clipShort }}</span>
+          <span class="clip-host no-autospace">{{ clipShort }}</span>
         </button>
         <button type="button" class="clip-close" aria-label="不用了" title="不用了" @mousedown.prevent
           @click="clip.dismiss()"><FluentIcon name="dismiss" :size="12" /></button>

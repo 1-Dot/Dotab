@@ -10,7 +10,7 @@
     </div>
     <div class="qr-text">
       <span class="qr-title">用手机扫码打开</span>
-      <span class="qr-link" :title="href">{{ short }}</span>
+      <span class="qr-link no-autospace" :title="href">{{ short }}</span>
       <span class="qr-hint"><kbd>Esc</kbd>关闭</span>
     </div>
   </div>

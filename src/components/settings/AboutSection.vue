@@ -11,7 +11,7 @@
     <a class="about-link" :href="REPO_URL" target="_blank" rel="noopener">
       <FluentIcon name="link" :size="20" />
       <span>源代码</span>
-      <span class="about-link-url">github.com/1-Dot/Dotab</span>
+      <span class="about-link-url no-autospace">github.com/1-Dot/Dotab</span>
     </a>
 
     <span class="about-label">更新记录</span>
