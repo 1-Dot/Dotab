@@ -9,7 +9,8 @@ import type { PlaceholderMorph } from '../model/settings'
 
 // 起步快、收尾慢慢落定，没有回弹（和打开动画、设置面板同一类曲线）
 const EASE = 'cubic-bezier(0.2, 0, 0, 1)'
-const COLLAPSE_MS = 320
+// 干脆一点：整句 170ms 淡完，光标在最后一个字淡尽前就亮
+const COLLAPSE_MS = 170
 // 离开时展开稍快一点
 const EXPAND_RATE = 1.25
 
@@ -54,10 +55,10 @@ const tracks = (p: Parts, g: Geometry): Track[] => {
   // 原来那句字一开始就让位给拆开的那层
   const out: Track[] = [[p.text, [{ opacity: 0 }, { opacity: 0 }]]]
   g.glyphs.forEach((gl, i) => {
-    const a = (1 - (gl.x + gl.w) / W) * 0.6
-    out.push([p.glyphEls[i], span(a, a + 0.32, { opacity: 1 }, { opacity: 0 }, 'ease-out')])
+    const a = (1 - (gl.x + gl.w) / W) * 0.55
+    out.push([p.glyphEls[i], span(a, a + 0.45, { opacity: 1 }, { opacity: 0 }, 'ease-out')])
   })
-  out.push([p.caret, span(0.6, 1, { opacity: 0 }, { opacity: 1 }, 'ease-out')])
+  out.push([p.caret, span(0.7, 0.8, { opacity: 0 }, { opacity: 1 }, 'ease-out')])
   return out
 }
 

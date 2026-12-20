@@ -7,6 +7,11 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: '0.6.57',
+    date: '2026-12-20',
+    items: ['占位文字淡出成光标更干脆：整句 0.17 秒淡完（原来 0.32 秒），每个字淡得更快、字和字挨得更紧，光标在 0.12 秒左右就亮'],
+  },
+  {
     version: '0.6.56',
     date: '2026-12-20',
     items: [
