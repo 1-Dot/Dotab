@@ -16,6 +16,7 @@ import { effectiveBackground } from '../wallpaper/page'
 import { FIGMA_BLUR_TO_SIGMA, coverRect, renderProgressiveBlur, softBlur } from '../wallpaper/progressiveBlur'
 import { LIFT_EXTRA, alphaAt, backdropLuminance, overlayGradient, planOverlay } from '../wallpaper/adaptiveOverlay'
 import { contrastBoost, liftColors } from '../wallpaper/colorLift'
+import { isReturning } from '../utils/openReturn'
 
 const settingsStore = useSettingsStore()
 const isDark = useIsDark()
@@ -282,6 +283,8 @@ const ENTRANCE_EASE = 'cubic-bezier(0.3, 0, 0, 1)'
 let entered = false
 const playEntrance = (canvas: HTMLCanvasElement) => {
   if (!settingsStore.wallpaperEntrance || !settingsStore.entranceAnimation) return
+  // 从网站后退回来、页面正收回到图标时不播
+  if (isReturning()) return
   if (window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) return
   if (typeof canvas.animate !== 'function') return
   canvas.style.transition = 'none'

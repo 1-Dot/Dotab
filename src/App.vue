@@ -1,5 +1,5 @@
 <template>
-  <div class="new-tab-page" :class="{ 'no-entrance': !settingsStore.entranceAnimation }">
+  <div class="new-tab-page" :class="{ 'no-entrance': !settingsStore.entranceAnimation || returning }">
     <div class="content-container">
       <UserGreeting />
       <SearchBox ref="searchBoxRef" @focus-grid="focusGridItem(0)" />
@@ -77,6 +77,7 @@ import WallpaperCredit from './components/WallpaperCredit.vue'
 import ReadLaterShelf from './components/ReadLaterShelf.vue'
 import { stripTracking } from './utils/cleanUrl'
 import { pinForLeave } from './utils/pinLeave'
+import { isReturning, playReturnAnimation } from './utils/openReturn'
 
 import { useUiStore } from './stores/ui'
 import { useSettingsStore } from './stores/settings'
@@ -110,6 +111,9 @@ const preloadPanels = () => {
 
 const uiStore = useUiStore()
 const settingsStore = useSettingsStore()
+// 243 从网站后退回来时页面收回到图标，这时不播入场动画
+const returning = isReturning()
+onMounted(() => playReturnAnimation(settingsStore.openAnimation))
 // 打开或添加链接前去掉跟踪参数（设置里能关）
 const cleanLink = (url: string) => (settingsStore.suggest.stripTracking ? stripTracking(url) : url)
 const shortcutsStore = useShortcutsStore()

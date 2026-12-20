@@ -13,8 +13,12 @@ import { takeFocusFromOmnibox } from './utils/focusTakeover'
 import { WALLPAPER_FAVORITES_KEY, WALLPAPER_KEY } from './data/storageKeys'
 import { loadWallpaper } from './wallpaper/page'
 import { isOnlineBackground } from './model/settings'
+import { showReturnCover, takeReturnRecord } from './utils/openReturn'
 
 applyThemeHint()
+
+// 从快捷方式打开的网站后退回来：先铺上打开动画最后一帧，页面排好后再收回到图标
+if (takeReturnRecord()) showReturnCover()
 
 const app = createApp(App)
 

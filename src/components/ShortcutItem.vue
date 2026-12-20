@@ -30,6 +30,7 @@ import type { Shortcut } from '../stores/shortcuts'
 import { useUiStore } from '../stores/ui'
 import { useSettingsStore } from '../stores/settings'
 import { playOpenAnimation } from '../utils/openAnimation'
+import { rememberForReturn } from '../utils/openReturn'
 import FluentIcon from './FluentIcon.vue'
 import { useOpenTabs } from '../composables/useOpenTabs'
 import { pickOpenTab } from '../utils/openTabMatch'
@@ -123,8 +124,12 @@ const handleClick = (event: MouseEvent) => {
     event.currentTarget instanceof HTMLElement
   ) {
     const url = props.shortcut.url
-    if (playOpenAnimation(settingsStore.openAnimation, event.currentTarget, () => { window.location.href = url })) {
+    const link = event.currentTarget
+    if (playOpenAnimation(settingsStore.openAnimation, link, () => { window.location.href = url })) {
       event.preventDefault()
+      // 243 记下是从哪个图标打开的，后退回来时页面收回到它
+      const icon = link.querySelector<HTMLElement>('.shortcut-icon-container')
+      if (icon) rememberForReturn(settingsStore.openAnimation, props.shortcut.id, icon)
     }
   }
 }

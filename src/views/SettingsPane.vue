@@ -100,7 +100,7 @@
                     <div class="sgroup-body">
                       <SettingRow v-model:on="form.entranceAnimation" toggle icon="sparkle" title="入场动画" />
                       <SettingRow icon="window_arrow_up" title="打开动画" experimental
-                        :desc="form.openAnimation !== 'off' ? '点快捷方式时播放。按住 Ctrl、中键打开或切到已开着的标签页时不播。' : undefined">
+                        :desc="form.openAnimation !== 'off' ? '点快捷方式时播放，在同一标签页后退回来时页面收回到图标。按住 Ctrl、中键打开或切到已开着的标签页时不播。' : undefined">
                         <template #control>
                           <DSelect v-model="form.openAnimation" :options="OPEN_ANIMATIONS" aria-label="打开动画" />
                         </template>

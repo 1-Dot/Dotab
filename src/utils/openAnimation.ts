@@ -7,11 +7,11 @@ import type { OpenAnimation } from '../stores/settings'
 // grow：图标的底板长成整个窗口，像手机桌面点开 App。
 
 const EASE = 'cubic-bezier(.2,.8,.2,1)'
-const FLY_CLASS = 'dotab-open-fly'
+export const FLY_CLASS = 'dotab-open-fly'
 
 let leftoverGuard: (() => void) | null = null
 
-const cleanup = () => {
+export const cleanup = () => {
   leftoverGuard?.()
   leftoverGuard = null
   document.querySelectorAll(`.${FLY_CLASS}`).forEach((el) => el.remove())
