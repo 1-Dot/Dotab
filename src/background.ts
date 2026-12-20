@@ -1,6 +1,7 @@
 // 扩展的后台脚本：工具栏上点 Dotab 图标，或在网页上右键“添加到 Dotab”，
 // 把当前页（右键在链接上时是那个链接）存成快捷方式。已经打开的新标签页会自动出现新图标。
 // 右键“放进 Dotab 稍后读”则放到新标签页底部的稍后读架上。
+// 网页的网站已经在 Dotab 里时，图标上挂一个勾，点开是小菜单（见 action/toolbar.ts）。
 import { defaultShortcutName, findSameUrl, isPageUrl } from './utils/newShortcut'
 import { engineOfResultsUrl } from './data/searchEngines'
 // 这里不引入 store，免得把 Vue 打进后台脚本
@@ -11,33 +12,19 @@ import { pollYoutube, registerYoutubePolling } from './notify/youtube'
 import { pollGithub, registerGithubPolling, resetGithubPageTimer } from './notify/github'
 import { createLeaveWatch } from './notify/leaveWatch'
 import { registerWallpaper } from './wallpaper/fetcher'
+import { addReadLaterToStorage } from './model/readLater'
+import { DEFAULT_TITLE, holdTitle, refreshTab, registerToolbar } from './action/toolbar'
 
 const MENU_ID = 'dotab-add'
-// 和 stores/readLater.ts 的 MAX_ITEMS 一样
-const READ_LATER_MAX = 30
 const READ_LATER_MENU_ID = 'dotab-read-later'
 
 const ENGINE_KEY = SEARCH_ENGINE_KEY
 
-
-
 type Result = 'added' | 'exists' | 'invalid' | 'failed'
 type Target = 'shortcut' | 'readLater'
 
-async function addReadLater(url: string | undefined, title: string): Promise<Result> {
-  if (!isPageUrl(url)) return 'invalid'
-  try {
-    const href = new URL(url).href
-    const stored = await chrome.storage.local.get([READ_LATER_KEY])
-    const list = Array.isArray(stored[READ_LATER_KEY]) ? (stored[READ_LATER_KEY] as { url?: string }[]) : []
-    if (list.some((item) => item?.url === href)) return 'exists'
-    const next = [...list, { id: crypto.randomUUID(), url: href, title: title.trim().slice(0, 200), addedAt: Date.now() }]
-    await chrome.storage.local.set({ [READ_LATER_KEY]: next.slice(-READ_LATER_MAX) })
-    return 'added'
-  } catch {
-    return 'failed'
-  }
-}
+const addReadLater = (url: string | undefined, title: string): Promise<Result> =>
+  addReadLaterToStorage(READ_LATER_KEY, url, title)
 
 async function addShortcut(url: string | undefined): Promise<Result> {
   if (!isPageUrl(url)) return 'invalid'
@@ -66,9 +53,12 @@ async function showResult(result: Result, tabId?: number, target: Target = 'shor
     await chrome.action.setBadgeBackgroundColor({ color, tabId })
     await chrome.action.setBadgeText({ text, tabId })
     await chrome.action.setTitle({ title, tabId })
+    if (tabId !== undefined) holdTitle(tabId, 2500)
     setTimeout(() => {
       void chrome.action.setBadgeText({ text: '', tabId })
-      void chrome.action.setTitle({ title: '添加到 Dotab', tabId })
+      // 提示文字回到平常的样子：网站在 Dotab 里时是“已在 Dotab：…”
+      if (tabId === undefined) void chrome.action.setTitle({ title: DEFAULT_TITLE })
+      else chrome.tabs.get(tabId).then((tab) => refreshTab(tab), () => {})
     }, 2500)
   } catch {
     // 标签页已经关了
@@ -94,9 +84,12 @@ chrome.contextMenus.onClicked.addListener((info, tab) => {
   void addShortcut(info.linkUrl ?? info.pageUrl ?? tab?.url).then((result) => showResult(result, tab?.id))
 })
 
+// 网站已经在 Dotab 里的网页，点图标打开的是小菜单，不会走到这里
 chrome.action.onClicked.addListener((tab) => {
   void addShortcut(tab.url).then((result) => showResult(result, tab.id))
 })
+
+registerToolbar()
 
 // --- 默认搜索引擎是哪个 ---
 // Chrome 不让扩展直接读默认搜索引擎。新标签页用默认引擎搜索前发来一条消息，

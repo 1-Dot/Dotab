@@ -1,0 +1,21 @@
+// 弹出框本身：Chrome 画外框和圆角，这里只铺底色，和右键菜单同一种底（去掉半透明）
+html {
+  background-color: #f8f9fa;
+}
+
+:root[data-theme='dark'] {
+  background-color: #333438;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme='light']) {
+    background-color: #333438;
+  }
+}
+
+body {
+  display: block;
+  min-height: 0;
+  background: transparent;
+  overflow: hidden;
+}

@@ -58,3 +58,32 @@ export const fallbackTitle = (url: string): string => {
 }
 
 export const displayTitle = (item: ReadLaterItem) => item.title || fallbackTitle(item.url)
+
+// 后台脚本（右键菜单）和工具栏弹出框直接往 chrome.storage 里放一项；新标签页开着的话会自己跟着更新
+export type StorageAddResult = 'added' | 'exists' | 'invalid' | 'failed'
+
+export async function addReadLaterToStorage(key: string, url: string | undefined, title: string): Promise<StorageAddResult> {
+  if (!url || !isHttp(url)) return 'invalid'
+  try {
+    const href = new URL(url).href
+    const stored = await chrome.storage.local.get([key])
+    const list = parseReadLater(stored[key])
+    if (list.some((item) => item.url === href || item.url === url)) return 'exists'
+    const next = [...list, { id: crypto.randomUUID(), url: href, title: title.trim().slice(0, 200), addedAt: Date.now() }]
+    await chrome.storage.local.set({ [key]: next.slice(-MAX_ITEMS) })
+    return 'added'
+  } catch {
+    return 'failed'
+  }
+}
+
+// 这个网页是不是已经在稍后读里了
+export async function isInReadLaterStorage(key: string, url: string): Promise<boolean> {
+  try {
+    const href = new URL(url).href
+    const stored = await chrome.storage.local.get([key])
+    return parseReadLater(stored[key]).some((item) => item.url === href || item.url === url)
+  } catch {
+    return false
+  }
+}
