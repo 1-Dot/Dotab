@@ -35,6 +35,21 @@
             <FluentIcon name="arrow_clockwise" :size="20" /> 恢复默认
           </button>
         </div>
+
+        <!-- 239 这个网站常去的几页（本机的浏览记录和开着的标签页），一点就加到上面 -->
+        <Transition name="suggest">
+          <div v-if="shownSuggestions.length" class="suggest">
+            <p class="suggest-title" title="来自这台电脑上的浏览记录和开着的标签页">常去的页面</p>
+            <TransitionGroup name="chip" tag="div" class="suggest-list">
+              <button v-for="item in shownSuggestions" :key="item.url" type="button" class="suggest-chip"
+                :title="item.url" @click="addSuggestion(item)">
+                <SubLinkIcon :name="subLinkIcon(item)" />
+                <span class="suggest-name">{{ item.name }}</span>
+                <FluentIcon name="add" :size="16" class="suggest-add" />
+              </button>
+            </TransitionGroup>
+          </div>
+        </Transition>
       </div>
 
       <div class="modal-actions">
@@ -48,12 +63,16 @@
 <script setup lang="ts">
 import FluentIcon from '../components/FluentIcon.vue'
 import SubLinkIconPicker from '../components/SubLinkIconPicker.vue'
+import SubLinkIcon from '../components/SubLinkIcon.vue'
 import { computed, nextTick, ref, watch } from 'vue'
 import { useShortcutsStore } from '../stores/shortcuts'
 import { useUiStore } from '../stores/ui'
 import { useToastStore } from '../stores/toast'
 import { presetSubLinks, subLinkName, subLinksOf, type SubLink } from '../data/subLinks'
 import { resolveInput } from '../utils/url'
+import { subLinkIcon } from '../data/subLinkIcons'
+import { shortcutUrlKey } from '../utils/newShortcut'
+import { loadSiteVisits, rankSubLinkSuggestions, type SubLinkSuggestion } from '../utils/subLinkSuggestions'
 
 // github.com/pulls 这种没写 https 的也认
 const normalizeUrl = (input: string): string | null => {
@@ -85,13 +104,40 @@ const presets = computed(() => (shortcut.value ? presetSubLinks(shortcut.value.u
 
 const toRows = (links: SubLink[]): Row[] => links.map((l) => ({ ...l, key: nextKey++ }))
 
+// --- 常去的页面 ---
+// 多读几个备着：上面已有的、加过的不显示，删掉一行它又会回来
+const suggestions = ref<SubLinkSuggestion[]>([])
+let loadId = 0
+
+async function loadSuggestions() {
+  const id = ++loadId
+  const target = shortcut.value
+  suggestions.value = []
+  if (!target) return
+  const visits = await loadSiteVisits(target.url).catch(() => [])
+  if (id !== loadId) return
+  suggestions.value = rankSubLinkSuggestions(target, visits, [], { max: 12 })
+}
+
 watch(
   () => uiStore.subLinksShortcutId,
   () => {
     rows.value = shortcut.value ? toRows(subLinksOf(shortcut.value)) : []
+    void loadSuggestions()
   },
   { immediate: true },
 )
+
+const rowKeys = computed(
+  () => new Set(rows.value.map((row) => row.url.trim()).filter(Boolean).map((url) => shortcutUrlKey(normalizeUrl(url) ?? url))),
+)
+const shownSuggestions = computed(() =>
+  suggestions.value.filter((item) => !rowKeys.value.has(shortcutUrlKey(item.url))).slice(0, 6),
+)
+
+const addSuggestion = (item: SubLinkSuggestion) => {
+  rows.value.push({ name: item.name, url: item.url, key: nextKey++ })
+}
 
 const cleaned = (): SubLink[] =>
   rows.value
@@ -254,6 +300,70 @@ const handleSubmit = async () => {
     margin-bottom: 12px;
   }
 
+  // 常去的页面：一排小块，和上面的行一样左对齐；点了就变成上面的一行
+  .suggest {
+    margin-bottom: 12px;
+  }
+
+  .suggest-title {
+    margin: 6px 0 8px;
+    font-size: 13px;
+    color: var(--text-secondary-color);
+  }
+
+  .suggest-list {
+    position: relative;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+
+  .suggest-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    max-width: 100%;
+    height: 34px;
+    padding: 0 9px 0 10px;
+    border: 0;
+    border-radius: 12px;
+    corner-shape: superellipse(1.5);
+    background-color: var(--context-menu-hover-bg-color);
+    color: var(--text-primary-color);
+    font: inherit;
+    font-size: 13px;
+    font-weight: 600;
+    cursor: default;
+    transition:
+      background-color 0.08s ease,
+      transform 0.08s ease;
+
+    &:hover {
+      background-color: color-mix(in srgb, var(--text-primary-color) 11%, transparent);
+    }
+
+    &:active {
+      transform: scale(0.95);
+    }
+
+    &:focus-visible {
+      outline: 2px solid var(--accent-color);
+      outline-offset: 1px;
+    }
+
+    .suggest-name {
+      min-width: 0;
+      max-width: 13em;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .suggest-add {
+      color: var(--text-secondary-color);
+    }
+  }
+
   .modal-actions {
     display: flex;
     justify-content: center;
@@ -290,10 +400,53 @@ const handleSubmit = async () => {
   transition: transform 0.24s cubic-bezier(0.17, 0.84, 0.44, 1);
 }
 
+// 常去的页面：整块读到后淡入；点掉一个时它缩没，旁边的挪过来
+.suggest-enter-active {
+  transition: opacity 0.2s ease;
+}
+
+.suggest-enter-from {
+  opacity: 0;
+}
+
+.suggest-leave-active {
+  transition: opacity 0.12s ease;
+}
+
+.suggest-leave-to {
+  opacity: 0;
+}
+
+.chip-enter-active,
+.chip-leave-active {
+  transition:
+    opacity 0.15s ease,
+    transform 0.2s cubic-bezier(0.17, 0.84, 0.44, 1);
+}
+
+.chip-enter-from,
+.chip-leave-to {
+  opacity: 0;
+  transform: scale(0.9);
+}
+
+.chip-leave-active {
+  position: absolute;
+}
+
+.chip-move {
+  transition: transform 0.24s cubic-bezier(0.17, 0.84, 0.44, 1);
+}
+
 @media (prefers-reduced-motion: reduce) {
   .row-enter-active,
   .row-leave-active,
-  .row-move {
+  .row-move,
+  .chip-enter-active,
+  .chip-leave-active,
+  .chip-move,
+  .suggest-enter-active,
+  .suggest-leave-active {
     transition: none;
   }
 }
