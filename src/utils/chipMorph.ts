@@ -42,7 +42,14 @@ const fixedAt = (el: HTMLElement, box: Box) => {
 // ghostEl：浮起的副本（里面是一个快捷方式）；chip：要变成的那个真标签（此时藏着）。
 // 返回一个在动画结束（或被打断）时完成的 Promise
 // tilt：松手时副本还带着的倾斜角度（度），形变途中一起回正
-export function playChipMorph(ghostEl: HTMLElement, chip: HTMLElement, tilt = 0): Promise<void> {
+// onPress：形变途中点了这个正在成形的标签（和点真标签一样，去掉它）。
+// 形变层这时接着用退场的样子缩小淡出，不用等形变播完
+export function playChipMorph(
+  ghostEl: HTMLElement,
+  chip: HTMLElement,
+  tilt = 0,
+  onPress?: () => void,
+): Promise<void> {
   const icon = ghostEl.querySelector<HTMLElement>('.shortcut-icon-container')
   const name = ghostEl.querySelector<HTMLElement>('.shortcut-name')
   if (!icon || typeof icon.animate !== 'function') return Promise.resolve()
@@ -71,21 +78,43 @@ export function playChipMorph(ghostEl: HTMLElement, chip: HTMLElement, tilt = 0)
   })
   shell.style.setProperty('corner-shape', chipStyle.getPropertyValue('corner-shape') || 'superellipse(1.5)')
 
-  // 图标本身：留在外壳正中，缩小淡出
+  // 图标本身：留在外壳正中，缩小淡出。按图标方块本身的大小摆，再缩放到浮起时的大小
+  const lift = from.width / Math.max(1, icon.offsetWidth)
   const iconFace = document.createElement('div')
   Object.assign(iconFace.style, {
     position: 'absolute',
     left: '50%',
     top: '50%',
-    width: `${from.width}px`,
-    height: `${from.height}px`,
-    marginLeft: `${-from.width / 2}px`,
-    marginTop: `${-from.height / 2}px`,
+    width: `${icon.offsetWidth}px`,
+    height: `${icon.offsetHeight}px`,
+    marginLeft: `${-icon.offsetWidth / 2}px`,
+    marginTop: `${-icon.offsetHeight / 2}px`,
     display: 'flex',
     alignItems: 'center',
     justifyContent: 'center',
   })
-  for (const child of Array.from(icon.childNodes)) iconFace.appendChild(child.cloneNode(true))
+  // 图标里的图片、首字母靠快捷方式组件的样式定尺寸，挪出来以后那些样式够不着（会按图片原尺寸撑大），
+  // 所以把算好的尺寸和样子直接写到副本上
+  for (const child of Array.from(icon.children) as HTMLElement[]) {
+    const copy = child.cloneNode(true) as HTMLElement
+    const cs = getComputedStyle(child)
+    const w = child.offsetWidth || parseFloat(cs.width) || 0
+    const h = child.offsetHeight || parseFloat(cs.height) || 0
+    Object.assign(copy.style, {
+      width: `${w}px`,
+      height: `${h}px`,
+      flex: 'none',
+      borderRadius: cs.borderTopLeftRadius,
+      objectFit: cs.objectFit,
+      fontSize: cs.fontSize,
+      fontWeight: cs.fontWeight,
+      lineHeight: `${h}px`,
+      textAlign: 'center',
+      color: cs.color,
+    })
+    copy.style.setProperty('corner-shape', cs.getPropertyValue('corner-shape'))
+    iconFace.appendChild(copy)
+  }
   shell.appendChild(iconFace)
 
   // 标签的样子：按最终大小摆在外壳正中，后半程淡入
@@ -163,9 +192,9 @@ export function playChipMorph(ghostEl: HTMLElement, chip: HTMLElement, tilt = 0)
   animations.push(
     iconFace.animate(
       [
-        { opacity: 1, transform: 'scale(1)' },
-        { opacity: 0, transform: `scale(${Math.min(1, to.height / from.height)})`, offset: 0.45 },
-        { opacity: 0, transform: `scale(${Math.min(1, to.height / from.height)})` },
+        { opacity: 1, transform: `scale(${lift})` },
+        { opacity: 0, transform: `scale(${lift * Math.min(1, to.height / from.height)})`, offset: 0.45 },
+        { opacity: 0, transform: `scale(${lift * Math.min(1, to.height / from.height)})` },
       ],
       timing,
     ),
@@ -186,10 +215,47 @@ export function playChipMorph(ghostEl: HTMLElement, chip: HTMLElement, tilt = 0)
     )
   }
 
-  const done = Promise.all(animations.map((a) => a.finished.catch(() => undefined)))
-  // 标签页在后台时动画可能不走，兜底收掉
-  const fallback = new Promise<void>((resolve) => setTimeout(resolve, CHIP_MORPH_DURATION + 200))
-  return Promise.race([done, fallback]).then(() => {
-    for (const el of layer) el.remove()
+  let cleanup = () => {}
+  const result = new Promise<void>((resolve) => {
+    let ended = false
+    cleanup = () => {
+      if (ended) return
+      ended = true
+      for (const el of layer) el.remove()
+      resolve()
+    }
+    void Promise.all(animations.map((a) => a.finished.catch(() => undefined))).then(() => cleanup())
+    // 标签页在后台时动画可能不走，兜底收掉
+    setTimeout(() => cleanup(), CHIP_MORPH_DURATION + 200)
   })
+
+  // 形变途中也能点：点下去就当场退场
+  if (onPress) {
+    shell.style.pointerEvents = 'auto'
+    shell.style.cursor = 'pointer'
+    shell.addEventListener(
+      'click',
+      () => {
+        shell.style.pointerEvents = 'none'
+        for (const a of animations) a.pause()
+        nameLayer?.remove()
+        onPress()
+        shell
+          // 停在当前形状上，用独立的 scale、translate 叠一层退场，不动形变本身的 transform
+          .animate(
+            [
+              { opacity: 1, scale: '1', translate: '0 0' },
+              { opacity: 0, scale: '0.6', translate: '-8px 0' },
+            ],
+            { duration: 150, easing: 'cubic-bezier(0.4, 0, 1, 1)', fill: 'forwards' },
+          )
+          .finished.then(
+            () => cleanup(),
+            () => cleanup(),
+          )
+      },
+      { once: true },
+    )
+  }
+  return result
 }

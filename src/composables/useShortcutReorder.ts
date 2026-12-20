@@ -285,7 +285,11 @@ export function useShortcutReorder(gridRef: Ref<HTMLElement | null>) {
       uiStore.setMorphingSite(null)
       return
     }
-    const morph = playChipMorph(ghostEl, chip, ghost.tilt)
+    const morph = playChipMorph(ghostEl, chip, ghost.tilt, () => {
+      const index = uiStore.siteSearches.findIndex((site) => site.urlTemplate === urlTemplate)
+      if (index !== -1) uiStore.removeSiteSearch(index)
+      uiStore.setMorphingSite(null)
+    })
     // 形变层已经接手，同一帧收掉副本，格子里的图标淡入回来
     removeGhost(ghost)
     if (typeof slot?.animate === 'function') slot.animate(

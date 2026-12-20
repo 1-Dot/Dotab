@@ -3,10 +3,10 @@
     :class="{ 'drag-over': isDragOver || uiStore.shortcutDragOverSearch, 'has-popup': listVisible || jsonVisible }">
     <!-- 站内搜索标签：可以叠几个，点一下去掉那一个 -->
     <TransitionGroup ref="chipsRef" tag="div" name="chip-pop" class="site-search-chips no-select"
-      :class="{ 'is-crowded': uiStore.siteSearches.length > 2 }" @before-leave="pinLeavingChip">
-      <div v-for="(site, i) in uiStore.siteSearches" :key="site.urlTemplate" class="site-search-chip"
+      :class="{ 'is-crowded': uiStore.siteSearches.length > 2 }" @before-leave="pinLeavingChip" @leave="leaveChip">
+      <div v-for="site in uiStore.siteSearches" :key="site.urlTemplate" class="site-search-chip"
         :class="{ 'is-morph-target': uiStore.morphingSite === site.urlTemplate }" :data-site="site.urlTemplate"
-        :title="uiStore.siteSearches.length > 2 ? site.name : undefined" @click="removeChip(i)">
+        :title="uiStore.siteSearches.length > 2 ? site.name : undefined" @click="removeChip(site.urlTemplate)">
         <span class="chip-label">{{ site.name }}</span>
         <FluentIcon name="dismiss" :size="12" class="chip-close" />
       </div>
@@ -922,9 +922,35 @@ const pinLeavingChip = (el: Element) => {
   chip.style.width = chip.offsetWidth + 'px'
 }
 
-const removeChip = (index: number) => {
-  uiStore.removeSiteSearch(index)
+// 按站认标签，不按位置：别的标签正在退场、挪位时点下去也不会点错
+const removeChip = (urlTemplate: string) => {
+  const index = uiStore.siteSearches.findIndex((site) => site.urlTemplate === urlTemplate)
+  if (index !== -1) uiStore.removeSiteSearch(index)
   searchInputRef.value?.focus()
+}
+
+// 退场用脚本动画：鼠标还停在标签上时，悬停的半透明和按下的缩小会盖过 CSS 的退场样式，
+// 标签缩一下就停在原地，等兜底超时才消失。脚本动画不受这些状态影响，播完立刻收掉
+const leaveChip = (el: Element, done: () => void) => {
+  const chip = el as HTMLElement
+  chip.style.pointerEvents = 'none'
+  if (typeof chip.animate !== 'function') return done()
+  let finished = false
+  const finish = () => {
+    if (finished) return
+    finished = true
+    done()
+  }
+  chip
+    .animate(
+      [
+        { opacity: getComputedStyle(chip).opacity, transform: getComputedStyle(chip).transform },
+        { opacity: 0, transform: 'scale(0.6) translateX(-8px)' },
+      ],
+      { duration: 150, easing: 'cubic-bezier(0.4, 0, 1, 1)', fill: 'forwards' },
+    )
+    .finished.then(finish, finish)
+  setTimeout(finish, 250)
 }
 
 // --- 拖放搜索 ---
@@ -1746,9 +1772,10 @@ defineExpose({
   transition: all 0.25s cubic-bezier(0.34, 1.56, 0.64, 1);
 }
 
+// 退场的动画在脚本里（leaveChip），这里只让它脱离排版
 .chip-pop-leave-active {
   position: absolute;
-  transition: all 0.15s cubic-bezier(0.4, 0, 1, 1);
+  transition: none;
 }
 
 .chip-pop-move {
@@ -1760,8 +1787,4 @@ defineExpose({
   transform: scale(0.6) translateX(-8px);
 }
 
-.chip-pop-leave-to {
-  opacity: 0;
-  transform: scale(0.6) translateX(-8px);
-}
 </style>
