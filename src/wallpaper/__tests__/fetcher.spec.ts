@@ -256,11 +256,13 @@ describe('在线壁纸后台', () => {
     granted = true
     const { refreshWallpaper } = await load()
     await refreshWallpaper('refresh')
-    expect(store['dotab-wallpaper']).toMatchObject({ favorite: true })
+    const fav = store['dotab-wallpaper'] as { id: string; favorite: boolean }
+    expect(fav.favorite).toBe(true)
     store['dotab-settings'] = settings('spotlight')
     await refreshWallpaper('refresh')
     expect(store['dotab-wallpaper']).toMatchObject({ source: 'spotlight', favorite: false })
-    expect([...cached.keys()].some((k) => k.includes('wyliebay'))).toBe(true)
+    // 两张预置的收藏随机先轮到哪张，看刚才那张还在不在
+    expect([...cached.keys()].some((k) => k.endsWith(encodeURIComponent(fav.id)))).toBe(true)
     // 换成纯色背景：别的图清掉，收藏的留着
     store['dotab-settings'] = settings('color')
     await refreshWallpaper('refresh')
