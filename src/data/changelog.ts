@@ -7,6 +7,15 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: '0.6.62',
+    date: '2026-12-21',
+    items: [
+      '加了站内搜索标签时，下拉里是这个网站自己的联想词：B站、维基百科、npm，以及 Google、Bing、百度、DuckDuckGo、Yahoo、Yandex 这些搜索引擎的标签各用各的；YouTube 照旧用 YouTube 的。其他网站没有能用的联想接口，照旧用默认搜索引擎的',
+      'B站的联想要多一条权限（只能读 s.search.bilibili.com）。第一次在 B站标签下打字时，下拉底部问一句“用 bilibili 自己的联想词”，点“允许”才去要；点叉就不再问，继续用搜索引擎的联想',
+      '同时加了几个标签时，联想照旧按普通网页搜索出',
+    ],
+  },
+  {
     version: '0.6.61',
     date: '2026-12-21',
     items: [

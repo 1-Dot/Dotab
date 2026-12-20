@@ -59,6 +59,14 @@
           tabindex="-1" @click.stop="emit('remove', row)"><FluentIcon name="dismiss" :size="12" /></button>
       </li>
       </template>
+      <!-- 站内搜索标签的网站有自己的联想、但要多一条权限时，在底部问一句（不是可选的一行，方向键不会停在这里） -->
+      <li v-if="offer" class="suggest-offer" role="presentation">
+        <FluentIcon name="search_sparkle" :size="16" class="offer-icon" />
+        <span class="offer-text">用 {{ offer.name }} 自己的联想词</span>
+        <button type="button" class="offer-accept" tabindex="-1" @click.stop="emit('accept-offer')">允许</button>
+        <button type="button" class="offer-dismiss" tabindex="-1" title="不用，继续用搜索引擎的联想"
+          aria-label="不用" @click.stop="emit('decline-offer')"><FluentIcon name="dismiss" :size="12" /></button>
+      </li>
     </ul>
   </Transition>
   </Teleport>
@@ -77,6 +85,7 @@ const props = defineProps<{
   visible: boolean
   listId: string
   popupStyle: Record<string, string>
+  offer?: { name: string } | null
 }>()
 
 const emit = defineEmits<{
@@ -84,6 +93,8 @@ const emit = defineEmits<{
   remove: [row: UrlRow]
   press: []
   release: [dropped: boolean]
+  'accept-offer': []
+  'decline-offer': []
 }>()
 
 // 窗口矮、列表要滚动时，让选中的一行露出来
@@ -411,6 +422,75 @@ const searchSegments = (text: string): Segment[] => {
 .suggest-row:hover .row-remove,
 .suggest-row.is-selected .row-remove {
   opacity: 1;
+}
+
+// 底部问权限的一行：细线隔开，字小一号，不抢联想词的风头
+.suggest-offer {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 36px;
+  margin: 4px 4px 4px;
+  padding: 4px 6px 0 16px;
+  border-top: 0.5px solid var(--search-border-color);
+  font-size: 13px;
+  color: var(--text-secondary-color);
+  cursor: default;
+
+  .offer-icon {
+    flex: none;
+    color: var(--text-secondary-color);
+  }
+
+  .offer-text {
+    flex: 1;
+    min-width: 0;
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+  }
+
+  button {
+    flex: none;
+    border: none;
+    background: transparent;
+    font: inherit;
+    cursor: default;
+    transition:
+      background-color 0.1s ease,
+      transform 0.08s ease;
+
+    &:hover {
+      background-color: var(--context-menu-hover-bg-color);
+    }
+
+    &:active {
+      transform: scale(0.96);
+    }
+  }
+
+  .offer-accept {
+    height: 28px;
+    padding: 0 12px;
+    border-radius: 14px;
+    corner-shape: superellipse(1.5);
+    font-weight: 600;
+    color: var(--accent-color);
+  }
+
+  .offer-dismiss {
+    width: 26px;
+    height: 26px;
+    border-radius: 50%;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    color: var(--text-secondary-color);
+
+    &:hover {
+      color: var(--text-primary-color);
+    }
+  }
 }
 
 .suggest-pop-enter-active {

@@ -99,7 +99,8 @@
     <!-- 地址栏式推荐 -->
     <SuggestionList :rows="allRows" :selected="selected" :query="typedQuery" :visible="listVisible" :list-id="LIST_ID"
       :popup-style="popupStyle" @pick="(row, newTab) => activateRow(row, newTab)" @remove="removeRow"
-      @press="holdFocus" @release="releaseFocus" />
+      @press="holdFocus" @release="releaseFocus" :offer="suggestions.siteOffer.value"
+      @accept-offer="acceptSiteOffer" @decline-offer="suggestions.declineOffer()" />
     <!-- 粘贴的 JSON 就地格式化（挂到 body 上，页面容器会裁掉超出的部分） -->
     <Teleport to="body">
     <Transition name="suggest-pop">
@@ -389,13 +390,21 @@ const sensitive = computed(() => {
 const suggestions = useSuggestions({
   query: computed(() => (sensitive.value ? '' : typedQuery.value)),
   active: focused,
-  // 几个标签时联想按普通网页搜索出（只有一个 YouTube 标签时才用 YouTube 的联想）
+  // 一个标签时用这个网站自己的联想（有的话）；几个标签时各站联想混在一起说不清，按普通网页搜索出
   site: computed(() => {
     const sites = uiStore.siteSearches
     if (sites.length <= 1) return sites[0] ?? null
     return { name: sites.map((s) => s.name).join('、'), urlTemplate: '' }
   }),
 })
+
+// 站内搜索标签的网站有自己的联想（B站）但要权限：在下拉底部点“允许”时问 Chrome
+const acceptSiteOffer = () => {
+  const name = suggestions.siteOffer.value?.name ?? ''
+  void suggestions.acceptOffer().then((granted) => {
+    if (!granted) toastStore.show(`没有拿到权限，${name} 标签下继续用搜索引擎的联想`)
+  })
+}
 
 // 编号直达：BV 号、av 号、owner/repo、npm 包
 const jump = computed(() => {

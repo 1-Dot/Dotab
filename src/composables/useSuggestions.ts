@@ -6,6 +6,14 @@ import type { SiteSearchContext } from '../stores/ui'
 import type { EngineId } from '../data/searchEngines'
 import { fetchSuggestions, type EngineSuggestion } from '../utils/suggest/engine'
 import {
+  fetchSiteSuggestions,
+  hasSitePermission,
+  requestSitePermission,
+  siteSuggestSource,
+  type SiteSuggestSource,
+} from '../utils/suggest/site'
+import { LOCAL_KEYS, localGetJson, localSet } from '../data/storageKeys'
+import {
   guessDefaultEngine,
   listDeviceTabs,
   listTabs,
@@ -120,6 +128,62 @@ export function useSuggestions(options: {
     prefs.value.devices ? devices.value.map((d) => ({ ...d, source: 'device' as const })) : [],
   )
 
+  // --- 站内搜索标签：用这个网站自己的联想 ---
+  const siteSource = computed<SiteSuggestSource | null>(() =>
+    options.site.value?.urlTemplate ? siteSuggestSource(options.site.value.urlTemplate) : null,
+  )
+  // B站 这类要权限的：给没给（这台电脑上），以及你说过不用的
+  const permitted = ref(new Set<string>())
+  const declined = ref(new Set<string>(localGetJson<string[]>(LOCAL_KEYS.siteSuggestDeclined) ?? []))
+  const needsPermission = (source: SiteSuggestSource | null): source is Extract<SiteSuggestSource, { kind: 'bilibili' }> =>
+    source?.kind === 'bilibili'
+  const checkPermission = async (source: SiteSuggestSource | null) => {
+    if (!needsPermission(source)) return
+    const granted = await hasSitePermission(source.origins)
+    const next = new Set(permitted.value)
+    if (granted) next.add(source.kind)
+    else next.delete(source.kind)
+    permitted.value = next
+  }
+  watch(siteSource, (source) => void checkPermission(source), { immediate: true })
+  // 在设置里或 Chrome 扩展页里收回权限时跟着变
+  const permissionEvents = (globalThis as { chrome?: typeof chrome }).chrome?.permissions
+  const recheck = () => void checkPermission(siteSource.value)
+  permissionEvents?.onAdded?.addListener(recheck)
+  permissionEvents?.onRemoved?.addListener(recheck)
+  // 真正用来取联想的来源：要权限而没给时为 null（用默认搜索引擎的）
+  const usableSource = computed<SiteSuggestSource | null>(() => {
+    const source = siteSource.value
+    if (needsPermission(source) && !permitted.value.has(source.kind)) return null
+    return source
+  })
+  // 下拉底部那一行“用 bilibili 自己的联想词”：要权限、还没给、没说过不用
+  const siteOffer = computed(() => {
+    const source = siteSource.value
+    if (!prefs.value.engine || !needsPermission(source)) return null
+    if (permitted.value.has(source.kind) || declined.value.has(source.kind)) return null
+    return { id: source.kind, name: source.name }
+  })
+  const acceptOffer = (): Promise<boolean> => {
+    const source = siteSource.value
+    if (!needsPermission(source)) return Promise.resolve(false)
+    // 直接在点击里调用，Chrome 才肯弹授权框
+    return requestSitePermission(source.origins).then((granted) => {
+      void checkPermission(source)
+      return granted
+    })
+  }
+  const declineOffer = () => {
+    const source = siteSource.value
+    if (!needsPermission(source)) return
+    const next = new Set(declined.value)
+    next.add(source.kind)
+    declined.value = next
+    localSet(LOCAL_KEYS.siteSuggestDeclined, JSON.stringify([...next]))
+  }
+  const sourceKey = (source: SiteSuggestSource | null) =>
+    !source ? '' : source.kind === 'engine' ? source.engine + (source.dataset ?? '') : source.kind === 'wikipedia' ? source.host : source.kind
+
   let localToken = 0
   let engineTimer: ReturnType<typeof setTimeout> | undefined
   let engineAbort: AbortController | null = null
@@ -139,7 +203,8 @@ export function useSuggestions(options: {
     localFor.value = text
   }
 
-  const loadEngine = (text: string, site: SiteSearchContext | null) => {
+  let engineSource = ''
+  const loadEngine = (text: string, source: SiteSuggestSource | null) => {
     clearTimeout(engineTimer)
     engineAbort?.abort()
     engineAbort = null
@@ -148,6 +213,13 @@ export function useSuggestions(options: {
       engineFor.value = ''
       return
     }
+    // 换了来源（加上或去掉站内搜索标签）时旧联想不能留
+    const key = sourceKey(source) || 'default:' + engine.value
+    if (key !== engineSource) {
+      engineSource = key
+      engineList.value = []
+      engineFor.value = ''
+    }
     // 输入继续往下打时，先留着还说得通的旧联想，免得列表一闪
     const lower = text.toLowerCase()
     if (engineFor.value && lower.startsWith(engineFor.value.toLowerCase())) {
@@ -155,11 +227,13 @@ export function useSuggestions(options: {
     } else {
       engineList.value = []
     }
-    const dataset = site && /youtube\.com/.test(site.urlTemplate) ? ('yt' as const) : undefined
     engineTimer = setTimeout(() => {
       const controller = new AbortController()
       engineAbort = controller
-      fetchSuggestions(engine.value, text, controller.signal, dataset)
+      const request = source
+        ? fetchSiteSuggestions(source, text, controller.signal)
+        : fetchSuggestions(engine.value, text, controller.signal)
+      request
         .then((list) => {
           if (controller.signal.aborted) return
           engineList.value = list
@@ -172,8 +246,8 @@ export function useSuggestions(options: {
   }
 
   watch(
-    [() => options.query.value, () => options.site.value, prefs, engine],
-    ([text, site]) => {
+    [() => options.query.value, () => options.site.value, prefs, engine, usableSource],
+    ([text, site, , , source]) => {
       const trimmed = text.trim()
       if (!trimmed || !anyOn.value) {
         localToken++
@@ -192,7 +266,7 @@ export function useSuggestions(options: {
       } else {
         void loadLocal(trimmed)
       }
-      loadEngine(trimmed, site)
+      loadEngine(trimmed, site ? source : null)
     },
     { deep: true },
   )
@@ -274,5 +348,19 @@ export function useSuggestions(options: {
     if (left.length !== picks.value.length) setPicks(left)
   }
 
-  return { siteWeight, sameSite, rows, autofill, engine, detectedEngine, forget, historyUrlsFor, anyOn, remember }
+  return {
+    siteWeight,
+    sameSite,
+    rows,
+    autofill,
+    engine,
+    detectedEngine,
+    forget,
+    historyUrlsFor,
+    anyOn,
+    remember,
+    siteOffer,
+    acceptOffer,
+    declineOffer,
+  }
 }

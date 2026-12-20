@@ -49,6 +49,8 @@ export const LOCAL_KEYS = {
   syncDevice: 'dotab-sync-device',
   syncPending: 'dotab-sync-pending',
   imagesShrunk: 'dotab-images-shrunk',
+  // 站内搜索标签：说过“不用”网站自己联想的网站（B站 这类要权限的），只在这台电脑上
+  siteSuggestDeclined: 'dotab-site-suggest-declined',
 } as const
 
 // sessionStorage：只对这一个标签页
