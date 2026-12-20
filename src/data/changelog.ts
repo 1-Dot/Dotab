@@ -7,6 +7,14 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: '0.6.56',
+    date: '2026-12-20',
+    items: [
+      '未读数更新得更快：从 B站、YouTube、GitHub 的标签页切走、关掉或跳到别的网站时，马上查一次那个网站；新标签页在前台时每 30 秒查一次',
+      'GitHub 有未读时的条数最多一分半重新数一次（以前是十分钟），离开 GitHub 时马上重数',
+    ],
+  },
+  {
     version: '0.6.55',
     date: '2026-12-20',
     items: [

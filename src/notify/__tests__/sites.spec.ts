@@ -120,15 +120,17 @@ describe('GitHub 后台查询', () => {
     expect(store['dotab-github-unread']).toMatchObject({ count: 31, dot: false })
   })
 
-  it('十分钟内铃铛状态没变就不再读通知页', async () => {
+  it('一分半内不再重新数通知页，过了再数', async () => {
     store['dotab-github-notify'] = true
     routes[GH_INDICATOR] = () => new Response('{"has_unread":true}')
     routes[GH_PAGE] = () => new Response('<div>1-25 of 31</div>')
     const { fetchGithubUnread } = await import('../github')
     const first = await fetchGithubUnread(null, 1_000_000)
-    const second = await fetchGithubUnread(first as never, 1_000_000 + 120_000)
+    const second = await fetchGithubUnread(first as never, 1_000_000 + 60_000)
     expect(second).toMatchObject({ count: 31 })
     expect(fetchSpy.mock.calls.filter(([url]) => url === GH_PAGE)).toHaveLength(1)
+    await fetchGithubUnread(second as never, 1_000_000 + 100_000)
+    expect(fetchSpy.mock.calls.filter(([url]) => url === GH_PAGE)).toHaveLength(2)
   })
 
   it('数不出条数时只显示一个点', async () => {

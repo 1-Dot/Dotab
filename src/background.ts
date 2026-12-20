@@ -6,9 +6,10 @@ import { engineOfResultsUrl } from './data/searchEngines'
 // 这里不引入 store，免得把 Vue 打进后台脚本
 import { READ_LATER_KEY, SEARCH_ENGINE_KEY, SHORTCUTS_KEY, SYNC_META_KEY } from './data/storageKeys'
 import * as sync from './sync/engine'
-import { registerBiliPolling } from './bili/poll'
-import { registerYoutubePolling } from './notify/youtube'
-import { registerGithubPolling } from './notify/github'
+import { pollBili, registerBiliPolling } from './bili/poll'
+import { pollYoutube, registerYoutubePolling } from './notify/youtube'
+import { pollGithub, registerGithubPolling, resetGithubPageTimer } from './notify/github'
+import { createLeaveWatch } from './notify/leaveWatch'
 import { registerWallpaper } from './wallpaper/fetcher'
 
 const MENU_ID = 'dotab-add'
@@ -162,6 +163,15 @@ registerBiliPolling()
 // YouTube、GitHub 也一样，各自一个开关
 registerYoutubePolling()
 registerGithubPolling()
+// 从这三个网站的标签页切走、关掉或跳走时马上查一次（开关没开时这几个调用什么都不查）
+createLeaveWatch({
+  bili: () => void pollBili(true, true),
+  youtube: () => void pollYoutube(true),
+  github: () => {
+    resetGithubPageTimer()
+    void pollGithub(true)
+  },
+}).register()
 
 // --- 在线壁纸（设置 → 背景 → 在线壁纸）：必应每天一张，Windows 聚焦每次打开换一张 ---
 registerWallpaper()

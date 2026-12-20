@@ -11,8 +11,8 @@ import { createSitePoller, type FetchResult } from './sitePoller'
 
 export const GITHUB_ALARM = 'dotab-github-unread'
 const TIMEOUT = 10_000
-// 通知页比较大：有未读时最多这么久读一次条数，中间铃铛状态没变就沿用上次的条数
-const PAGE_GAP = 10 * 60_000
+// 通知页比较大：有未读时最多这么久重新数一次条数，中间沿用上次的条数；离开 GitHub 时不等这么久
+const PAGE_GAP = 90_000
 
 let lastPage = 0
 

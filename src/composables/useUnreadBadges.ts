@@ -81,6 +81,7 @@ const slots: Slot<unknown>[] = [
 ]
 
 let started = false
+const FOREGROUND_INTERVAL = 30_000
 
 const nudge = () => {
   if (!slots.some((slot) => slot.enabled)) return
@@ -121,6 +122,10 @@ const start = () => {
   document.addEventListener('visibilitychange', () => {
     if (document.visibilityState === 'visible') nudge()
   })
+  // 新标签页在前台时每 30 秒催一次；切到后台就不催，靠后台每一两分钟的定时查询
+  setInterval(() => {
+    if (document.visibilityState === 'visible') nudge()
+  }, FOREGROUND_INTERVAL)
 }
 
 // 给一个快捷方式地址，返回它该挂的数字（没有就是 null）。在 computed 里调用，数字变了会跟着变
