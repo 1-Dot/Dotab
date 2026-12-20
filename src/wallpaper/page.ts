@@ -50,16 +50,22 @@ let wantNext = false
 let watching = false
 
 // 后台换了图时要不要在这一页换：
-// 必应一天一张，换了就跟着换；聚焦是给下一页准备的，这一页不跟着变，
-// 除非这一页还没图、来源换了、现在显示的是聚焦拿不到时的替补，或者点了“换一张”
+// 必应一天一张，换了就跟着换；聚焦和收藏轮换是给下一页准备的，这一页不跟着变，
+// 除非这一页还没图、来源换了、开关了“只在收藏里轮换”、现在显示的是聚焦拿不到时的替补，或者点了“换一张”
 const shouldTake = (entry: WallpaperEntry, online: boolean) => {
   const current = shownWallpaper.value
   if (!online) return false
   if (!current) return true
-  if (current.entry.id === entry.id && current.entry.fallback === entry.fallback) return false
+  const same = current.entry
+  if (same.id === entry.id && same.fallback === entry.fallback && same.favorite === entry.favorite) return false
   if (wantNext) return true
-  return current.entry.source !== entry.source || current.entry.fallback || entry.source === 'bing'
+  if (same.favorite !== entry.favorite) return true
+  if (entry.favorite) return false
+  return same.source !== entry.source || same.fallback || entry.source === 'bing'
 }
+
+// 能“换一张”的：聚焦（不是替补的必应）和收藏轮换
+export const canRotate = (entry: WallpaperEntry) => entry.favorite || (entry.source === 'spotlight' && !entry.fallback)
 
 export const watchWallpaper = (isOnline: () => boolean) => {
   if (watching) return
@@ -91,7 +97,7 @@ export const askWallpaper = (action: WallpaperAction) => {
   // 再让后台往后挪一张；还没准备好时等后台拿到再换
   const ready = parseEntry(readJson(WALLPAPER_KEY))
   const current = shownWallpaper.value
-  if (ready && ready.source === 'spotlight' && ready.id !== current?.entry.id) {
+  if (ready && canRotate(ready) && ready.id !== current?.entry.id) {
     void show(ready)
     send('opened')
     return

@@ -62,7 +62,11 @@ const spotlightBody = () => ({
   },
 })
 
-const settings = (type: string) => ({ backgroundLight: { type, value: '' }, backgroundDark: { type, value: '' } })
+const settings = (type: string, extra: Record<string, unknown> = {}) => ({
+  backgroundLight: { type, value: '' },
+  backgroundDark: { type, value: '' },
+  ...extra,
+})
 
 const load = async () => {
   vi.resetModules()
@@ -91,7 +95,12 @@ beforeEach(() => {
       if (!spotlightOk) throw new TypeError('Failed to fetch')
       return json(spotlightBody())
     }
-    if (url.startsWith('https://www.bing.com/th') || url.startsWith('https://img-s-msn-com')) return image()
+    if (
+      url.startsWith('https://www.bing.com/th') ||
+      url.startsWith('https://img-s-msn-com') ||
+      url.startsWith('https://res.public.onecdn.static.microsoft/')
+    )
+      return image()
     throw new TypeError('Failed to fetch')
   })
 })
@@ -189,5 +198,84 @@ describe('在线壁纸后台', () => {
     await refreshWallpaper('refresh')
     expect(checkedOrigins.length).toBeGreaterThan(0)
     expect(new Set(checkedOrigins)).toEqual(new Set(['https://fd.api.iris.microsoft.com/*']))
+  })
+
+  it('只在收藏里轮换：没存过收藏时用预置的两张，每打开一页换一张，不去问必应', async () => {
+    store['dotab-settings'] = settings('bing', { wallpaperFavoritesOnly: true })
+    const { refreshWallpaper } = await load()
+    await refreshWallpaper('refresh')
+    const first = store['dotab-wallpaper'] as { id: string; favorite: boolean; location: string; cached: boolean }
+    expect(first.favorite).toBe(true)
+    expect(first.cached).toBe(true)
+    expect(first.location).toMatch(/Wylie Bay|White Sands/)
+    expect(fetched.some((u) => u.includes('HPImageArchive'))).toBe(false)
+    // 定时检查不换
+    await refreshWallpaper('refresh')
+    expect((store['dotab-wallpaper'] as { id: string }).id).toBe(first.id)
+    await refreshWallpaper('opened')
+    const second = store['dotab-wallpaper'] as { id: string }
+    expect(second.id).not.toBe(first.id)
+    await refreshWallpaper('opened')
+    expect((store['dotab-wallpaper'] as { id: string }).id).toBe(first.id)
+  })
+
+  it('只在收藏里轮换：一轮里每张都轮到，不连着重复', async () => {
+    const favs = [1, 2, 3, 4].map((n) => ({
+      source: 'bing',
+      id: `https://www.bing.com/th?id=OHR.F${n}_UHD.jpg`,
+      remote: `https://www.bing.com/th?id=OHR.F${n}_UHD.jpg`,
+      title: `收藏 ${n}`,
+      copyright: '某地 (© 某人)',
+    }))
+    store['dotab-wallpaper-favorites'] = favs
+    store['dotab-settings'] = settings('spotlight', { wallpaperFavoritesOnly: true })
+    granted = true
+    const { refreshWallpaper } = await load()
+    await refreshWallpaper('refresh')
+    const shown: string[] = [(store['dotab-wallpaper'] as { id: string }).id]
+    for (let i = 0; i < 8; i++) {
+      await refreshWallpaper('opened')
+      shown.push((store['dotab-wallpaper'] as { id: string }).id)
+    }
+    for (let i = 1; i < shown.length; i++) expect(shown[i]).not.toBe(shown[i - 1])
+    expect(new Set(shown.slice(0, 4)).size).toBeGreaterThanOrEqual(3)
+    expect(new Set(shown).size).toBe(4)
+    expect(fetched.some((u) => u.includes('fd.api.iris'))).toBe(false)
+  })
+
+  it('只在收藏里轮换但没有收藏：照常用必应', async () => {
+    store['dotab-wallpaper-favorites'] = []
+    store['dotab-settings'] = settings('bing', { wallpaperFavoritesOnly: true })
+    const { refreshWallpaper } = await load()
+    await refreshWallpaper('refresh')
+    expect(store['dotab-wallpaper']).toMatchObject({ source: 'bing', favorite: false })
+  })
+
+  it('关掉只在收藏里轮换：马上换回聚焦；收藏的图一直留在缓存里', async () => {
+    store['dotab-settings'] = settings('spotlight', { wallpaperFavoritesOnly: true })
+    granted = true
+    const { refreshWallpaper } = await load()
+    await refreshWallpaper('refresh')
+    expect(store['dotab-wallpaper']).toMatchObject({ favorite: true })
+    store['dotab-settings'] = settings('spotlight')
+    await refreshWallpaper('refresh')
+    expect(store['dotab-wallpaper']).toMatchObject({ source: 'spotlight', favorite: false })
+    expect([...cached.keys()].some((k) => k.includes('wyliebay'))).toBe(true)
+    // 换成纯色背景：别的图清掉，收藏的留着
+    store['dotab-settings'] = settings('color')
+    await refreshWallpaper('refresh')
+    expect([...cached.keys()].every((k) => k.includes('onecdn'))).toBe(true)
+    expect(cached.size).toBeGreaterThan(0)
+  })
+
+  it('准备好的那张被取消收藏：换一张还在收藏里的', async () => {
+    store['dotab-settings'] = settings('bing', { wallpaperFavoritesOnly: true })
+    const { refreshWallpaper } = await load()
+    await refreshWallpaper('refresh')
+    const { PRESET_FAVORITES } = await import('../../model/wallpaper')
+    const current = (store['dotab-wallpaper'] as { id: string }).id
+    store['dotab-wallpaper-favorites'] = PRESET_FAVORITES.filter((f) => f.id !== current)
+    await refreshWallpaper('refresh')
+    expect((store['dotab-wallpaper'] as { id: string }).id).not.toBe(current)
   })
 })

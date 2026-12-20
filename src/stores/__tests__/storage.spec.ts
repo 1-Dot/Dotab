@@ -27,6 +27,8 @@ describe('loading saved settings', () => {
       overlayStrength: 100,
       overlayBlur: 64,
       wallpaperEntrance: true,
+      wallpaperCredit: true,
+      wallpaperFavoritesOnly: false,
       themeMode: 'system',
       accent: 'default',
       entranceAnimation: true,

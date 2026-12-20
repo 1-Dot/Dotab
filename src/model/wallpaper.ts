@@ -18,12 +18,16 @@ export interface WallpaperEntry {
   remote: string
   title: string
   copyright: string
+  // 拍的是哪里。聚焦的接口单独给；必应的写在 copyright 里，显示时再拆（见 creditOf）
+  location: string
   // 了解这张图的网页（只留 https 链接）
   link: string
   // 必应：这张图是哪天的（YYYYMMDD）
   day: string
   // 选的是聚焦但拿不到图，暂时用必应的
   fallback: boolean
+  // 打开了“只在收藏里轮换”，这张是从收藏里挑的
+  favorite: boolean
 }
 
 export const WALLPAPER_CACHE = 'dotab-wallpaper'
@@ -73,10 +77,42 @@ export const parseEntry = (raw: unknown): WallpaperEntry | null => {
     remote,
     title: str(v.title),
     copyright: str(v.copyright),
+    location: str(v.location),
     link: cleanLink(v.link),
     day: str(v.day),
     fallback: v.fallback === true,
+    favorite: v.favorite === true,
   }
+}
+
+// --- 角落里显示的地点和出处 ---
+// 必应的 copyright 是“地点 (© 摄影师/图库)”，括号可能是全角的；聚焦的是“© 摄影师 / 图库”，地点单独给
+export interface WallpaperCredit {
+  // 地点；拿不到时用标题
+  place: string
+  // 标题（和地点一样时不重复）
+  title: string
+  // “© 摄影师/图库”
+  credit: string
+}
+
+const BING_CREDIT = /^(.*?)\s*[（(]\s*(©[^）)]*)[）)]\s*$/
+
+export const creditOf = (entry: Pick<WallpaperEntry, 'title' | 'copyright' | 'location'>): WallpaperCredit => {
+  let place = entry.location.trim()
+  let credit = entry.copyright.trim()
+  const split = BING_CREDIT.exec(credit)
+  if (split) {
+    if (!place) place = split[1].trim()
+    credit = split[2].trim()
+  } else if (credit && !credit.startsWith('©')) {
+    // 整句都不像出处（没有 ©）：当地点用
+    if (!place) place = credit
+    credit = ''
+  }
+  const title = entry.title.trim()
+  if (!place) return { place: title, title: '', credit }
+  return { place, title: title === place ? '' : title, credit }
 }
 
 // --- 地区 ---
@@ -146,6 +182,7 @@ export interface SpotlightImage {
   url: string
   title: string
   copyright: string
+  location: string
   link: string
 }
 
@@ -173,12 +210,128 @@ export const parseSpotlight = (raw: unknown): SpotlightImage[] => {
     const landscape = asObject(ad.landscapeImage)
     const url = str(landscape?.asset)
     if (!isImageUrl(url)) continue
+    // 悬停文字是“地点\r\n© 摄影师\r\n右键了解更多”这样几行，第一行是地点
+    const hover = str(ad.iconHoverText)
+      .split(/\r?\n/)
+      .map((line) => line.trim())
+    const location = hover[0] && !hover[0].startsWith('©') ? hover[0] : ''
     out.push({
       url,
-      title: str(ad.title) || str(ad.iconHoverText).split('\r\n')[0],
+      title: str(ad.title) || location,
       copyright: str(ad.copyright),
+      location,
       link: cleanLink(ad.ctaUri),
     })
   }
   return out
 }
+
+// --- 收藏 ---
+// 只存地址和出处（很小），放 chrome.storage.local，只在这台电脑上；图片还在 Cache Storage 里，后台清缓存时不删收藏的
+export interface FavoriteWallpaper {
+  source: WallpaperSource
+  id: string
+  // 原图地址（https），缓存没了时用它重新下载或直接显示
+  remote: string
+  title: string
+  copyright: string
+  location: string
+  link: string
+  addedAt: number
+}
+
+export const FAVORITES_MAX = 60
+
+// 预置的两张聚焦壁纸（Wylie Bay、White Sands）。
+// 没有接口给的出处，地点按图片文件名写，出处只知道是 Shutterstock
+const SPOTLIGHT_CDN = 'https://res.public.onecdn.static.microsoft/creativeservice/'
+export const PRESET_FAVORITES: FavoriteWallpaper[] = (
+  [
+    {
+      source: 'spotlight',
+      id: `${SPOTLIGHT_CDN}f0e2db22-54a7-9d08-7296-c8932524b9f3_desktop-b022_ds_wyliebayaustralia_shutterstock_offset_2330508429_3840x2160.jpg`,
+      title: '',
+      copyright: '© Offset / Shutterstock',
+      location: 'Wylie Bay, Australia',
+      link: '',
+      addedAt: 0,
+      remote: '',
+    },
+    {
+      source: 'spotlight',
+      id: `${SPOTLIGHT_CDN}0cd8a59f-b820-c8cc-28a6-36c19db199bb_desktop-b023_ds_whitesandsnm_shutterstock_529281184_3840x2160.jpg`,
+      title: '',
+      copyright: '© Shutterstock',
+      location: 'White Sands, New Mexico',
+      link: '',
+      addedAt: 0,
+      remote: '',
+    },
+  ] satisfies FavoriteWallpaper[]
+).map((f) => ({ ...f, remote: f.id }))
+
+const parseFavorite = (raw: unknown): FavoriteWallpaper | null => {
+  if (!raw || typeof raw !== 'object') return null
+  const v = raw as Record<string, unknown>
+  const remote = str(v.remote)
+  if (!isWallpaperSource(v.source) || !str(v.id) || !/^https:\/\/\S+$/.test(remote)) return null
+  return {
+    source: v.source,
+    id: str(v.id),
+    remote,
+    title: str(v.title),
+    copyright: str(v.copyright),
+    location: str(v.location),
+    link: cleanLink(v.link),
+    addedAt: typeof v.addedAt === 'number' && Number.isFinite(v.addedAt) ? v.addedAt : 0,
+  }
+}
+
+// 还没存过收藏（键不存在）时是预置的两张；存过空列表就是真的没有
+export const parseFavorites = (raw: unknown): FavoriteWallpaper[] => {
+  if (raw === undefined || raw === null) return PRESET_FAVORITES.map((f) => ({ ...f }))
+  if (!Array.isArray(raw)) return []
+  const seen = new Set<string>()
+  const out: FavoriteWallpaper[] = []
+  for (const item of raw) {
+    const fav = parseFavorite(item)
+    if (!fav || seen.has(fav.id)) continue
+    seen.add(fav.id)
+    out.push(fav)
+  }
+  return out.slice(0, FAVORITES_MAX)
+}
+
+export const toFavorite = (entry: WallpaperEntry, now = Date.now()): FavoriteWallpaper | null => {
+  // 缓存里的图也要有原图地址：没有就没法在别的时候重新拿
+  const remote = /^https:\/\/\S+$/.test(entry.remote)
+    ? entry.remote
+    : /^https:\/\/\S+$/.test(entry.id)
+      ? entry.id
+      : ''
+  if (!remote) return null
+  return {
+    source: entry.source,
+    id: entry.id,
+    remote,
+    title: entry.title,
+    copyright: entry.copyright,
+    location: entry.location,
+    link: entry.link,
+    addedAt: now,
+  }
+}
+
+export const favoriteEntry = (fav: FavoriteWallpaper, cached: boolean): WallpaperEntry => ({
+  source: fav.source,
+  id: fav.id,
+  cached,
+  remote: fav.remote,
+  title: fav.title,
+  copyright: fav.copyright,
+  location: fav.location,
+  link: fav.link,
+  day: '',
+  fallback: false,
+  favorite: true,
+})

@@ -79,6 +79,10 @@ export interface SettingsState {
   overlayBlur: number
   // 打开页面时壁纸入场：从稍大缩回原位并由糊变清（只在柔化背景图打开时有效），默认关
   wallpaperEntrance: boolean
+  // 在线壁纸：右下角显示地点和出处（默认开）
+  wallpaperCredit: boolean
+  // 在线壁纸：只在收藏的几张里轮换（默认关；没有收藏时照常）
+  wallpaperFavoritesOnly: boolean
   themeMode: ThemeMode
   accent: string
   entranceAnimation: boolean
@@ -136,6 +140,8 @@ export const parseSettings = (raw: unknown): SettingsState => {
     overlayStrength: intInRange(parsed.overlayStrength, OVERLAY_STRENGTH_RANGE, 100),
     overlayBlur: intInRange(parsed.overlayBlur, OVERLAY_BLUR_RANGE, 64),
     wallpaperEntrance: parsed.wallpaperEntrance !== false,
+    wallpaperCredit: parsed.wallpaperCredit !== false,
+    wallpaperFavoritesOnly: parsed.wallpaperFavoritesOnly === true,
     themeMode: isThemeMode(parsed.themeMode) ? parsed.themeMode : 'system',
     accent: isAccentId(parsed.accent) ? parsed.accent : DEFAULT_ACCENT,
     entranceAnimation: typeof parsed.entranceAnimation === 'boolean' ? parsed.entranceAnimation : true,

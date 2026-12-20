@@ -7,17 +7,26 @@ import {
   SPOTLIGHT_API_ORIGIN,
   bingApiUrl,
   cacheUrl,
+  favoriteEntry,
   isWallpaperSource,
   marketOf,
   parseBing,
   parseEntry,
+  parseFavorites,
   parseSpotlight,
   spotlightApiUrl,
+  type FavoriteWallpaper,
   type WallpaperAction,
   type WallpaperEntry,
   type WallpaperSource,
 } from '../model/wallpaper'
-import { SCREEN_KEY, SETTINGS_KEY, WALLPAPER_KEY, WALLPAPER_STATE_KEY } from '../data/storageKeys'
+import {
+  SCREEN_KEY,
+  SETTINGS_KEY,
+  WALLPAPER_FAVORITES_KEY,
+  WALLPAPER_KEY,
+  WALLPAPER_STATE_KEY,
+} from '../data/storageKeys'
 
 export const WALLPAPER_ALARM = 'dotab-wallpaper'
 const PERIOD_MINUTES = 60
@@ -37,6 +46,8 @@ interface State {
   queue: WallpaperEntry[]
   seen: string[]
   spotlightFailedAt: number
+  // 只在收藏里轮换：这一轮还没轮到的收藏（洗过牌的），轮完再洗一次，每张都轮得到
+  favoriteBag: string[]
 }
 
 const emptyState = (): State => ({
@@ -46,6 +57,7 @@ const emptyState = (): State => ({
   queue: [],
   seen: [],
   spotlightFailedAt: 0,
+  favoriteBag: [],
 })
 
 const parseState = (raw: unknown): State => {
@@ -58,19 +70,29 @@ const parseState = (raw: unknown): State => {
     queue: Array.isArray(v.queue) ? v.queue.map(parseEntry).filter((e): e is WallpaperEntry => !!e) : [],
     seen: Array.isArray(v.seen) ? v.seen.filter((x): x is string => typeof x === 'string').slice(-SEEN_MAX) : [],
     spotlightFailedAt: num(v.spotlightFailedAt),
+    favoriteBag: Array.isArray(v.favoriteBag) ? v.favoriteBag.filter((x): x is string => typeof x === 'string') : [],
   }
 }
 
+interface StoredSettings {
+  backgroundLight?: { type?: unknown }
+  backgroundDark?: { type?: unknown }
+  wallpaperFavoritesOnly?: unknown
+}
+
 // 背景选的是哪个在线来源（浅色深色用的是同一个）；没选在线壁纸时是 null
-const readSource = async (): Promise<WallpaperSource | null> => {
+// favoritesOnly：设置里打开了“只在收藏里轮换”
+const readConfig = async (): Promise<{ source: WallpaperSource | null; favoritesOnly: boolean }> => {
   const stored = await chrome.storage.local.get([SETTINGS_KEY])
-  const settings = stored[SETTINGS_KEY] as { backgroundLight?: { type?: unknown }; backgroundDark?: { type?: unknown } } | undefined
+  const settings = stored[SETTINGS_KEY] as StoredSettings | undefined
   const light = settings?.backgroundLight?.type
   const dark = settings?.backgroundDark?.type
-  if (isWallpaperSource(light)) return light
-  if (isWallpaperSource(dark)) return dark
-  return null
+  const source = isWallpaperSource(light) ? light : isWallpaperSource(dark) ? dark : null
+  return { source, favoritesOnly: settings?.wallpaperFavoritesOnly === true }
 }
+
+const readFavorites = async (): Promise<FavoriteWallpaper[]> =>
+  parseFavorites((await chrome.storage.local.get([WALLPAPER_FAVORITES_KEY]))[WALLPAPER_FAVORITES_KEY])
 
 // 只看接口的权限：以前授权时还没有新的图片地址，那时给过权限的照样能用聚焦（图片拿不到就直接用网址显示）
 const hasSpotlightPermission = () =>
@@ -144,10 +166,13 @@ const download = async (id: string, urls: string[]): Promise<{ ok: boolean; url:
   return { ok: false, url: urls[0] }
 }
 
-// 只留还用得上的图片
-const pruneCache = async (keep: (WallpaperEntry | null)[]) => {
+// 只留还用得上的图片；收藏的图一直留着（不管现在是不是在轮换收藏）
+const pruneCache = async (keep: (WallpaperEntry | null)[], favorites: FavoriteWallpaper[]) => {
   try {
-    const wanted = new Set(keep.filter((e): e is WallpaperEntry => !!e?.cached).map((e) => cacheUrl(e.id)))
+    const wanted = new Set([
+      ...keep.filter((e): e is WallpaperEntry => !!e?.cached).map((e) => cacheUrl(e.id)),
+      ...favorites.map((f) => cacheUrl(f.id)),
+    ])
     const cache = await caches.open(WALLPAPER_CACHE)
     for (const request of await cache.keys()) {
       if (!wanted.has(request.url)) await cache.delete(request)
@@ -174,9 +199,11 @@ const fetchBing = async (state: State, force: boolean): Promise<WallpaperEntry |
       remote: result.url,
       title: image.title,
       copyright: image.copyright,
+      location: '',
       link: image.link,
       day: image.day,
       fallback: false,
+      favorite: false,
     }
     return state.bing
   } catch {
@@ -205,9 +232,11 @@ const fillQueue = async (state: State): Promise<void> => {
         remote: img.url,
         title: img.title,
         copyright: img.copyright,
+        location: img.location,
         link: img.link,
         day: '',
         fallback: false,
+        favorite: false,
       })
       state.seen = [...state.seen.filter((u) => u !== img.url), img.url].slice(-SEEN_MAX)
     }
@@ -215,6 +244,33 @@ const fillQueue = async (state: State): Promise<void> => {
   } catch {
     state.spotlightFailedAt = Date.now()
   }
+}
+
+// --- 只在收藏里轮换：每次从洗过牌的一轮里拿一张，轮完再洗；尽量不和现在这张重复 ---
+const shuffle = <T>(list: T[]): T[] => {
+  const out = [...list]
+  for (let i = out.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1))
+    ;[out[i], out[j]] = [out[j], out[i]]
+  }
+  return out
+}
+
+const pickFavorite = async (
+  state: State,
+  favorites: FavoriteWallpaper[],
+  current: WallpaperEntry | null,
+): Promise<WallpaperEntry> => {
+  const ids = new Set(favorites.map((f) => f.id))
+  state.favoriteBag = state.favoriteBag.filter((id) => ids.has(id) && id !== current?.id)
+  if (!state.favoriteBag.length) {
+    const others = favorites.filter((f) => f.id !== current?.id)
+    state.favoriteBag = shuffle(others.length ? others : favorites).map((f) => f.id)
+  }
+  const id = state.favoriteBag.shift()!
+  const fav = favorites.find((f) => f.id === id)!
+  const result = await download(fav.id, [fav.remote])
+  return favoriteEntry(fav, result.ok)
 }
 
 const readCurrent = async (): Promise<WallpaperEntry | null> =>
@@ -227,17 +283,18 @@ const writeCurrent = async (entry: WallpaperEntry | null, previous: WallpaperEnt
 }
 
 const run = async (action: WallpaperAction) => {
-  const source = await readSource()
+  const { source, favoritesOnly } = await readConfig()
   const state = parseState((await chrome.storage.local.get([WALLPAPER_STATE_KEY]))[WALLPAPER_STATE_KEY])
   const current = await readCurrent()
+  const favorites = await readFavorites()
 
   if (!source) {
-    // 没用在线壁纸：停掉定时器，清掉图片
+    // 没用在线壁纸：停掉定时器，清掉图片（收藏的留着）
     await chrome.alarms.clear(WALLPAPER_ALARM)
     await writeCurrent(null, current)
     if (state.bing || state.queue.length || state.lastSource) {
       await chrome.storage.local.set({ [WALLPAPER_STATE_KEY]: { ...emptyState(), seen: state.seen } })
-      await pruneCache([])
+      await pruneCache([], favorites)
     }
     return
   }
@@ -249,7 +306,12 @@ const run = async (action: WallpaperAction) => {
   state.lastSource = source
 
   let next: WallpaperEntry | null = current
-  if (source === 'bing') {
+  if (favoritesOnly && favorites.length) {
+    // 只在收藏里轮换：和聚焦一样，每打开一页换一张（存着的“现在这张”是给下一页准备的）。
+    // 必应和聚焦这时都不去问，省流量
+    const stillThere = !!current?.favorite && favorites.some((f) => f.id === current.id)
+    if (action === 'opened' || action === 'next' || !stillThere) next = await pickFavorite(state, favorites, current)
+  } else if (source === 'bing') {
     next = await fetchBing(state, action === 'refresh' && switched)
     state.queue = []
   } else {
@@ -259,8 +321,9 @@ const run = async (action: WallpaperAction) => {
       state.queue = []
       next = null
     }
-    // 换一张，或者现在显示的不是聚焦的图：从队里拿下一张
-    const needNew = action === 'opened' || action === 'next' || !current || current.source !== 'spotlight'
+    // 换一张，或者现在显示的不是聚焦的图（包括刚关掉“只在收藏里轮换”）：从队里拿下一张
+    const needNew =
+      action === 'opened' || action === 'next' || !current || current.source !== 'spotlight' || current.favorite
     if (allowed && needNew) {
       if (!state.queue.length) await fillQueue(state)
       const head = state.queue.shift()
@@ -277,7 +340,7 @@ const run = async (action: WallpaperAction) => {
   await chrome.storage.local.set({ [WALLPAPER_STATE_KEY]: state })
   // 先写好缓存再换图，页面读到时图片已经在了
   await writeCurrent(next, current)
-  await pruneCache([next, state.bing, ...state.queue])
+  await pruneCache([next, state.bing, ...state.queue], favorites)
 }
 
 let chain: Promise<void> = Promise.resolve()
@@ -292,10 +355,16 @@ export const registerWallpaper = () => {
   })
   // 背景设置变了：换来源时马上准备
   chrome.storage.onChanged.addListener((changes, area) => {
-    if (area !== 'local' || !(SETTINGS_KEY in changes)) return
+    if (area !== 'local') return
+    if (WALLPAPER_FAVORITES_KEY in changes) {
+      // 收藏变了：在轮换收藏时，准备好的那张被取消收藏了就换掉
+      void refreshWallpaper('refresh')
+      return
+    }
+    if (!(SETTINGS_KEY in changes)) return
     const type = (value: unknown) => {
-      const v = value as { backgroundLight?: { type?: unknown }; backgroundDark?: { type?: unknown } } | undefined
-      return `${String(v?.backgroundLight?.type)}|${String(v?.backgroundDark?.type)}`
+      const v = value as StoredSettings | undefined
+      return `${String(v?.backgroundLight?.type)}|${String(v?.backgroundDark?.type)}|${v?.wallpaperFavoritesOnly === true}`
     }
     if (type(changes[SETTINGS_KEY].oldValue) !== type(changes[SETTINGS_KEY].newValue)) void refreshWallpaper('refresh')
   })

@@ -57,6 +57,8 @@
 
     <ToastHost />
 
+    <WallpaperCredit />
+
     <PageBackdrop />
   </div>
 </template>
@@ -71,6 +73,7 @@ import ModalDialog from './components/ModalDialog.vue'
 import ContextMenu from './components/ContextMenu.vue'
 import ToastHost from './components/ToastHost.vue'
 import PageBackdrop from './components/PageBackdrop.vue'
+import WallpaperCredit from './components/WallpaperCredit.vue'
 import ReadLaterShelf from './components/ReadLaterShelf.vue'
 import { stripTracking } from './utils/cleanUrl'
 import { pinForLeave } from './utils/pinLeave'

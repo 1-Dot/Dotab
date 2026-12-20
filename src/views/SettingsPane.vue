@@ -143,12 +143,17 @@
                             <div v-else class="bg-online-preview is-loading">正在取图…</div>
                             <div v-if="onlinePreview" class="bg-online-info">
                               <span class="bg-online-text">
-                                <span v-if="onlinePreview.title" class="bg-online-title">{{ onlinePreview.title }}</span>
-                                <span v-if="onlinePreview.copyright" class="bg-online-copyright">{{ onlinePreview.copyright }}</span>
+                                <span v-if="previewCredit.head" class="bg-online-title">{{ previewCredit.head }}</span>
+                                <span v-if="previewCredit.sub" class="bg-online-copyright">{{ previewCredit.sub }}</span>
                               </span>
+                              <button type="button" class="btn btn--secondary btn--row bg-online-fav"
+                                :class="{ 'is-on': previewFavorite }" :aria-pressed="previewFavorite"
+                                :title="previewFavorite ? '取消收藏' : '收藏这张壁纸'" @click="togglePreviewFavorite">
+                                <FluentIcon name="heart" :size="16" :filled="previewFavorite" />
+                              </button>
                               <a v-if="onlinePreview.link" :href="onlinePreview.link" target="_blank" rel="noopener noreferrer"
                                 class="btn btn--secondary btn--row">了解这张图</a>
-                              <button v-if="form.bgOnline === 'spotlight' && !onlinePreview.fallback" type="button"
+                              <button v-if="canRotate(onlinePreview)" type="button"
                                 class="btn btn--secondary btn--row" @click="askWallpaper('next')">换一张</button>
                             </div>
                           </div>
@@ -184,6 +189,29 @@
                           </template>
                         </SettingRow>
                       </template>
+                    </div>
+                  </div>
+
+                  <div v-if="form.bgType === 'online'" class="sgroup">
+                    <h4 class="sgroup-title">地点与收藏</h4>
+                    <div class="sgroup-body">
+                      <SettingRow v-model:on="form.wallpaperCredit" toggle icon="location" title="右下角显示地点和出处"
+                        desc="鼠标移上去能看到标题和摄影师，点心形收藏。" />
+                      <SettingRow v-model:on="form.wallpaperFavoritesOnly" toggle icon="heart" title="只在收藏里轮换"
+                        :desc="favoritesDesc">
+                        <template v-if="favorites.length" #body>
+                          <ul class="fav-grid" aria-label="收藏的壁纸">
+                            <li v-for="fav in favorites" :key="fav.id" class="fav-item" :title="favoriteLabel(fav)">
+                              <img v-if="!favBroken.has(fav.id)" :src="favThumbs[fav.id] || fav.remote" alt="" class="fav-thumb"
+                                loading="lazy" decoding="async" draggable="false" @error="favBroken.add(fav.id)" />
+                              <span v-else class="fav-missing">{{ creditOf(fav).place }}</span>
+                              <button type="button" class="fav-remove" title="取消收藏" @click="unfavorite(fav)">
+                                <FluentIcon name="dismiss" :size="12" />
+                              </button>
+                            </li>
+                          </ul>
+                        </template>
+                      </SettingRow>
                     </div>
                   </div>
 
@@ -345,8 +373,17 @@ import { backupFileName, createBackup, parseBackup, type BackupFile } from '../u
 import { BILI_ORIGINS } from '../model/biliUnread'
 import { SITES } from '../model/siteUnread'
 import { BILI_NOTIFY_KEY, BILI_TOVIEW_KEY } from '../data/storageKeys'
-import { SPOTLIGHT_ORIGINS } from '../model/wallpaper'
-import { askWallpaper, shownWallpaper } from '../wallpaper/page'
+import { SPOTLIGHT_ORIGINS, creditOf, type FavoriteWallpaper } from '../model/wallpaper'
+import { askWallpaper, canRotate, shownWallpaper } from '../wallpaper/page'
+import {
+  favoriteIds,
+  favoriteThumb,
+  favorites,
+  loadFavorites,
+  removeFavorite,
+  setFavorites,
+  toggleFavorite,
+} from '../wallpaper/favorites'
 
 const uiStore = useUiStore()
 const settingsStore = useSettingsStore()
@@ -570,6 +607,8 @@ const form = reactive({
   overlayStrength: 100,
   overlayBlur: 64,
   wallpaperEntrance: true,
+  wallpaperCredit: true,
+  wallpaperFavoritesOnly: false,
   suggest: defaultSuggest() as SuggestSettings,
   bgType: 'default' as BgFormType,
   bgOnline: 'bing' as OnlineSource,
@@ -604,6 +643,8 @@ const fillForm = () => {
     overlayStrength: s.overlayStrength,
     overlayBlur: s.overlayBlur,
     wallpaperEntrance: s.wallpaperEntrance,
+    wallpaperCredit: s.wallpaperCredit,
+    wallpaperFavoritesOnly: s.wallpaperFavoritesOnly,
     suggest: { ...s.suggest },
     bgType: type,
     bgOnline: stored === 'spotlight' ? 'spotlight' : 'bing',
@@ -675,11 +716,88 @@ const onlinePreview = computed(() => {
   const shown = shownWallpaper.value
   if (!shown) return null
   const entry = shown.entry
-  // 显示的要和选的来源对得上（选聚焦时，拿不到图用的必应替补也算）
-  const matches =
-    form.bgOnline === 'bing' ? entry.source === 'bing' && !entry.fallback : entry.source === 'spotlight' || entry.fallback
+  // 显示的要和选的来源对得上（选聚焦时，拿不到图用的必应替补也算；轮换收藏时哪个来源的都算）
+  const matches = entry.favorite
+    ? form.wallpaperFavoritesOnly
+    : form.bgOnline === 'bing'
+      ? entry.source === 'bing' && !entry.fallback
+      : entry.source === 'spotlight' || entry.fallback
   return matches ? { src: shown.src, ...entry } : null
 })
+
+// 预览下面的两行：标题（没有就用地点），再一行地点和出处
+const previewCredit = computed(() => {
+  const entry = onlinePreview.value
+  if (!entry) return { head: '', sub: '' }
+  const info = creditOf(entry)
+  const head = info.title || info.place
+  return { head, sub: [info.title ? info.place : '', info.credit].filter(Boolean).join(' · ') }
+})
+
+// --- 收藏 ---
+loadFavorites()
+// 缩略图加载不出来（断网、图片地址失效）：显示地点文字
+const favBroken = reactive(new Set<string>())
+const previewFavorite = computed(() => !!onlinePreview.value && favoriteIds.value.has(onlinePreview.value.id))
+const togglePreviewFavorite = () => {
+  const shown = shownWallpaper.value
+  if (shown) void toggleFavorite(shown.entry, shown.src)
+}
+
+const favoritesDesc = computed(() => {
+  const n = favorites.value.length
+  if (!n) return '还没有收藏。点右下角或上面的心形，把喜欢的壁纸收进来。'
+  return form.wallpaperFavoritesOnly
+    ? `每次打开新标签页从 ${n} 张收藏里换一张，不再去取新图。`
+    : `收藏了 ${n} 张。打开后每次打开新标签页从里面换一张。`
+})
+
+const favoriteLabel = (fav: FavoriteWallpaper) => {
+  const info = creditOf(fav)
+  return [info.place, info.title, info.credit].filter(Boolean).join('\n')
+}
+
+// 缩略图：缓存里有的用缓存（blob: 地址，用完释放），没有的直接用原图地址
+const favThumbs = reactive<Record<string, string>>({})
+const releaseThumb = (id: string) => {
+  const url = favThumbs[id]
+  if (url?.startsWith('blob:')) URL.revokeObjectURL(url)
+  delete favThumbs[id]
+}
+watch(
+  favorites,
+  (list) => {
+    const ids = new Set(list.map((f) => f.id))
+    for (const id of Object.keys(favThumbs)) if (!ids.has(id)) releaseThumb(id)
+    for (const fav of list) {
+      if (fav.id in favThumbs) continue
+      favThumbs[fav.id] = ''
+      void favoriteThumb(fav).then((url) => {
+        if (fav.id in favThumbs) favThumbs[fav.id] = url
+        else if (url.startsWith('blob:')) URL.revokeObjectURL(url)
+      })
+    }
+  },
+  { immediate: true },
+)
+onUnmounted(() => {
+  for (const id of Object.keys(favThumbs)) releaseThumb(id)
+})
+
+// 取消收藏，给一次撤销的机会（放回原来的位置）
+const unfavorite = (fav: FavoriteWallpaper) => {
+  const index = favorites.value.findIndex((f) => f.id === fav.id)
+  void removeFavorite(fav.id)
+  toastStore.show('已取消收藏', {
+    actionLabel: '撤销',
+    action: () => {
+      if (favoriteIds.value.has(fav.id)) return
+      const list = [...favorites.value]
+      list.splice(Math.max(0, index), 0, fav)
+      void setFavorites(list)
+    },
+  })
+}
 
 // 叠加层的两个滑块：底色浓度（百分比）、模糊（和 Figma 的数值一致）
 const overlaySliders = [
@@ -711,6 +829,8 @@ const buildPatch = (): Partial<SettingsState> => {
     overlayStrength: form.overlayStrength,
     overlayBlur: form.overlayBlur,
     wallpaperEntrance: form.wallpaperEntrance,
+    wallpaperCredit: form.wallpaperCredit,
+    wallpaperFavoritesOnly: form.wallpaperFavoritesOnly,
     suggest: { ...form.suggest },
     ...backgrounds(),
   }
@@ -1655,6 +1775,92 @@ label.btn {
 
 .srow-ctrl .slider {
   width: 140px;
+}
+
+// 收藏按钮：只有一个心形
+.bg-online-fav {
+  width: 32px;
+  padding: 0;
+  justify-content: center;
+
+  &.is-on {
+    color: var(--accent-color);
+  }
+}
+
+// 收藏的壁纸：一排小缩略图，悬停出现取消收藏的叉
+.fav-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(96px, 1fr));
+  gap: 8px;
+  margin: 12px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.fav-item {
+  position: relative;
+  aspect-ratio: 16 / 9;
+  border-radius: 8px;
+  corner-shape: superellipse(1.5);
+  overflow: hidden;
+  background: var(--input-bg-color);
+  box-shadow: inset 0 0 0 0.5px var(--modal-body-border-color);
+
+  &:hover .fav-remove,
+  .fav-remove:focus-visible {
+    opacity: 1;
+  }
+}
+
+.fav-thumb {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.fav-missing {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: 100%;
+  padding: 0 8px;
+  font-size: 11px;
+  line-height: 1.3;
+  text-align: center;
+  color: var(--text-secondary-color);
+}
+
+.fav-remove {
+  position: absolute;
+  top: 4px;
+  right: 4px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  border: 0.5px solid var(--search-border-color);
+  border-radius: 7px;
+  corner-shape: superellipse(1.5);
+  background-color: var(--context-menu-bg-color);
+  backdrop-filter: blur(10px);
+  color: var(--text-primary-color);
+  opacity: 0;
+  cursor: default;
+  transition:
+    opacity 0.12s ease,
+    transform 0.08s ease;
+
+  &:active {
+    transform: scale(0.9);
+  }
+
+  &:focus {
+    outline: none;
+  }
 }
 
 .srow-ctrl .slider-value {
