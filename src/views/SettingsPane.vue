@@ -191,12 +191,12 @@
                     <h4 class="sgroup-title">效果</h4>
                     <div class="sgroup-body">
                       <SettingRow v-model:on="form.backgroundOverlay" toggle icon="blur" title="柔化背景图"
-                        desc="图上盖一层上浓下淡的底色，从上往下由糊到清，文字和图标更好认。">
+                        desc="图上保留原来的颜色提亮一层，上浓下淡，从上往下由糊到清，文字和图标更好认。">
                         <template v-if="form.backgroundOverlay" #children>
                           <SettingRow v-model:on="form.overlayAdaptive" toggle title="按图片明暗自动调整浓淡"
-                            :desc="form.overlayAdaptive ? '亮的图少盖一点，暗的或花的图多盖一点。' : '按原设计稿的浓淡盖，上面 85%，下面 50%。'" />
+                            :desc="form.overlayAdaptive ? '亮的图少提一点，暗的或花的图多提一点，字不够清楚时再加浓。' : '按原设计稿的浓淡，上面 85%，下面 50%。'" />
                           <SettingRow v-for="item in overlaySliders" :key="item.key" :title="item.label"
-                            :desc="item.key === 'overlayBlur' ? '和 Figma 的数值一致，原稿是 64。双击滑块恢复默认。' : undefined">
+                            :desc="item.key === 'overlayBlur' ? '最上面的模糊，和 Figma 的数值一致，原稿是 64；最下面留八分之一。双击滑块恢复默认。' : undefined">
                             <template #control>
                               <span class="slider-value">{{ item.display(form[item.key]) }}</span>
                               <input v-model.number="form[item.key]" type="range" class="slider" :min="item.min" :max="item.max"

@@ -5,7 +5,7 @@
 // （Figma 官方论坛的说法是“除以 2”，即 32px，是取整后的近似。）
 //
 // 做法：从清楚到最糊预先算一串模糊程度逐级加大的图层（相邻两层的 σ 相差不到 1.3 倍），
-// 每一行按 σ 在相邻两层之间线性混合，σ 随高度线性变化，没有分段的痕迹。
+// 每一行按 σ 在相邻两层之间线性混合，σ 随高度连续变化，没有分段的痕迹。
 // 糊得越厉害的层在越小的尺寸上算（细节本来就没了），只算它在画面里实际用到的那一条，所以整张图很快。
 // 图片边缘向外延伸后再模糊，四周不会发灰发暗（和 Figma 一样）。
 
@@ -16,9 +16,15 @@ export interface ProgressiveBlurOptions {
   top: number
   bottom: number
   // 过渡从画面多高开始、到多高结束（0 = 最上面，1 = 最下面），不填就是整页。
-  // 这一段以上都是 top，以下都是 bottom，中间线性过渡
+  // 这一段以上都是 top，以下都是 bottom
   from?: number
   to?: number
+  // 过渡怎么走：linear 是 σ 线性变化（Figma 的做法）；even 是看起来均匀，
+  // 让 log(σ + 1) 线性变化。模糊看起来的变化大致和 log(σ + 1) 成正比，σ 线性时
+  // 大半段看着都差不多糊，到最后一小段才突然变清，像移轴照片
+  curve?: 'linear' | 'even'
+  // 模糊的地方补回多少饱和度：最糊处 saturate(1 + saturate)，越清楚补得越少，清楚的地方不动
+  saturate?: number
 }
 
 // 原设计稿的路径：Figma 里两个手柄水平居中，Start（64）在画面 37.9% 高，End（0）在 66.4%。
@@ -28,6 +34,13 @@ export const DESIGN_PATH = { from: 0.379, to: 0.664 }
 
 // 原设计稿：Start 64，End 0
 export const DESIGN_BLUR: ProgressiveBlurOptions = { top: 64 * FIGMA_BLUR_TO_SIGMA, bottom: 0, ...DESIGN_PATH }
+
+// 现在用的路径（v0.6.56 起，你在多张壁纸的对比里选的“微调二”）：起点和最糊的程度不变，
+// 过渡拉长到画面 85% 高、按看起来均匀的方式走，最下面留 Figma 8 的轻微模糊（最糊的八分之一），
+// 不再有“上半糊、下半一条线以下突然清楚”的移轴感；模糊的地方补一点饱和度，颜色不发灰
+export const SOFT_PATH = { from: 0.379, to: 0.85, curve: 'even' as const, saturate: 0.3 }
+export const SOFT_BOTTOM_SHARE = 8 / 64
+export const softBlur = (top: number): ProgressiveBlurOptions => ({ top, bottom: top * SOFT_BOTTOM_SHARE, ...SOFT_PATH })
 
 // 相邻两层的 σ，越往糊的一端间隔越大，比值都不超过 1.3
 export const blurLevels = (from: number, to: number): number[] => {
@@ -89,11 +102,14 @@ export const renderProgressiveBlur = (
 
   const sigmaMin = Math.min(options.top, options.bottom)
   const sigmaMax = Math.max(options.top, options.bottom)
-  // σ 在哪一行（CSS 像素），在 from 到 to 之间线性
+  // σ 在哪一行（CSS 像素）：from 到 to 之间按 curve 走
   const y0 = (options.from ?? 0) * h
   const y1 = (options.to ?? 1) * h
+  const shape = options.curve === 'even' ? (s: number) => Math.log(s + 1) : (s: number) => s
   const rowOf = (sigma: number) =>
-    sigmaMax === sigmaMin ? 0 : y0 + ((sigma - options.top) / (options.bottom - options.top)) * (y1 - y0)
+    sigmaMax === sigmaMin
+      ? 0
+      : y0 + ((shape(sigma) - shape(options.top)) / (shape(options.bottom) - shape(options.top))) * (y1 - y0)
   const topBlurrier = options.top >= options.bottom
 
   const levels = blurLevels(sigmaMin, sigmaMax)
@@ -135,7 +151,8 @@ export const renderProgressiveBlur = (
       layer = makeCanvas(src.width, src.height)
       const layerCtx = context(layer)
       // 横竖缩放比例几乎一样（只差取整），按平均值算
-      layerCtx.filter = `blur(${(sigma * (sx + sy)) / 2}px)`
+      const boost = options.saturate && sigmaMax > 0 ? 1 + options.saturate * (sigma / sigmaMax) : 1
+      layerCtx.filter = `blur(${(sigma * (sx + sy)) / 2}px)` + (boost !== 1 ? ` saturate(${boost.toFixed(3)})` : '')
       layerCtx.drawImage(src, 0, 0)
     }
 

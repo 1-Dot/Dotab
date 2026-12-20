@@ -226,3 +226,17 @@ export const backdropLuminance = (
   }
   return n ? sum / n : null
 }
+
+// 渐变在某一高度（0 = 最上面，1 = 最下面）的浓度：在相邻两个色标之间线性插值
+export const alphaAt = (stops: OverlayStop[], t: number) => {
+  if (!stops.length) return 0
+  if (stops.length === 1) return stops[0]!.alpha
+  const k = Math.min(stops.length - 2, Math.max(0, Math.floor(t * (stops.length - 1))))
+  const a = stops[k]!
+  const b = stops[k + 1]!
+  const f = b.offset === a.offset ? 0 : Math.min(1, Math.max(0, (t - a.offset) / (b.offset - a.offset)))
+  return a.alpha + (b.alpha - a.alpha) * f
+}
+
+// 保色提亮的浓度按渐变的浓度再加一成：提亮不像盖白那样冲淡颜色，要稍浓一点才同样好认字
+export const LIFT_EXTRA = 1.1
