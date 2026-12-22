@@ -65,8 +65,11 @@
                               class="theme-tile" :class="[`is-${mode.value}`, { active: form.themeMode === mode.value }]"
                               :aria-checked="form.themeMode === mode.value" @click="form.themeMode = mode.value">
                               <span class="theme-thumb" aria-hidden="true">
-                                <span class="tt-half tt-light"><i class="tt-dot"></i><i class="tt-bar"></i><i class="tt-row"></i></span>
-                                <span class="tt-half tt-dark"><i class="tt-dot"></i><i class="tt-bar"></i><i class="tt-row"></i></span>
+                                <span class="tt-clip">
+                                  <span class="tt-half tt-light"><i class="tt-dot"></i><i class="tt-bar"></i><i class="tt-row"></i></span>
+                                  <span class="tt-half tt-dark"><i class="tt-dot"></i><i class="tt-bar"></i><i class="tt-row"></i></span>
+                                </span>
+                                <span class="theme-check"><FluentIcon name="checkmark" :size="12" filled /></span>
                               </span>
                               <span class="theme-name">{{ mode.label }}</span>
                             </button>
@@ -975,7 +978,7 @@ const ENTER = { duration: 420, easing: 'cubic-bezier(0.17, 0.84, 0.44, 1)' }
 // 关闭：起步稍缓一点点，随即走掉大半，最后页面慢慢落回原位。
 // 以前是先慢后快（加速），页面要停在屏幕上，用加速曲线会先愣一下再猛地撞停
 const LEAVE = { duration: 300, easing: 'cubic-bezier(0.3, 0, 0, 1)' }
-const OFFSCREEN = 'translateX(calc(-100% - 24px))'
+const OFFSCREEN = 'translateX(calc(100% + 24px))'
 const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)')
 let motion: Animation[] = []
 
@@ -996,13 +999,13 @@ const onEnterCancelled = () => {
   stopMotion()
 }
 
-// 关闭时页面左移回原位也用 JS 驱动，和侧栏滑出同一刻开始、同一时长和曲线。
+// 关闭时页面右移回原位也用 JS 驱动，和侧栏滑出同一刻开始、同一时长和曲线。
 // 以前是删掉 settings-aside 后交给 #app 的 CSS 过渡（420ms 先快后慢），侧栏却是 240ms 先慢后快，两边对不上。
 let appShift: Animation | null = null
 
 const pageRoot = () => document.getElementById('app')
 
-// 关到一半又打开：把页面定在当前位置，交回 CSS 过渡从这里接着往右让
+// 关到一半又打开：把页面定在当前位置，交回 CSS 过渡从这里接着往左让
 const releasePage = () => {
   const app = pageRoot()
   if (appShift && app) {
@@ -1044,7 +1047,7 @@ const onEnter = (el: Element, done: () => void) => {
     if (!dialog.isConnected || !uiStore.isSettingsModalOpen) return
     pane.style.transform = ''
     dialog.style.backgroundColor = ''
-    // 页面往右让位和侧栏滑入同一刻开始
+    // 页面往左让位和侧栏滑入同一刻开始
     pageRoot()?.style.removeProperty('transform')
     document.documentElement.classList.toggle('settings-aside', aside.value)
     const slide = pane.animate([{ transform: OFFSCREEN }, { transform: 'none' }], ENTER)
@@ -1104,7 +1107,7 @@ watch(
       aside.value = WIDE.matches
       fillForm()
       readUnreadToggles()
-      // settings-aside（页面右移让位）在 onEnter 里、侧栏真正开始滑的那一刻再加，在 onLeave 里和侧栏滑出同一刻去掉
+      // settings-aside（页面左移让位）在 onEnter 里、侧栏真正开始滑的那一刻再加，在 onLeave 里和侧栏滑出同一刻去掉
     }
   },
 )
@@ -1287,7 +1290,7 @@ const importBackup = async (event: Event) => {
 .pane {
   position: absolute;
   top: 12px;
-  left: 12px;
+  right: 12px;
   bottom: 12px;
   width: min(660px, calc(100vw - 24px));
   display: grid;
@@ -1411,6 +1414,12 @@ const importBackup = async (event: Event) => {
 }
 
 .pcont {
+  // 设置项卡片（SettingRow、关于页）共用的底色：不画描边，只靠比面板深一点（深色下亮一点）的底分出来
+  --settings-card-bg: color-mix(in srgb, var(--text-primary-color) 5%, var(--modal-bg-color));
+  --settings-card-hover-bg: color-mix(in srgb, var(--text-primary-color) 8%, var(--modal-bg-color));
+  --settings-card-press-bg: color-mix(in srgb, var(--text-primary-color) 3.5%, var(--modal-bg-color));
+  // 卡片里放图的空位、正在取图的底：比卡片再深（亮）一档
+  --settings-well-bg: color-mix(in srgb, var(--text-primary-color) 10%, var(--modal-bg-color));
   flex: 1;
   min-height: 0;
   overflow-y: auto;
@@ -1739,9 +1748,7 @@ label.btn {
     align-items: center;
     justify-content: center;
     color: var(--text-secondary-color);
-    background: var(--input-bg-color);
-    outline: 1px dashed var(--input-border-color);
-    outline-offset: -1px;
+    background: var(--settings-well-bg);
   }
 }
 
@@ -1807,8 +1814,7 @@ label.btn {
   border-radius: 8px;
   corner-shape: superellipse(1.5);
   overflow: hidden;
-  background: var(--input-bg-color);
-  box-shadow: inset 0 0 0 0.5px var(--modal-body-border-color);
+  background: var(--settings-well-bg);
 
   &:hover .fav-remove,
   .fav-remove:focus-visible {
@@ -1891,7 +1897,7 @@ label.btn {
   justify-content: center;
   font-size: 12px;
   color: var(--text-secondary-color);
-  background: var(--input-bg-color);
+  background: var(--settings-well-bg);
 }
 
 .bg-online-info {
@@ -1911,7 +1917,8 @@ label.btn {
 .theme-tiles {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 10px;
+  gap: 14px;
+  padding-top: 4px;
 }
 
 .theme-tile {
@@ -1929,31 +1936,99 @@ label.btn {
 
   &:focus-visible {
     outline: none;
+  }
 
-    .theme-thumb {
-      outline: 2px solid var(--accent-color);
-    }
+  &.active .theme-name {
+    font-weight: 600;
   }
 }
 
+// 选中：缩略图外面隔 2px 一圈强调色描边，右上角一个强调色圆底的对勾，和强调色色块的选中是同一种画法。
+// 描边和对勾都画在缩略图外层，不会被里面的预览图盖住（以前描边画在里侧，被预览图的两半盖掉了）
 .theme-thumb {
   position: relative;
-  display: flex;
+  display: block;
   height: 62px;
   border-radius: 12px;
   corner-shape: superellipse(1.5);
-  overflow: hidden;
-  outline: 1px solid var(--modal-body-border-color);
-  outline-offset: -1px;
-  transition: outline-color 0.12s ease;
 
-  .theme-tile:hover & {
-    outline-color: var(--input-border-color);
+  // 缩略图自己的细边：半透明，浅色深色的预览放在哪种面板上都看得出边
+  &::before {
+    content: '';
+    position: absolute;
+    inset: 0;
+    z-index: 1;
+    border-radius: inherit;
+    corner-shape: superellipse(1.5);
+    box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--text-primary-color) 12%, transparent);
+    pointer-events: none;
+    transition: box-shadow 0.12s ease;
   }
 
+  // 外面一圈：平时透明，悬停浅浅一圈，选中强调色，键盘聚焦文字色
+  &::after {
+    content: '';
+    position: absolute;
+    inset: -4px;
+    border-radius: 16px;
+    corner-shape: superellipse(1.5);
+    box-shadow: 0 0 0 2px transparent;
+    pointer-events: none;
+    transition: box-shadow 0.15s ease;
+  }
+
+  .theme-tile:hover &::before {
+    box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--text-primary-color) 28%, transparent);
+  }
+
+  .theme-tile:focus-visible &::after {
+    box-shadow: 0 0 0 2px var(--text-primary-color);
+  }
+
+  .theme-tile.active &::after {
+    box-shadow: 0 0 0 2px var(--accent-color);
+  }
+}
+
+.tt-clip {
+  display: flex;
+  height: 100%;
+  border-radius: inherit;
+  corner-shape: superellipse(1.5);
+  overflow: hidden;
+}
+
+.theme-check {
+  position: absolute;
+  top: -6px;
+  right: -6px;
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  background: var(--accent-color);
+  color: var(--button-primary-text-color);
+  box-shadow: 0 0 0 2px var(--settings-card-bg, var(--modal-bg-color));
+  opacity: 0;
+  transform: scale(0.6);
+  transition:
+    opacity 0.15s ease,
+    transform 0.2s cubic-bezier(0.17, 0.84, 0.44, 1);
+
   .theme-tile.active & {
-    outline: 2px solid var(--accent-color);
-    outline-offset: -2px;
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .theme-thumb::before,
+  .theme-thumb::after,
+  .theme-check {
+    transition: none;
   }
 }
 
@@ -2037,7 +2112,7 @@ label.btn {
 </style>
 
 <style lang="scss">
-// 宽屏时页面往右让开半个侧栏，改动不被挡住
+// 宽屏时页面往左让开半个侧栏，改动不被挡住
 #app {
   transition: transform 0.42s cubic-bezier(0.17, 0.84, 0.44, 1);
 }
@@ -2053,7 +2128,7 @@ body {
 }
 
 html.settings-aside #app {
-  transform: translateX(calc(min(660px, 100vw - 24px) / 2 + 6px));
+  transform: translateX(calc((min(660px, 100vw - 24px) / 2 + 6px) * -1));
 }
 
 @media (prefers-reduced-motion: reduce) {

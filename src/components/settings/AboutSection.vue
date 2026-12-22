@@ -88,15 +88,18 @@ const openIndex = ref(0)
   margin-bottom: 24px;
   border-radius: 14px;
   corner-shape: superellipse(1.5);
-  background: var(--input-bg-color);
-  outline: 1px solid var(--input-border-color);
-  outline-offset: -1px;
+  // 和设置项卡片同一种：不画描边，只靠底色
+  background: var(--settings-card-bg);
   font-size: 14px;
   color: var(--text-primary-color);
   transition: background-color 0.12s ease;
 
   &:hover {
-    background: var(--button-secondary-hover-bg-color);
+    background: var(--settings-card-hover-bg);
+  }
+
+  &:active {
+    background: var(--settings-card-press-bg);
   }
 
   .about-link-url {
@@ -117,15 +120,13 @@ const openIndex = ref(0)
 .changelog {
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: 4px;
 }
 
 .change {
   border-radius: 14px;
   corner-shape: superellipse(1.5);
-  background: var(--input-bg-color);
-  outline: 1px solid var(--input-border-color);
-  outline-offset: -1px;
+  background: var(--settings-card-bg);
   overflow: hidden;
 
   ul {

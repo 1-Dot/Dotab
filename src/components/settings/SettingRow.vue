@@ -66,10 +66,12 @@ const showChildren = computed(() => !!slots.children && (!props.expander || open
 .sitem {
   --row-pad-x: 16px;
   --row-icon-gap: 16px;
-  --card-bg: color-mix(in srgb, var(--text-primary-color) 3.5%, var(--modal-bg-color));
-  --card-hover-bg: color-mix(in srgb, var(--text-primary-color) 6%, var(--modal-bg-color));
-  --card-press-bg: color-mix(in srgb, var(--text-primary-color) 2%, var(--modal-bg-color));
-  --card-stroke: var(--modal-body-border-color);
+  // 底色由设置页的 .pcont 统一给出，关于页的卡片用同一套
+  --card-bg: var(--settings-card-bg, color-mix(in srgb, var(--text-primary-color) 4.5%, var(--modal-bg-color)));
+  --card-hover-bg: var(--settings-card-hover-bg, color-mix(in srgb, var(--text-primary-color) 7%, var(--modal-bg-color)));
+  --card-press-bg: var(--settings-card-press-bg, color-mix(in srgb, var(--text-primary-color) 3%, var(--modal-bg-color)));
+  // 卡片里细项之间的分隔：一道面板底色的细缝，和卡片之间的缝是同一种东西，不是描边
+  --card-gap-line: var(--modal-bg-color);
   --card-radius: 14px;
   user-select: none;
 }
@@ -187,7 +189,7 @@ const showChildren = computed(() => !!slots.children && (!props.expander || open
   }
 }
 
-// 每一项一张卡片，照 Windows 11 设置：浅底、细描边，卡片之间留一点缝
+// 每一项一张卡片，照 Windows 11 设置：不画描边，靠底色和卡片之间的缝分开
 .sitem {
   --row-hover: var(--card-hover-bg);
   --row-press: var(--card-press-bg);
@@ -195,8 +197,6 @@ const showChildren = computed(() => !!slots.children && (!props.expander || open
   border-radius: var(--card-radius);
   corner-shape: superellipse(1.5);
   background: var(--card-bg);
-  outline: 1px solid var(--card-stroke);
-  outline-offset: -1px;
   overflow: hidden;
 
   .srow {
@@ -205,19 +205,18 @@ const showChildren = computed(() => !!slots.children && (!props.expander || open
   }
 }
 
-// 细项是卡片里的一行行，用细线隔开，往里缩到标题的位置
+// 细项是卡片里的一行行，用细缝隔开，往里缩到标题的位置
 .srow-children {
-  border-top: 1px solid var(--card-stroke);
+  border-top: 1px solid var(--card-gap-line);
 
   .sitem {
     margin: 0;
     border-radius: 0;
     background: transparent;
-    outline: none;
     overflow: visible;
 
     + .sitem {
-      border-top: 1px solid var(--card-stroke);
+      border-top: 1px solid var(--card-gap-line);
     }
 
     .srow {
