@@ -12,8 +12,8 @@
       </div>
     </TransitionGroup>
     <!-- 补全的灰字：和输入框同样的字体和内边距，叠在输入框下面 -->
-    <div v-if="ghostRest" class="search-ghost no-autospace" :style="{ paddingLeft: chipPadding + 'px' }" aria-hidden="true">
-      <span class="ghost-typed">{{ searchQuery }}</span><span class="ghost-rest">{{ ghostRest }}</span>
+    <div v-if="ghost" class="search-ghost no-autospace" :style="{ paddingLeft: chipPadding + 'px' }" aria-hidden="true">
+      <span class="ghost-typed">{{ text }}</span><span class="ghost-rest">{{ ghost }}</span>
     </div>
     <!-- 占位文字动画打开时，占位文字由这一层画（输入框自己的占位文字透明），好让它收成光标 -->
     <div v-if="morphOn" class="search-placeholder no-autospace" :class="{ 'is-hidden': !morphShown, 'is-animating': morph.animating.value }"
@@ -28,66 +28,16 @@
       :aria-expanded="listVisible" :aria-controls="LIST_ID"
       :aria-activedescendant="listVisible && selected >= 0 ? `${LIST_ID}-${selected}` : undefined"
       :style="{ paddingLeft: chipPadding + 'px', paddingRight: inputPaddingRight + 'px' }"
-      :placeholder="placeholderText" v-model="searchQuery"
-      @keydown="handleKeydown" @input="handleInput" @keyup="updateCaret" @click="updateCaret" @focus="onFocus"
-      @mousedown="onInputPress"
-      @blur="onBlur" @compositionstart="composing = true" @compositionend="onCompositionEnd" />
-    <div ref="hintRef" class="search-hint" :class="{ 'is-visible': hintVisible, 'is-compact': hintCompact }"
-      :style="hintRoom !== null ? { maxWidth: hintRoom + 'px' } : undefined" aria-live="polite">
-      <template v-if="smart?.kind === 'color'">
-        <span class="hint-swatch" :style="{ '--swatch': smart.css }" aria-hidden="true"></span>
-        <span v-for="(item, i) in smart.items" :key="item.format" class="hint-color-item"
-          :class="{ 'is-selected': i === colorIndex }" :title="'复制 ' + item.text" @mousedown.prevent
-          @click="copyText(item.text)">{{ item.text }}</span>
-        <span class="hint-item"><kbd>↵</kbd>复制</span>
-      </template>
-      <template v-else-if="smart?.kind === 'char'">
-        <span v-for="(item, i) in smart.items" :key="item.label" class="hint-color-item"
-          :class="{ 'is-selected': smart.explicit && i === charIndex, 'hint-char-glyph': item.label === '字符', 'hint-char-name': item.label === '名称' }"
-          :title="'复制' + item.label + '：' + item.text" @mousedown.prevent
-          @click="copyText(item.text, '已复制' + item.label + (item.label === '字符' ? '' : ' ' + clip40(item.text)))">{{ item.display }}</span>
-        <span v-if="smart.pendingName" class="hint-zone-detail">…</span>
-        <span class="hint-item"><kbd>{{ smart.explicit ? '↵' : 'Tab' }}</kbd>{{ smart.explicit ? '复制' : '复制码点' }}</span>
-      </template>
-      <template v-else-if="smart?.kind === 'json'">
-        <span v-if="smart.result.ok" class="hint-zone">JSON <b>{{ smart.result.summary }}</b></span>
-        <span v-else class="hint-zone">{{ smart.result.error }}</span>
-        <template v-if="smart.result.ok">
-          <span class="hint-item"><kbd>↵</kbd>复制格式化</span>
-          <span class="hint-item"><kbd>Tab</kbd>复制压缩</span>
-        </template>
-      </template>
-      <template v-else-if="smart?.kind === 'calc'">
-        <span class="hint-calc">= {{ smart.value }}</span>
-        <span class="hint-item"><kbd>↵</kbd>复制</span>
-      </template>
-      <template v-else-if="smart?.kind === 'convert'">
-        <span class="hint-calc" :title="smart.source">{{ smart.text }}</span>
-        <span v-if="smart.copy !== null" class="hint-item"><kbd>{{ smart.explicit ? '↵' : 'Tab' }}</kbd>复制</span>
-      </template>
-      <template v-else-if="smart?.kind === 'link'">
-        <span class="hint-item"><kbd>↵</kbd>打开 {{ smart.short }}</span>
-        <span v-if="!smart.onlyLink" class="hint-item"><kbd>⇧↵</kbd>搜索</span>
-        <span class="hint-item"><kbd>Tab</kbd>二维码</span>
-      </template>
-      <template v-else-if="smart?.kind === 'zone'">
-        <span class="hint-zone">{{ smart.glance.name }} <b>{{ smart.glance.time }}</b></span>
-        <span class="hint-zone-detail">{{ [smart.glance.day, smart.glance.weekday].filter(Boolean).join(' ') }} · {{
-          smart.glance.diff }}</span>
-      </template>
-      <template v-else>
-        <span v-if="extraSiteHint" class="hint-item"><kbd>Tab</kbd>同时在 {{ extraSiteHint.name }} 中搜索</span>
-        <span v-else-if="multiSearchHint" class="hint-item"><kbd>↵</kbd>{{ multiSearchHint }}</span>
-        <span v-if="keywordSite" class="hint-item"><kbd>{{ keywordKey }}</kbd>在 {{ keywordSite.name }} 中搜索</span>
-        <span v-else-if="completion?.site" class="hint-item"><kbd>Tab</kbd>在 {{ completion.site.name }} 中搜索</span>
-        <span v-if="activeShortcut || activeAutofill || sureJump" class="hint-item"><kbd>↵</kbd>打开</span>
-        <span v-else-if="qrTarget && !keywordSite && !completion?.site" class="hint-item"><kbd>Tab</kbd>二维码</span>
-      </template>
-    </div>
+      :placeholder="placeholderText" @keydown="box.onKeydown" @input="box.onInput" @keyup="box.onCaret" @click="box.onCaret"
+      @focus="box.onFocus" @mousedown.left="box.onPress" @blur="onBlur" @compositionstart="box.onCompositionStart"
+      @compositionend="box.onCompositionEnd" />
+    <SearchHint ref="hintRef" :visible="hintVisible" :smart="smart" :pick="state.pick" :extra-site="extraSiteHint?.name" :tabs="tabsHint"
+      :keyword="keywordHint" :site="completion?.site?.name" :opens="opensHint" :qr="!!qrTarget" :compact="fit.compact.value"
+      :room="fit.room.value" @copy="box.copy" />
     <!-- 剪贴板里正好是个网址：在输入框右侧轻轻提示一下 -->
     <Transition name="clip-fade">
       <div v-if="clipVisible" class="clip-link" :title="clip.link.value ?? ''">
-        <button type="button" class="clip-open" @mousedown.prevent @click="openClipLink()">
+        <button type="button" class="clip-open" @mousedown.prevent @click="box.openClip()">
           <FluentIcon name="link" :size="16" />打开刚复制的链接
           <span class="clip-host no-autospace">{{ clipShort }}</span>
         </button>
@@ -97,10 +47,10 @@
     </Transition>
     <QrPopover v-if="qrOpen && qrTarget" :href="qrTarget" :anchor="wrapperRef" />
     <!-- 地址栏式推荐 -->
-    <SuggestionList :rows="allRows" :selected="selected" :query="typedQuery" :visible="listVisible" :list-id="LIST_ID"
-      :popup-style="popupStyle" @pick="(row, newTab) => activateRow(row, newTab)" @remove="removeRow"
-      @press="holdFocus" @release="releaseFocus" :offer="suggestions.siteOffer.value"
-      @accept-offer="acceptSiteOffer" @decline-offer="suggestions.declineOffer()" />
+    <SuggestionList :rows="rows" :selected="selected" :query="typed" :visible="listVisible" :list-id="LIST_ID"
+      :popup-style="popupStyle" @pick="(row, newTab) => box.openRow(row, newTab)" @remove="box.removeRow"
+      @press="holdFocus" @release="releaseFocus" :offer="siteOffer"
+      @accept-offer="box.acceptOffer" @decline-offer="box.declineOffer" />
     <!-- 粘贴的 JSON 就地格式化（挂到 body 上，页面容器会裁掉超出的部分） -->
     <Teleport to="body">
     <Transition name="suggest-pop">
@@ -108,8 +58,8 @@
         @mousedown.prevent>
         <pre>{{ smart.result.pretty }}</pre>
         <div class="json-actions">
-          <button type="button" class="btn btn--secondary" @click="copyText(smart.result.minified, '已复制压缩的 JSON')">复制压缩</button>
-          <button type="button" class="btn btn--primary" @click="copyText(smart.result.pretty, '已复制格式化的 JSON')">复制格式化</button>
+          <button type="button" class="btn btn--secondary" @click="box.copy(smart.result.minified, '已复制压缩的 JSON')">复制压缩</button>
+          <button type="button" class="btn btn--primary" @click="box.copy(smart.result.pretty, '已复制格式化的 JSON')">复制格式化</button>
         </div>
       </div>
     </Transition>
@@ -134,7 +84,7 @@
             fill="currentColor" />
         </svg>
       </button>
-      <button class="btn btn--icon search-action-icon" @click="performSearch()" title="Search">
+      <button class="btn btn--icon search-action-icon" @click="box.submit" title="Search">
         <FluentIcon name="search" :size="24" filled />
       </button>
     </div>
@@ -142,546 +92,78 @@
 </template>
 
 <script setup lang="ts">
+// 搜索框的界面：画出来、量尺寸、播动画、接鼠标和拖放。
+// 打字、补全、推荐、每个键做什么都在 composables/useSearchBox.ts
 import FluentIcon from './FluentIcon.vue'
 import { ref, watch, nextTick, computed, onMounted, onUnmounted, defineAsyncComponent } from 'vue'
-import { MAX_SITE_SEARCH, useUiStore } from '../stores/ui'
-import { useShortcutsStore } from '../stores/shortcuts'
-import { useToastStore } from '../stores/toast'
+import { useUiStore } from '../stores/ui'
 import { useSettingsStore } from '../stores/settings'
-import { stripTracking } from '../utils/cleanUrl'
-import { findKeyword, keywordBySpace } from '../data/keywords'
-import { isWebUrl, resolveInput, urlWithTld, type ResolvedInput } from '../utils/url'
-import { searchWeb } from '../utils/search'
-import { findCompletion } from '../utils/completion'
-import { parseConversion } from '../utils/convert'
-import { cachedRates, loadRates, type RateTable } from '../utils/rates'
-import { findLinkInText, shortLink } from '../utils/linkText'
+import { shortLink } from '../utils/linkText'
 import { useClipboardLink } from '../composables/useClipboardLink'
-import { useSuggestions } from '../composables/useSuggestions'
+import { useSearchBox } from '../composables/useSearchBox'
+import { useHintFit } from '../composables/useHintFit'
 import { useAnchoredPopup } from '../composables/useAnchoredPopup'
 import { usePlaceholderMorph } from '../composables/usePlaceholderMorph'
+import SearchHint from './SearchHint.vue'
 import SuggestionList from './SuggestionList.vue'
-import { deleteHistoryUrl, openInNewTab, openInThisTab, openSearchTabs, switchToTab } from '../utils/suggest/browser'
-import { SUGGESTION_DRAG_TYPE, type SuggestionRow, type UrlRow } from '../utils/suggest/rank'
-import { findDirectJump } from '../utils/directJump'
+import { SUGGESTION_DRAG_TYPE } from '../utils/suggest/rank'
 import { focusRequested } from '../utils/focusTakeover'
-import { findCodec, parseJsonInput } from '../utils/devTools'
-import { describeName, loadCharNames } from '../utils/charInfo'
-import { clip40, detectSmart, smartEnter, smartTab, type Smart, type SmartAction } from '../search/smartHint'
 // 二维码库只在按 Tab 时才加载，不拖慢新标签页打开
 const QrPopover = defineAsyncComponent(() => import('./QrPopover.vue'))
 
 const emit = defineEmits<{ 'focus-grid': [] }>()
 
 const uiStore = useUiStore()
-const shortcutsStore = useShortcutsStore()
-const toastStore = useToastStore()
 const settingsStore = useSettingsStore()
-// 打开前去掉跟踪参数（设置里能关）
-const clean = (url: string) => (settingsStore.suggest.stripTracking ? stripTracking(url) : url)
-const searchQuery = ref('')
 const isDragOver = ref(false)
 const searchInputRef = ref<HTMLInputElement | null>(null)
 const chipsRef = ref<{ $el: HTMLElement } | null>(null)
 const wrapperRef = ref<HTMLElement | null>(null)
-const hintRef = ref<HTMLElement | null>(null)
-const chipPadding = ref(22)
-const hintWidth = ref(0)
-
-// --- 补全和算式 ---
-const focused = ref(false)
-const composing = ref(false) // 输入法组字中不补全
-const dismissed = ref(false) // 按了 Esc、退格或 Delete，这次不再补全
-const caretAtEnd = ref(true)
-
-// --- 推荐列表：方向键选中一行时输入框先显示那一行（预览），你打的字另外记着 ---
+const hintRef = ref<InstanceType<typeof SearchHint> | null>(null)
 const LIST_ID = 'dotab-suggestions'
-const typedQuery = ref('')
-const selected = ref(-1)
-const previewing = computed(() => selected.value >= 0)
-const listDismissed = ref(false) // 按了 Esc，这次不再显示列表
-const zeroOpen = ref(false) // 空搜索框被点了一下：显示空框时的推荐（其他设备的标签页）
-watch(searchQuery, (value) => {
-  // 行内补全把补出来的字也写进了输入框，那部分不算你打的
-  if (selected.value < 0 && !(inline.value && value === inline.value.full)) typedQuery.value = value
-})
 
-// --- 行内补全：像地址栏一样把常去的网址直接补进输入框，补出来的部分选中 ---
-// 接着打字会盖掉选中的部分，退格删掉它，回车打开，→ 或 End 收下
-interface InlineFill {
-  typed: string // 你打的字
-  full: string // 补全后输入框里的字
-  url: string
-}
-const inline = ref<InlineFill | null>(null)
-const inlineActive = computed(() => !!inline.value && !previewing.value && searchQuery.value === inline.value.full)
+const clip = useClipboardLink()
+const clipShort = computed(() => (clip.link.value ? shortLink(clip.link.value, 28) : ''))
 
-const completion = computed(() => {
-  if (uiStore.siteSearchContext || composing.value || previewing.value) return null
-  return findCompletion(searchQuery.value, shortcutsStore.shortcuts)
-})
-const activeShortcut = computed(() => (!dismissed.value && completion.value?.shortcut) || null)
-const ghostRest = computed(() => {
-  if (!focused.value || dismissed.value || !caretAtEnd.value || previewing.value) return ''
-  return completion.value?.rest ?? ''
-})
-
-// --- 前缀关键词：yt、b 后面按空格直接进站内搜索 ---
-// 通过关键词进入时记下它（存在标签上），退格退出时还原成原来的字
-const keywordSite = computed(() => {
-  if (uiStore.siteSearchContext || composing.value || previewing.value) return null
-  const text = searchQuery.value.trim()
-  // 单字母的 b 也能用，只是不提示，免得打字时一闪一闪
-  if (text.length < 2 || text !== searchQuery.value) return null
-  return findKeyword(text)
-})
-
-// so、pin 这类本身是常用单词的关键词只能按 Tab 进入
-const keywordKey = computed(() => (keywordBySpace(searchQuery.value.trim()) ? '空格' : 'Tab'))
-
-const enterKeyword = (keyword: string) => {
-  const site = findKeyword(keyword)
-  if (!site) return false
-  uiStore.activateSiteSearch({ name: site.name, urlTemplate: site.urlTemplate, origin: keyword })
-  return true
-}
-
-// --- 已经有站内搜索标签时再加一个：打关键词或快捷方式名字，按 Tab ---
-// 只在 Tab 时加，空格照常打字；不显示灰字补全，只在右边提示一下
-const extraSite = computed(() => {
-  const sites = uiStore.siteSearches
-  if (sites.length === 0 || sites.length >= MAX_SITE_SEARCH || composing.value || previewing.value) return null
-  const text = searchQuery.value.trim()
-  if (!text || text !== searchQuery.value) return null
-  const keyword = findKeyword(text)
-  const found = keyword ?? findCompletion(text, shortcutsStore.shortcuts)?.site ?? null
-  if (!found || sites.some((s) => s.urlTemplate === found.urlTemplate)) return null
-  // 单字母的 b 也能加，只是不提示，和没有标签时一样；关键词加的退格时还原成关键词
-  return { name: found.name, urlTemplate: found.urlTemplate, origin: keyword ? text : undefined, quiet: text.length < 2 }
-})
-const extraSiteHint = computed(() => (extraSite.value && !extraSite.value.quiet ? extraSite.value : null))
-
-// 几个标签一起搜：每个站一个网址
-const siteUrls = (query: string) =>
-  uiStore.siteSearches.map((site) => site.urlTemplate.replace('{query}', encodeURIComponent(query)))
-
-// --- 粘贴的文字里有链接：回车直接打开 ---
-const pastedLink = ref<string | null>(null)
-
-// --- 汇率（只在出现货币换算时才去取） ---
-const rates = ref<RateTable | null>(cachedRates())
-const ratesFailed = ref(false)
-let ratesRequested = false
-
-// --- 时区一瞥：显示时每 15 秒刷新一次 ---
-const now = ref(new Date())
-let clock: ReturnType<typeof setInterval> | null = null
-
-// --- 颜色、字符：Tab 在几种写法间切换，回车复制选中的那种 ---
-// --- 字符查找：名称表第一次用到时才读，读好后让提示刷新 ---
-const charIndex = ref(0)
-const charNamesVersion = ref(0)
-const pastedInput = ref(false)
-let charNamesRequested = false
-
-const colorIndex = ref(0)
-
-// 字符名称；名称表还没读就去读，读好后让提示刷新
-const charName = (codePoints: number[]) => {
-  void charNamesVersion.value
-  const name = describeName(codePoints)
-  if (name === null && !charNamesRequested) {
-    charNamesRequested = true
-    void loadCharNames().then((table) => {
-      if (!table) charNamesRequested = false
-      charNamesVersion.value++
-    })
-  }
-  return { name, pending: charNamesRequested }
-}
-
-// 输入框右边的“智能”提示，按优先级只显示一种（顺序在 search/smartHint.ts）
-const smart = computed<Smart | null>(() => {
-  if (uiStore.siteSearchContext || composing.value || previewing.value) return null
-  return detectSmart({
-    query: searchQuery.value,
-    pasted: pastedInput.value,
-    rates: rates.value,
-    ratesFailed: ratesFailed.value,
-    now: now.value,
-    pastedLink: pastedLink.value,
-    // 有补全或关键词时让给它们
-    yieldToSuggest: () => !!completion.value || !!keywordSite.value,
-    charName,
-  })
-})
-
-// 回车、Tab 交给提示时
-const runSmart = (action: SmartAction, newTab = false) => {
-  switch (action.type) {
-    case 'copy':
-      copyText(action.text, action.message)
-      return
-    case 'fill':
-      searchQuery.value = action.text
-      return
-    case 'cycle':
-      if (smart.value?.kind === 'color' && action.which === 'color') {
-        colorIndex.value = (colorIndex.value + 1) % smart.value.items.length
-      } else if (smart.value?.kind === 'char' && action.which === 'char') {
-        charIndex.value = (charIndex.value + 1) % smart.value.items.length
-      }
-      return
-    case 'open':
-      go(action.href, newTab)
-      return
-    case 'stop':
-      return
-  }
-}
-watch(
-  () => searchQuery.value,
-  () => {
-    colorIndex.value = 0
-    charIndex.value = /^\s*(?:[uU]\+|\\u|&#)/.test(searchQuery.value) ? 0 : 1
+const box = useSearchBox({
+  port: {
+    value: () => searchInputRef.value?.value ?? '',
+    caret: () => ({ start: searchInputRef.value?.selectionStart ?? 0, end: searchInputRef.value?.selectionEnd ?? 0 }),
+    write(text, caret) {
+      const el = searchInputRef.value
+      if (!el) return
+      const changed = el.value !== text
+      if (changed) el.value = text
+      // 没有焦点时不动选区
+      if (document.activeElement !== el) return
+      if (changed || el.selectionStart !== caret.start || el.selectionEnd !== caret.end) el.setSelectionRange(caret.start, caret.end)
+    },
+    blur: () => searchInputRef.value?.blur(),
   },
-)
-
-// 第一次需要汇率时才请求
-watch(
-  () => (smart.value?.kind === 'convert' && parseConversion(searchQuery.value)?.kind === 'currency'),
-  (needsRates) => {
-    if (!needsRates || ratesRequested) return
-    ratesRequested = true
-    loadRates()
-      .then((table) => {
-        rates.value = table
-        ratesFailed.value = false
-      })
-      .catch(() => {
-        ratesFailed.value = true
-        // 过一会儿允许再试
-        setTimeout(() => (ratesRequested = false), 30000)
-      })
-  },
-)
-
-watch(
-  () => focused.value && smart.value?.kind === 'zone',
-  (ticking) => {
-    if (ticking && !clock) {
-      now.value = new Date()
-      clock = setInterval(() => (now.value = new Date()), 15000)
-    } else if (!ticking && clock) {
-      clearInterval(clock)
-      clock = null
-    }
-  },
-)
-onUnmounted(() => clock && clearInterval(clock))
-
-// --- 地址栏式推荐 ---
-
-// JSON、要编码解码的文字可能有密钥之类的，不发给搜索引擎
-const sensitive = computed(() => {
-  const text = typedQuery.value.trim()
-  return text.length > 200 || !!parseJsonInput(text) || !!findCodec(text)
+  clip,
+  focusGrid: () => emit('focus-grid'),
 })
-const suggestions = useSuggestions({
-  query: computed(() => (sensitive.value ? '' : typedQuery.value)),
-  active: focused,
-  // 一个标签时用这个网站自己的联想（有的话）；几个标签时各站联想混在一起说不清，按普通网页搜索出
-  site: computed(() => {
-    const sites = uiStore.siteSearches
-    if (sites.length <= 1) return sites[0] ?? null
-    return { name: sites.map((s) => s.name).join('、'), urlTemplate: '' }
-  }),
-})
+const {
+  state, text, typed, focused, ghost, completion, keywordHint, extraSiteHint, tabsHint, opensHint, hintVisible, smart, qrTarget,
+  qrOpen, rows, selected, listVisible, jsonVisible, clipVisible, siteOffer,
+} = box
 
-// 站内搜索标签的网站有自己的联想（B站）但要权限：在下拉底部点“允许”时问 Chrome
-const acceptSiteOffer = () => {
-  const name = suggestions.siteOffer.value?.name ?? ''
-  void suggestions.acceptOffer().then((granted) => {
-    if (!granted) toastStore.show(`没有拿到权限，${name} 标签下继续用搜索引擎的联想`)
-  })
-}
-
-// 编号直达：BV 号、av 号、owner/repo、npm 包
-const jump = computed(() => {
-  if (composing.value) return null
-  // 几个标签一起搜时回车就是各开一个，不直达
-  if (uiStore.siteSearches.length > 1) return null
-  const found = findDirectJump(typedQuery.value, uiStore.siteSearchContext?.urlTemplate)
-  if (!found || found.sure) return found
-  // 去过这个仓库就算有把握
-  const key = found.url.replace(/^https:\/\//, '').toLowerCase()
-  const visited = suggestions.rows.value.some((r) => r.kind === 'url' && r.key === 'u:' + key)
-  return visited ? { ...found, sure: true } : found
-})
-const sureJump = computed(() => (!previewing.value && jump.value?.sure ? jump.value : null))
-
-// 现在补进输入框的网址
-const activeAutofill = computed(() => (inlineActive.value && inline.value ? { text: inline.value.full, url: inline.value.url } : null))
-
-const selectInline = (fill: InlineFill) => {
-  void nextTick(() => {
-    const input = searchInputRef.value
-    if (!input || searchQuery.value !== fill.full || document.activeElement !== input) return
-    input.setSelectionRange(fill.typed.length, fill.full.length)
-    caretAtEnd.value = false
-  })
-}
-
-// 补全还没被动过：输入框里正好是补全的字，选中的正好是补出来的那段
-const inlineUntouched = () => {
-  const fill = inline.value
-  const input = searchInputRef.value
-  if (!fill || !input || searchQuery.value !== fill.full) return false
-  return input.selectionStart === fill.typed.length && input.selectionEnd === fill.full.length
-}
-
-const applyInline = (typed: string, fill: { text: string; url: string }) => {
-  const next: InlineFill = { typed, full: typed + fill.text.slice(typed.length), url: fill.url }
-  inline.value = next
-  searchQuery.value = next.full
-  selectInline(next)
-}
-
-// 推荐里有可以补全的网址时补进去（快捷方式的补全、关键词、算式、编号直达等优先）
-const maybeInline = () => {
-  const fill = suggestions.autofill.value
-  if (!fill || !focused.value || dismissed.value || previewing.value || composing.value) return
-  if (uiStore.siteSearchContext || sensitive.value) return
-  const current = inline.value
-  // 已经补过：只在还没被动过、补的东西变了时换掉
-  if (current) {
-    if (!inlineUntouched() || current.typed !== typedQuery.value) return
-    if (current.url === fill.url && current.full.toLowerCase() === fill.text.toLowerCase()) return
-  } else {
-    if (searchQuery.value !== typedQuery.value || !caretAtEnd.value) return
-  }
-  const typed = typedQuery.value
-  if (!typed || fill.text.length <= typed.length || !fill.text.toLowerCase().startsWith(typed.toLowerCase())) return
-  // 快捷方式名字也能补时：同一个网站就用快捷方式；不同网站时，浏览记录里明显更常去的那个优先（像地址栏一样回车就到）
-  const shortcut = completion.value?.shortcut
-  if (shortcut && (suggestions.sameSite(shortcut.url, fill.url) || suggestions.siteWeight(fill.url) <= suggestions.siteWeight(shortcut.url) * 1.5)) return
-  if (keywordSite.value || jump.value) return
-  if (smart.value && !current) return
-  applyInline(typed, fill)
-}
-watch(() => suggestions.autofill.value, maybeInline)
-
-// 光标挪走了（→、End、点了一下）：补全的字算你收下了，回车仍然打开那个网址
-const settleInline = () => {
-  const fill = inline.value
-  if (!fill || searchQuery.value !== fill.full || inlineUntouched()) return
-  typedQuery.value = fill.full
-}
-
-// 退回你打的字，去掉补出来的部分
-const dropInline = () => {
-  const fill = inline.value
-  inline.value = null
-  if (fill && searchQuery.value === fill.full) searchQuery.value = fill.typed
-  dismissed.value = true
-}
-
-const allRows = computed<SuggestionRow[]>(() => {
-  const rows = suggestions.rows.value
-  const j = jump.value
-  if (!j) return rows
-  return [{ kind: 'jump', key: 'j:' + j.url, url: j.url, label: j.label, target: j.target }, ...rows.filter((r) => r.kind !== 'url' || r.url.replace(/\/$/, '') !== j.url)]
-})
-
-const listVisible = computed(
-  () =>
-    focused.value &&
-    !listDismissed.value &&
-    !qrOpen.value &&
-    (!!typedQuery.value.trim() || (zeroOpen.value && !uiStore.siteSearchContext)) &&
-    smart.value?.kind !== 'json' &&
-    allRows.value.length > 0,
-)
-const jsonVisible = computed(
-  () => focused.value && !listDismissed.value && smart.value?.kind === 'json' && smart.value.result.ok,
-)
 const popupStyle = useAnchoredPopup(
   wrapperRef,
   computed(() => listVisible.value || jsonVisible.value),
 )
 
-// 列表变了，选中的那行不在了就回到你打的字
-watch(allRows, (rows) => {
-  if (selected.value >= rows.length) restoreTyped()
+// 标签占掉的左边、提示占掉的右边，输入框的文字给它们让位
+const chipPadding = ref(22)
+const fit = useHintFit({
+  hint: () => hintRef.value?.$el ?? null,
+  wrapper: wrapperRef,
+  input: searchInputRef,
+  left: chipPadding,
+  // 这些变了提示的宽度可能就变
+  sources: [hintVisible, smart, completion, keywordHint, extraSiteHint, tabsHint, opensHint, () => state.value.pick.color, text],
 })
-
-const rowText = (row: SuggestionRow) => (row.kind === 'search' ? row.text : row.kind === 'jump' ? row.target : row.url)
-
-const select = (index: number) => {
-  const rows = allRows.value
-  if (index < 0 || index >= rows.length) {
-    restoreTyped()
-    return
-  }
-  selected.value = index
-  searchQuery.value = rowText(rows[index])
-  void nextTick(() => {
-    const input = searchInputRef.value
-    input?.setSelectionRange(input.value.length, input.value.length)
-  })
-}
-
-const restoreTyped = () => {
-  if (selected.value < 0) return
-  selected.value = -1
-  // 选推荐之前有行内补全的，连补全一起还原
-  const fill = inline.value
-  if (fill && fill.typed === typedQuery.value) {
-    searchQuery.value = fill.full
-    selectInline(fill)
-  } else {
-    searchQuery.value = typedQuery.value
-  }
-}
-
-// 预览的文字当成你打的，接着编辑
-const commitPreview = () => {
-  if (selected.value < 0) return
-  selected.value = -1
-  inline.value = null
-  typedQuery.value = searchQuery.value
-}
-
-const leavePage = () => {
-  selected.value = -1
-  inline.value = null
-  searchQuery.value = ''
-  pastedLink.value = null
-}
-
-// 打开网址：chrome://、about:、file:// 这类网页里跳不过去，改用标签页接口
-const go = (raw: string, newTab = false) => {
-  const url = clean(raw)
-  if (newTab) {
-    openInNewTab(url, true)
-    return
-  }
-  leavePage()
-  if (isWebUrl(url)) {
-    window.location.href = url
-    return
-  }
-  void openInThisTab(url).then((ok) => {
-    if (!ok) toastStore.show('这个地址只能在地址栏里打开')
-  })
-}
-
-const activateRow = (row: SuggestionRow, newTab = false, foreground = false) => {
-  if (row.kind === 'search') {
-    if (uiStore.siteSearches.length > 1) {
-      const urls = siteUrls(row.text)
-      if (!newTab) {
-        leavePage()
-        uiStore.clearSiteSearch()
-      }
-      void openSearchTabs(urls, { inPlace: !newTab, foreground })
-      return
-    }
-    const site = uiStore.siteSearchContext
-    if (site) {
-      const url = site.urlTemplate.replace('{query}', encodeURIComponent(row.text))
-      if (newTab) return openInNewTab(url, foreground)
-      leavePage()
-      uiStore.clearSiteSearch()
-      window.location.href = url
-      return
-    }
-    if (!newTab) leavePage()
-    searchWeb(row.text, newTab)
-    return
-  }
-  // 记下这次打的字选了这个网页
-  suggestions.remember(typedQuery.value, row.url, row.kind === 'url' ? row.title : '')
-  if (newTab) {
-    openInNewTab(clean(row.url), foreground)
-    return
-  }
-  if (row.kind === 'url' && row.source === 'tab' && row.tabId !== undefined && row.windowId !== undefined) {
-    const tab = { url: row.url, title: row.title, tabId: row.tabId, windowId: row.windowId }
-    void switchToTab(tab).then((ok) => {
-      if (ok) leavePage()
-      else window.location.href = row.url
-    })
-    return
-  }
-  leavePage()
-  if (uiStore.siteSearchContext) uiStore.clearSiteSearch()
-  window.location.href = clean(row.url)
-}
-
-// 从浏览记录里删掉这一条（地址栏里的 Shift+Delete）
-const removeRow = (row: UrlRow) => {
-  if (!row.inHistory && !row.picked) return
-  const index = allRows.value.findIndex((r) => r.key === row.key)
-  if (index === selected.value) restoreTyped()
-  const urls = row.inHistory ? suggestions.historyUrlsFor(row.url) : []
-  void Promise.all(urls.map((url) => deleteHistoryUrl(url))).then((done) => {
-    const ok = done.every(Boolean)
-    if (ok) suggestions.forget(row.url)
-    else toastStore.show('没能从浏览记录中删除')
-  })
-}
-
-// --- 链接二维码：输入框里是网址时按 Tab，手机扫码打开 ---
-const qrOpen = ref(false)
-const qrTarget = computed(() => {
-  if (uiStore.siteSearchContext || composing.value || previewing.value) return null
-  const current = smart.value
-  if (current?.kind === 'link') return current.href
-  if (current) return null
-  const resolved = resolveInput(searchQuery.value.trim())
-  return resolved.kind === 'url' ? resolved.url : null
-})
-watch([searchQuery, qrTarget], () => {
-  qrOpen.value = false
-})
-
-// --- 打开刚复制的链接 ---
-const clip = useClipboardLink()
-const clipVisible = computed(
-  () => !!clip.link.value && !searchQuery.value && !uiStore.siteSearchContext && !composing.value,
-)
-const clipShort = computed(() => (clip.link.value ? shortLink(clip.link.value, 28) : ''))
-const openClipLink = (newTab = false) => {
-  const href = clip.link.value
-  if (!href) return
-  clip.dismiss()
-  if (newTab) openInNewTab(clean(href), true)
-  else window.location.href = clean(href)
-}
-
-// 几个标签时提示回车会开几个标签页
-const multiSearchHint = computed(() => {
-  const count = uiStore.siteSearches.length
-  if (count < 2 || !searchQuery.value.trim() || previewing.value) return ''
-  return `打开 ${count} 个标签页`
-})
-
-const hintVisible = computed(
-  () =>
-    focused.value &&
-    (!!smart.value ||
-      !!extraSiteHint.value ||
-      !!multiSearchHint.value ||
-      !!keywordSite.value ||
-      !!completion.value?.site ||
-      !!activeShortcut.value ||
-      !!activeAutofill.value ||
-      !!sureJump.value ||
-      !!qrTarget.value),
-)
-// 右边提示出现时，输入框的文字区域给它让位
-const inputPaddingRight = computed(() => (hintVisible.value ? Math.max(hintWidth.value + 125, 115) : 115))
+const inputPaddingRight = computed(() => (hintVisible.value ? Math.max(fit.width.value + 125, 115) : 115))
 // 提示出现时占位文字不要和它叠在一起
 const placeholderText = computed(() => {
   if (uiStore.siteSearchContext) return '搜索...'
@@ -698,7 +180,7 @@ watch(placeholderText, (text) => {
   if (text) morphText.value = text
 })
 // 框里有字、或者没有占位文字（比如提示“打开刚复制的链接”）时整层藏起来，和原生占位文字一样
-const morphShown = computed(() => !searchQuery.value && !!placeholderText.value)
+const morphShown = computed(() => !text.value && !!placeholderText.value)
 const morph = usePlaceholderMorph({
   mode: () => (settingsStore.placeholderFade ? 'fade' : 'off'),
   text: phTextRef,
@@ -724,129 +206,10 @@ watch(morphOn, (on) => {
   else void nextTick(() => morph.jumpTo(focused.value ? 1 : 0))
 })
 
-// 右边提示和你打的字放不下时：先收起次要的部分（颜色只留选中的格式、时区只留时间），还放不下就从左边截掉。
-// 放得下时一点不动，和原来一样
-const TEXT_ROOM_MIN = 40
-let measureCtx: CanvasRenderingContext2D | null = null
-const typedWidth = () => {
-  const input = searchInputRef.value
-  if (!input) return 0
-  measureCtx ??= document.createElement('canvas').getContext('2d')
-  if (!measureCtx) return 0
-  const cs = getComputedStyle(input)
-  measureCtx.font = `${cs.fontWeight} ${cs.fontSize} ${cs.fontFamily}`
-  return measureCtx.measureText(input.value).width
-}
-const hintCompact = ref(false)
-const hintRoom = ref<number | null>(null)
-const fitHint = async () => {
-  await nextTick()
-  const hint = hintRef.value
-  const wrapper = wrapperRef.value
-  if (!hint || !wrapper) return
-  const room = Math.max(0, wrapper.clientWidth - 112 - chipPadding.value - 2 - 16 - Math.max(TEXT_ROOM_MIN, typedWidth()))
-  hintCompact.value = false
-  hintRoom.value = null
-  await nextTick()
-  if (hint.scrollWidth > room) {
-    hintCompact.value = true
-    await nextTick()
-    if (hint.scrollWidth > room) hintRoom.value = room
-  }
-  hintWidth.value = Math.min(hint.offsetWidth, room)
-}
-watch([hintVisible, smart, completion, activeShortcut, keywordSite, extraSiteHint, multiSearchHint, activeAutofill, sureJump, colorIndex, chipPadding, searchQuery], fitHint, {
-  flush: 'post',
-})
-let hintResize: ResizeObserver | null = null
-onMounted(() => {
-  if (typeof ResizeObserver === 'undefined' || !wrapperRef.value) return
-  hintResize = new ResizeObserver(() => void fitHint())
-  hintResize.observe(wrapperRef.value)
-})
-onUnmounted(() => hintResize?.disconnect())
-
-// 补全命中的快捷方式，图标下亮一个小点
-watch(
-  () => (focused.value && activeShortcut.value ? activeShortcut.value.id : null),
-  (id) => uiStore.setMatchedShortcut(id),
-)
-
-const updateCaret = () => {
-  const input = searchInputRef.value
-  if (!input) return
-  caretAtEnd.value = input.selectionStart === input.value.length && input.selectionEnd === input.value.length
-  settleInline()
-}
-
-const handleInput = (event: Event) => {
-  zeroOpen.value = false
-  const inputEvent = event as InputEvent
-  const inputType = inputEvent.inputType ?? ''
-  // 删除时不重新补全，免得删一个字又补回来
-  dismissed.value = inputType.startsWith('delete')
-  selected.value = -1
-  const previous = inline.value
-  // v-model 先改了值，Vue 在两个 input 监听之间就可能已经把这次的补全补进去了（浏览记录已经在手上时）：
-  // 这时输入框里是补全后的整串，你打的字还是 typedQuery，补全留着
-  const justFilled = !!previous && searchQuery.value === previous.full && previous.typed === typedQuery.value && inputType.startsWith('insert')
-  if (!justFilled) {
-    inline.value = null
-    typedQuery.value = searchQuery.value
-  }
-  listDismissed.value = false
-  updateCaret()
-  // 打的字正好是补全里接下来的字：补全留着，不等浏览记录重新查，免得一闪
-  const value = searchQuery.value
-  if (
-    !justFilled &&
-    previous &&
-    inputType === 'insertText' &&
-    caretAtEnd.value &&
-    value.length > previous.typed.length &&
-    value.length < previous.full.length &&
-    previous.full.toLowerCase().startsWith(value.toLowerCase())
-  ) {
-    applyInline(value, { text: previous.full, url: previous.url })
-  }
-
-  // 粘贴进来的文字里有链接就记下；之后再打字就不算了
-  pastedInput.value = inputType === 'insertFromPaste' || inputType === 'insertFromDrop'
-  if (inputType === 'insertFromPaste' || inputType === 'insertFromDrop') {
-    pastedLink.value = findLinkInText(typedQuery.value)
-  } else if (pastedLink.value && !findLinkInText(searchQuery.value)) {
-    pastedLink.value = null
-  } else if (inputType.startsWith('insert')) {
-    pastedLink.value = null
-  }
-
-  // 关键词后面打了空格
-  if (
-    !uiStore.siteSearchContext &&
-    inputType === 'insertText' &&
-    (inputEvent.data === ' ' || inputEvent.data === '　')
-  ) {
-    const m = /^(\S+)[ 　]$/.exec(searchQuery.value)
-    if (m && keywordBySpace(m[1])) enterKeyword(m[1])
-  }
-}
-
-const onCompositionEnd = () => {
-  composing.value = false
-  updateCaret()
-  maybeInline()
-}
-
 // 设置里打开了“光标进搜索框”，并且这一页是换过来的新标签页：直接把光标放进来
 onMounted(() => {
   if (focusRequested()) searchInputRef.value?.focus({ preventScroll: true })
 })
-
-const onFocus = () => {
-  focused.value = true
-  listDismissed.value = false
-  updateCaret()
-}
 
 // 按住推荐行（可能要拖走）时输入框会失焦，这段时间列表照常显示，松手后把焦点和选区还回去
 let held: { start: number | null; end: number | null } | null = null
@@ -872,23 +235,11 @@ const releaseFocus = (dropped: boolean) => {
     if (sel.start !== null && sel.end !== null) el.setSelectionRange(sel.start, sel.end)
   }, 0)
 }
-
-// 点一下空搜索框：像地址栏一样列出空框时的推荐
-const onInputPress = (event: MouseEvent) => {
-  if (event.button !== 0 || searchQuery.value || uiStore.siteSearchContext) return
-  zeroOpen.value = true
-  listDismissed.value = false
-}
-
 const onBlur = () => {
-  if (held) return
-  zeroOpen.value = false
-  commitPreview()
-  focused.value = false
-  qrOpen.value = false
+  if (!held) box.onBlur()
 }
 
-// 进入站内搜索时清空输入框；之后再加标签时你打的字留着（用 Tab 加的那次例外，在那边清掉）
+// --- 站内搜索标签 ---
 // 标签变了就重新量标签那一排的宽度，输入框的文字从它右边开始
 const measureChips = async () => {
   await nextTick()
@@ -905,17 +256,7 @@ const measureChips = async () => {
   }
   chipPadding.value = right ? right + 22 : 22
 }
-watch(
-  () => uiStore.siteSearches.length,
-  (count, before) => {
-    if (count > 0 && !before) {
-      searchQuery.value = ''
-      pastedLink.value = null
-    }
-    void measureChips()
-    dismissed.value = false
-  },
-)
+watch(() => uiStore.siteSearches.length, measureChips)
 watch(
   () => uiStore.siteSearchPing,
   () => {
@@ -988,229 +329,10 @@ const handleDrop = (event: DragEvent) => {
   if (types.includes('Files')) return
   event.preventDefault()
   const link = (dt.getData('text/uri-list') || '').split(/\r?\n/).find((line) => line && !line.startsWith('#'))
-  const text = (link ?? dt.getData('text/plain')).trim()
-  const input = searchInputRef.value
-  if (!text || !input) return
-  input.focus({ preventScroll: true })
-  input.value = text
-  // 走一遍正常输入的处理，和拖进输入框里一样（会记下拖进来的链接）
-  input.dispatchEvent(new InputEvent('input', { bubbles: true, inputType: 'insertFromDrop', data: text }))
-}
-
-const handleKeydown = (event: KeyboardEvent) => {
-  // 输入法组字中的按键交给输入法
-  if (event.isComposing || composing.value || event.keyCode === 229) return
-  const plain = !event.ctrlKey && !event.metaKey && !event.altKey
-  const current = smart.value
-  const rows = allRows.value
-
-  // 推荐列表的方向键、Tab、Shift+Delete
-  if (listVisible.value && plain) {
-    if (event.key === 'ArrowDown' || (event.key === 'Tab' && !event.shiftKey && previewing.value)) {
-      event.preventDefault()
-      select(selected.value + 1 >= rows.length ? -1 : selected.value + 1)
-      return
-    }
-    if (event.key === 'ArrowUp' || (event.key === 'Tab' && event.shiftKey && previewing.value)) {
-      event.preventDefault()
-      select(selected.value < 0 ? rows.length - 1 : selected.value - 1)
-      return
-    }
-    if (event.key === 'Delete' && event.shiftKey && previewing.value) {
-      const row = rows[selected.value]
-      if (row?.kind === 'url' && (row.inHistory || row.picked)) {
-        event.preventDefault()
-        removeRow(row)
-      }
-      return
-    }
-  }
-  if (previewing.value && ['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) commitPreview()
-
-  switch (event.key) {
-    case 'Enter': {
-      event.preventDefault()
-      // Ctrl+回车：和地址栏一样补上 www. 和 .com
-      if (event.ctrlKey && !event.altKey && !event.metaKey && !uiStore.siteSearchContext) {
-        const typed = inlineActive.value && inline.value ? inline.value.typed : searchQuery.value
-        const url = urlWithTld(typed)
-        if (url) {
-          go(url, event.shiftKey)
-          return
-        }
-      }
-      // Alt+回车（Mac 上 ⌘+回车）：在新标签页打开
-      const newTab = event.altKey || event.metaKey
-      if (previewing.value) {
-        const row = rows[selected.value]
-        if (row) activateRow(row, newTab || event.shiftKey, newTab)
-        return
-      }
-      if (inlineActive.value && inline.value) {
-        suggestions.remember(inline.value.typed, inline.value.url)
-        go(inline.value.url, newTab)
-        return
-      }
-      // 编号直达；Shift+回车照常搜索
-      if (sureJump.value && !event.shiftKey) {
-        activateRow({ kind: 'jump', key: '', url: sureJump.value.url, label: '', target: '' }, newTab, newTab)
-        return
-      }
-      if (event.shiftKey && jump.value) {
-        performSearch({ ignoreLink: true, newTab })
-        return
-      }
-      // 输入框空着时回车打开刚复制的链接
-      if (!event.shiftKey && clipVisible.value) {
-        openClipLink(newTab)
-        return
-      }
-      if (event.shiftKey && current?.kind === 'link') {
-        performSearch({ ignoreLink: true, newTab })
-        return
-      }
-      performSearch({ newTab })
-      return
-    }
-    case 'Tab': {
-      if (!plain || event.shiftKey) return
-      const action = smartTab(current)
-      if (action === 'pass') return
-      if (action) {
-        event.preventDefault()
-        runSmart(action)
-        return
-      }
-      if (!uiStore.siteSearchContext && enterKeyword(searchQuery.value.trim())) {
-        event.preventDefault()
-        return
-      }
-      if (extraSite.value) {
-        event.preventDefault()
-        const { name, urlTemplate, origin } = extraSite.value
-        if (uiStore.activateSiteSearch({ name, urlTemplate, origin })) searchQuery.value = ''
-        return
-      }
-      if (completion.value?.site) {
-        event.preventDefault()
-        const site = completion.value.site
-        uiStore.activateSiteSearch({ name: site.name, urlTemplate: site.urlTemplate })
-        return
-      }
-      if (qrTarget.value && !activeShortcut.value) {
-        event.preventDefault()
-        qrOpen.value = !qrOpen.value
-      }
-      return
-    }
-    case 'ArrowRight':
-      if (ghostRest.value && plain && !event.shiftKey) {
-        if (activeShortcut.value) {
-          event.preventDefault()
-          searchQuery.value = activeShortcut.value.name
-        }
-      }
-      return
-    case 'Backspace':
-    case 'Delete':
-      if (ghostRest.value) {
-        // 第一下只收起补全
-        event.preventDefault()
-        dismissed.value = true
-        return
-      }
-      if (event.key === 'Backspace' && searchQuery.value === '' && uiStore.siteSearchContext) {
-        // 去掉最后一个标签；从关键词进来的，把关键词还给输入框
-        event.preventDefault()
-        const removed = uiStore.popSiteSearch()
-        if (removed?.origin) searchQuery.value = removed.origin
-      }
-      return
-    case 'Escape':
-      // 先还原：预览的推荐 → 你打的字，补出来的字 → 去掉；再按一下清空
-      if (previewing.value) restoreTyped()
-      else if (inlineActive.value && inlineUntouched()) dropInline()
-      else if (qrOpen.value) qrOpen.value = false
-      else if (ghostRest.value) dismissed.value = true
-      else if (uiStore.siteSearchContext) uiStore.clearSiteSearch()
-      else if (searchQuery.value) searchQuery.value = ''
-      else searchInputRef.value?.blur()
-      return
-    case 'ArrowDown':
-      if (plain && !searchQuery.value && !uiStore.siteSearchContext) {
-        event.preventDefault()
-        emit('focus-grid')
-      }
-      return
-  }
-}
-
-const copyText = (value: string, message?: string) => {
-  navigator.clipboard
-    ?.writeText(value)
-    .then(() => toastStore.show(message ?? `已复制 ${value.length > 60 ? value.slice(0, 59) + '…' : value}`, { duration: 2500 }))
-    .catch(() => toastStore.show(`结果是 ${value}，没能写入剪贴板`))
-}
-
-const performSearch = (options: { ignoreLink?: boolean; newTab?: boolean } = {}) => {
-  const newTab = !!options.newTab
-  if (searchQuery.value.trim() === '') return
-
-  // 站内搜索模式
-  if (uiStore.siteSearches.length > 1) {
-    const urls = siteUrls(searchQuery.value.trim())
-    if (!newTab) {
-      searchQuery.value = ''
-      uiStore.clearSiteSearch()
-    }
-    void openSearchTabs(urls, { inPlace: !newTab, foreground: true })
-    return
-  }
-  if (uiStore.siteSearchContext) {
-    const url = uiStore.siteSearchContext.urlTemplate.replace('{query}', encodeURIComponent(searchQuery.value.trim()))
-    if (newTab) return openInNewTab(url, true)
-    searchQuery.value = ''
-    uiStore.clearSiteSearch()
-    window.location.href = url
-    return
-  }
-
-  // 颜色、算式、写了目标单位的换算等：复制结果，输入框保持不变；粘贴的文字里有链接：打开链接
-  const action = smartEnter(smart.value, { color: colorIndex.value, char: charIndex.value }, options.ignoreLink)
-  if (action) {
-    runSmart(action, newTab)
-    return
-  }
-
-  // 补全命中了快捷方式：直接打开
-  if (activeShortcut.value) {
-    const shortcut = activeShortcut.value
-    if (newTab) return openInNewTab(shortcut.url, true)
-    uiStore.setActiveShortcut(shortcut.id)
-    searchQuery.value = ''
-    window.location.href = shortcut.url
-    return
-  }
-
-  // 补进输入框的常去网址：直接打开
-  if (activeAutofill.value && !options.ignoreLink) {
-    suggestions.remember(inline.value?.typed ?? typedQuery.value, activeAutofill.value.url)
-    go(activeAutofill.value.url, newTab)
-    return
-  }
-
-  const query = searchQuery.value
-  const resolved: ResolvedInput = options.ignoreLink
-    ? { kind: 'search', query: query.trim() }
-    : resolveInput(query, { browserSchemes: true })
-  if (resolved.kind === 'url') {
-    if (!sensitive.value && /^https?:/i.test(resolved.url)) suggestions.remember(typedQuery.value, resolved.url)
-    go(resolved.url, newTab)
-    return
-  }
-  if (!resolved.query) return
-  if (!newTab) leavePage()
-  searchWeb(resolved.query, newTab)
+  const dropped = (link ?? dt.getData('text/plain')).trim()
+  if (!dropped) return
+  searchInputRef.value?.focus({ preventScroll: true })
+  box.dropText(dropped)
 }
 
 defineExpose({
@@ -1388,7 +510,7 @@ defineExpose({
   }
 }
 
-// 输入框右侧的按键提示
+// 剪贴板里正好是个网址：盖在占位文字的位置
 .clip-link {
   position: absolute;
   right: 112px;
@@ -1472,143 +594,6 @@ defineExpose({
 .clip-fade-enter-from,
 .clip-fade-leave-to {
   opacity: 0;
-}
-
-.search-hint {
-  position: absolute;
-  right: 112px;
-  top: 50%;
-  transform: translateY(-50%);
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  font-size: 12.5px;
-  font-weight: 500;
-  color: var(--text-secondary-color);
-  white-space: nowrap;
-  pointer-events: none;
-  opacity: 0;
-  transition: opacity 0.15s ease;
-
-  &.is-visible {
-    opacity: 1;
-  }
-
-  // 放不下时从左边截掉，右边的按键提示总留着
-  justify-content: flex-end;
-  overflow: clip;
-  overflow-clip-margin: 4px;
-
-  &.is-compact {
-    .hint-color-item:not(.is-selected):not(.hint-char-glyph),
-    .hint-zone-detail {
-      display: none;
-    }
-  }
-
-  > * {
-    flex-shrink: 0;
-  }
-
-  .hint-item {
-    display: flex;
-    align-items: center;
-    gap: 5px;
-  }
-
-  .hint-calc {
-    font-size: 16px;
-    font-weight: 600;
-    color: var(--text-primary-color);
-  }
-
-  // 时区一瞥
-  .hint-zone {
-    font-size: 14px;
-    color: var(--text-primary-color);
-
-    b {
-      font-size: 16px;
-      font-weight: 600;
-      font-variant-numeric: tabular-nums;
-      margin-left: 2px;
-    }
-  }
-
-  .hint-zone-detail {
-    margin-left: -4px;
-  }
-
-  // 颜色预览：色块 + 几种写法，选中的那种像按键一样有底
-  .hint-swatch {
-    width: 20px;
-    height: 20px;
-    border-radius: 50%;
-    background:
-      linear-gradient(var(--swatch), var(--swatch)),
-      repeating-conic-gradient(#ccc 0 25%, #fff 0 50%) 0 0 / 8px 8px;
-    box-shadow: inset 0 0 0 0.5px rgba(0, 0, 0, 0.2);
-    flex: none;
-  }
-
-  .hint-color-item {
-    height: 24px;
-    display: inline-flex;
-    align-items: center;
-    padding: 0 8px;
-    margin: 0 -4px;
-    border-radius: 8px;
-    font-size: 12.5px;
-    font-variant-numeric: tabular-nums;
-    color: var(--text-secondary-color);
-    transition:
-      background-color 0.15s ease,
-      color 0.15s ease;
-
-    &.is-selected {
-      color: var(--text-primary-color);
-      background: var(--search-suggestion-hover-bg-color);
-      box-shadow: inset 0 0 0 0.5px var(--search-border-color);
-    }
-  }
-
-  .hint-char-glyph {
-    font-size: 15px;
-    color: var(--text-primary-color);
-  }
-
-  .hint-char-name {
-    max-width: 220px;
-    display: inline-block;
-    line-height: 24px;
-    overflow: hidden;
-    white-space: nowrap;
-    text-overflow: ellipsis;
-  }
-
-  &.is-visible .hint-color-item {
-    pointer-events: auto;
-
-    &:hover {
-      color: var(--text-primary-color);
-    }
-  }
-
-  kbd {
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    min-width: 22px;
-    height: 20px;
-    padding: 0 6px;
-    border-radius: 6px;
-    border: 0.5px solid var(--search-border-color);
-    background: var(--search-suggestion-hover-bg-color);
-    font-family: var(--font-primary);
-    font-size: 11px;
-    font-weight: 600;
-    color: var(--text-primary-color);
-  }
 }
 
 // 粘贴的 JSON：和推荐列表同样的材质，等宽字体

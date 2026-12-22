@@ -320,8 +320,8 @@ export function useSuggestions(options: {
     if (!text) return emptyRows.value
     if (!anyOn.value) return []
     const list = [...candidates.value]
-    // 预先读好的常去网页也参与排序，打第一个字时列表里就有它们
-    for (const c of indexCandidates.value) if (c.typedCount || (c.visitCount ?? 0) >= 2) list.push(c)
+    // 预先读好的常去网页也参与排序，打第一个字时列表里就有它们（站内搜索只要联想词，不混进来）
+    if (!options.site.value) for (const c of indexCandidates.value) if (c.typedCount || (c.visitCount ?? 0) >= 2) list.push(c)
     // 补全的是网站首页而首页本身没去过时，也给它一行，回车和点这一行一样
     const fill = autofill.value
     if (fill && !list.some((c) => urlKey(c.url) === urlKey(fill.url))) {
