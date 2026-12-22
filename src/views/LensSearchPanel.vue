@@ -307,7 +307,8 @@ const isImageUrl = (url: string): boolean => {
     }
 }
 
-// 放图片的地方：和输入框同一种底色和描边，虚线
+// 放图片的地方：和输入框同一种底色，虚线；放进图片后换成输入框的实线描边。
+// 虚线用 control-border-color，深色下是亮的，不然在暗底上看不出能往里放
 .lens-drop {
     display: flex;
     flex-direction: column;
@@ -319,7 +320,7 @@ const isImageUrl = (url: string): boolean => {
     box-sizing: border-box;
     border-radius: 25px;
     corner-shape: superellipse(1.5);
-    outline: 1px dashed var(--input-border-color);
+    outline: 1px dashed var(--control-border-color);
     outline-offset: -1px;
     background-color: var(--input-bg-color);
     transition:
@@ -335,6 +336,10 @@ const isImageUrl = (url: string): boolean => {
     &.has-image {
         padding: 14px;
         outline-style: solid;
+
+        &:not(.is-over) {
+            outline-color: var(--input-border-color);
+        }
     }
 }
 

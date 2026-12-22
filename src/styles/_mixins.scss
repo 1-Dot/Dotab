@@ -41,7 +41,7 @@
   transition: outline-color 0.1s ease;
 
   &:focus {
-    // 聚焦时去掉输入框底色，露出所在面板：浅色变成纯白，深色比平时暗一点（和 Fluent 的输入框聚焦一样）
+    // 聚焦时去掉输入框底色，露出所在面板：浅色变成纯白，深色从凹下去的暗底亮回面板，两边都是变亮
     background-color: transparent;
     outline: 2px solid var(--accent-color);
     outline-offset: -2px;

@@ -1619,7 +1619,7 @@ label.btn {
     background: var(--accent-color);
     box-shadow:
       inset 0 0 0 5px var(--control-raised-bg-color),
-      0 0 0 1px var(--input-border-color),
+      0 0 0 1px var(--control-raised-border-color),
       var(--shadow-thumb);
     transition: box-shadow 0.12s ease;
   }
@@ -1627,14 +1627,14 @@ label.btn {
   &:hover::-webkit-slider-thumb {
     box-shadow:
       inset 0 0 0 4px var(--control-raised-bg-color),
-      0 0 0 1px var(--input-border-color),
+      0 0 0 1px var(--control-raised-border-color),
       var(--shadow-thumb);
   }
 
   &:active::-webkit-slider-thumb {
     box-shadow:
       inset 0 0 0 6px var(--control-raised-bg-color),
-      0 0 0 1px var(--input-border-color),
+      0 0 0 1px var(--control-raised-border-color),
       var(--shadow-thumb);
   }
 

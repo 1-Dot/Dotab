@@ -55,7 +55,8 @@ $search-suggestion-active-dark: rgba(255, 255, 255, 0.16);
 $light-button-primary-under: #00377a;
 $light-button-secondary-under: #cecece;
 $dark-button-primary-bg: #4cc2ff;
-$dark-button-secondary-bg: #3c4043;
+// 和其他深色灰一个色相，不偏青
+$dark-button-secondary-bg: #3d3e43;
 $dark-button-primary-under: color.scale($dark-button-primary-bg, $lightness: -35%);
 // 深色弹窗外框（按钮所在的底层）
 $dark-modal-frame: #1e1f22;
@@ -93,10 +94,16 @@ $_theme-color-tokens: (
     button-secondary-under: $light-button-secondary-under,
     input-border-color: #cdcdcd,
     input-bg-color: #fafafb,
+    // 不是文本框的浅底和细描边：开关轨道、识图放图区的虚线
+    control-border-color: #cdcdcd,
+    control-bg-color: #fafafb,
+    select-bg-color: #fafafb,
+    select-under-color: transparent,
     accent-color: #0067c0,
     modal-body-border-color: #e5e5e5,
     greeting-avatar-ring-color: rgba(0, 0, 0, 0.08),
     control-raised-bg-color: #ffffff,
+    control-raised-border-color: #cdcdcd,
     danger-color: #c42b1c,
     shadow-contact: 0px 1px 4px 0px rgba(0, 0, 0, 0.12),
     shadow-ambient: 0px 4px 16px 0px rgba(39, 49, 74, 0.1),
@@ -136,18 +143,26 @@ $_theme-color-tokens: (
     button-primary-active-bg-color: color.mix($dark-button-primary-bg, $dark-modal-frame, 80%),
     button-secondary-bg-color: $dark-button-secondary-bg,
     // 悬停稍亮一点，按下往外框靠、变暗（浅色是逐级变暗，Fluent 深色按下也变暗）
-    button-secondary-hover-bg-color: #44474b,
-    button-secondary-active-bg-color: #323437,
+    button-secondary-hover-bg-color: #45464b,
+    button-secondary-active-bg-color: #333438,
     button-secondary-text-color: #e8eaed,
     button-primary-under: $dark-button-primary-under,
     button-secondary-under: $dark-button-secondary-under,
-    input-border-color: rgba(255, 255, 255, 0.14),
-    input-bg-color: #35363a,
+    // 能填的凹下去：底色比面板暗，和按钮同一圈黑边
+    input-border-color: $dark-button-secondary-under,
+    input-bg-color: #222326,
+    control-border-color: rgba(255, 255, 255, 0.14),
+    control-bg-color: #35363a,
+    // 下拉框是按的，跟按钮一样凸起来：同样的底色、黑边和 2px 底边
+    select-bg-color: $dark-button-secondary-bg,
+    select-under-color: $dark-button-secondary-under,
     accent-color: $dark-button-primary-bg,
     modal-body-border-color: rgba(255, 255, 255, 0.08),
     greeting-avatar-ring-color: rgba(255, 255, 255, 0.1),
     // 分段控件的选中块、滑块圆钮：比轨道亮，是凸起的（接近 Fluent 深色控件实色 #454545）
     control-raised-bg-color: #45464a,
+    // 凸起的控件（下拉框、滑块圆钮）和按钮同一圈黑边
+    control-raised-border-color: $dark-button-secondary-under,
     // Fluent 深色的 Critical 文字色
     danger-color: #ff99a4,
     // 深色底上阴影要浓一倍才看得出来（Fluent 2 深色阴影约为浅色两倍），也不用偏蓝

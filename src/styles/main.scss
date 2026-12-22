@@ -19,7 +19,7 @@ textarea {
 }
 
 // 设置里的勾选：整行和右键菜单的选项一样，悬停浅底、按下微缩；
-// 方框是输入框的浅底细描边，勾上后填强调色，Fluent 的对勾从左往右画出来
+// 方框是浅底细描边，勾上后填强调色，Fluent 的对勾从左往右画出来
 .check-row {
   position: relative;
   display: flex;
@@ -68,8 +68,8 @@ textarea {
   height: 20px;
   border-radius: 7px;
   corner-shape: superellipse(1.5);
-  background-color: var(--input-bg-color);
-  outline: 1px solid var(--input-border-color);
+  background-color: var(--control-bg-color);
+  outline: 1px solid var(--control-border-color);
   outline-offset: -1px;
   color: var(--button-primary-text-color);
   transition:
@@ -175,7 +175,7 @@ textarea {
   height: 20px;
   box-sizing: border-box;
   border-radius: 10px;
-  background-color: var(--input-bg-color);
+  background-color: var(--control-bg-color);
   outline: 1px solid var(--switch-stroke);
   outline-offset: -1px;
   transition:

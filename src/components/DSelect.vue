@@ -165,7 +165,8 @@ onBeforeUnmount(() => {
   min-width: 0;
 }
 
-// 和输入框一样：浅底、细描边、超椭圆圆角，聚焦时描边变成强调色
+// 超椭圆圆角、细描边，聚焦时描边变成强调色。浅色和输入框同色；
+// 深色跟次要按钮一样凸起来，底边连描边共 2px
 .d-select-button {
   display: flex;
   align-items: center;
@@ -174,11 +175,12 @@ onBeforeUnmount(() => {
   height: 36px;
   padding: 0 10px 0 13px;
   border: 0;
-  outline: 1px solid var(--input-border-color);
+  outline: 1px solid var(--control-raised-border-color);
   outline-offset: -1px;
   border-radius: 15px;
   corner-shape: superellipse(1.5);
-  background-color: var(--input-bg-color);
+  background-color: var(--select-bg-color);
+  box-shadow: inset 0 -2px 0 var(--select-under-color);
   color: var(--text-primary-color);
   font-family: inherit;
   font-size: 13px;
@@ -194,6 +196,7 @@ onBeforeUnmount(() => {
   }
 
   &:active {
+    box-shadow: none;
     transform: scale(0.97);
   }
 
