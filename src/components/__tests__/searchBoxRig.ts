@@ -5,7 +5,7 @@ import { beforeAll, vi } from 'vitest'
 import { createApp, h, nextTick, type App, type Component } from 'vue'
 
 export interface RigOptions {
-  shortcuts?: { id: string; name: string; url: string }[]
+  shortcuts?: { id: string; name: string; url: string; search?: string }[]
   history?: { url: string; title?: string; visitCount?: number; typedCount?: number }[]
   bookmarks?: { url: string; title: string }[]
   tabs?: { id: number; windowId: number; url: string; title: string }[]

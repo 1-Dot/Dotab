@@ -1,11 +1,13 @@
 /// <reference lib="dom.iterable" />
-// 子页面对话框：拖每行左边的点换顺序，保存后才存下。一行 55 高，对话框里一次看得见 300
+// 子页面对话框：拖每行左边的点换顺序、最上面一行改搜索网址，都是保存后才存下。
+// 一行 55 高，对话框里一次看得见 300
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createApp, nextTick, type App as VueApp } from 'vue'
 import { createPinia, setActivePinia } from 'pinia'
 import SubLinksModal from '../SubLinksModal.vue'
 import { useShortcutsStore } from '../../stores/shortcuts'
 import { useUiStore } from '../../stores/ui'
+import { useToastStore } from '../../stores/toast'
 import { subLinksOf } from '../../data/subLinks'
 
 const ROW = 55
@@ -60,7 +62,9 @@ beforeEach(() => {
   app = createApp(SubLinksModal)
   app.use(pinia)
 })
-afterEach(() => {
+afterEach(async () => {
+  // 松手后会拦掉紧跟着的一次 click，过一拍才撤；等它撤了再跑下一个
+  await new Promise((resolve) => setTimeout(resolve))
   app.unmount()
   vi.restoreAllMocks()
   vi.unstubAllGlobals()
@@ -124,5 +128,72 @@ describe('子页面对话框里换顺序', () => {
     await settle()
     expect(document.querySelectorAll('.grip')).toHaveLength(7)
     expect(document.querySelector('.hint')!.textContent).toContain('菜单只列前 6 个')
+  })
+})
+
+describe('子页面对话框里的搜索', () => {
+  const input = () => document.querySelector<HTMLInputElement>('.search-row input')!
+  const button = () => document.querySelector<HTMLButtonElement>('.search-row button')!
+  const type = async (text: string) => {
+    input().value = text
+    input().dispatchEvent(new Event('input'))
+    await settle()
+  }
+  const save = async () => {
+    document.querySelector('form')!.dispatchEvent(new Event('submit', { cancelable: true }))
+    await settle()
+  }
+  const openFor = async (url: string, search?: string) => {
+    useShortcutsStore().shortcuts = [{ id: 'x', name: 'X', url, ...(search !== undefined && { search }) }]
+    useUiStore().subLinksShortcutId = 'x'
+    app.mount('#app')
+    await settle()
+  }
+  const stored = () => useShortcutsStore().shortcuts[0]
+
+  it('内置的填在里面；不动就保存，什么都不多存', async () => {
+    await openFor('https://github.com')
+    expect(input().value).toBe('https://github.com/search?q=%s')
+    await save()
+    expect(stored()).toEqual({ id: 'x', name: 'X', url: 'https://github.com' })
+  })
+
+  it('改了就存改过的；清空是不要，再点一下填回内置的', async () => {
+    await openFor('https://github.com')
+    await type('https://github.com/search?type=code&q=%s')
+    await save()
+    expect(stored().search).toBe('https://github.com/search?type=code&q={query}')
+    expect(button().title).toBe('不要搜索')
+    button().click()
+    await settle()
+    expect([input().value, button().title]).toEqual(['', '恢复默认的搜索'])
+    await save()
+    expect(stored().search).toBe('')
+    button().click()
+    await settle()
+    expect(input().value).toBe('https://github.com/search?q=%s')
+    await save()
+    expect('search' in stored()).toBe(false)
+  })
+
+  it('没有内置的网站能加；网址不对就提示，不关也不存', async () => {
+    await openFor('https://blog.example.dev')
+    expect([input().value, button().classList.contains('is-hidden')]).toEqual(['', true])
+    await type('https://blog.example.dev/?s=vue')
+    await save()
+    expect(useToastStore().current?.message).toContain('%s')
+    expect('search' in stored()).toBe(false)
+    await type('blog.example.dev/?s=%s')
+    await save()
+    expect(stored().search).toBe('https://blog.example.dev/?s={query}')
+  })
+
+  it('打开时显示存过的，关掉的是空的', async () => {
+    await openFor('https://github.com', '')
+    expect([input().value, input().placeholder]).toEqual(['', '不要搜索'])
+    useShortcutsStore().shortcuts = [{ id: 'y', name: 'Y', url: 'https://a.com', search: 'https://a.com/?s={query}' }]
+    useUiStore().subLinksShortcutId = 'y'
+    await settle()
+    expect(input().value).toBe('https://a.com/?s=%s')
   })
 })

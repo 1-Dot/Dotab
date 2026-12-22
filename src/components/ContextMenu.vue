@@ -60,7 +60,7 @@ import FluentIcon from './FluentIcon.vue'
 import SubLinkIcon from './SubLinkIcon.vue'
 import { computed, reactive, ref, shallowRef, watch } from 'vue'
 import type { Shortcut } from '../stores/shortcuts'
-import { findSiteSearchPattern } from '../data/siteSearch'
+import { siteSearchOf } from '../data/siteSearch'
 import { SUB_LINK_MENU_LIMIT, subLinksOf, type SubLink } from '../data/subLinks'
 import { subLinkIcon } from '../data/subLinkIcons'
 import { useUnreadBadges } from '../composables/useUnreadBadges'
@@ -114,10 +114,7 @@ const sort = useListSort({
   onLeave: (event, index) => emit('dragLink', event, subLinks.value[index]),
 })
 
-const isSearchable = computed(() => {
-  if (!props.shortcut) return false
-  return !!findSiteSearchPattern(props.shortcut.url)
-})
+const isSearchable = computed(() => !!props.shortcut && !!siteSearchOf(props.shortcut))
 
 // 开着的标签页：右键那一刻有哪几页就列哪几页，菜单开着时不跟着增减，免得要点的那一项在鼠标下挪走。
 // 只有在菜单里用中键关掉的才从列表里收走，下一页补到鼠标下，能接着关

@@ -3,8 +3,28 @@
     <form @submit.prevent="handleSubmit">
       <div ref="bodyRef" class="modal-body">
         <h2>子页面</h2>
-        <p class="hint">右键“{{ shortcut?.name }}”时可以直接打开这些页面，按住 Ctrl 点击在新标签页打开。点名称前的图标可以换一个，拖左边的点换顺序<template
+        <p class="hint">右键“{{ shortcut?.name }}”时可以直接打开这些页面，按住 Ctrl 点击在新标签页打开。最上面是菜单里的搜索，%s 是搜的词。点名称前的图标可以换一个，拖左边的点换顺序<template
             v-if="rows.length > SUB_LINK_MENU_LIMIT">，菜单只列前 {{ SUB_LINK_MENU_LIMIT }} 个</template>。</p>
+
+        <!-- 和菜单里一样，搜索在子页面上面。清空就是不要；内置过的清空以后能一键填回来 -->
+        <div class="search-row">
+          <div class="form-group name-group search-label no-select">
+            <FluentIcon name="search" :size="20" class="input-icon" />搜索
+          </div>
+          <div class="form-group url-group">
+            <input v-model="search" type="text" class="input-field" :placeholder="builtInSearch ? '不要搜索' : 'https://…/search?q=%s'"
+              aria-label="搜索网址" />
+            <FluentIcon name="link" :size="20" class="input-icon" />
+          </div>
+          <button v-if="search.trim() || !builtInSearch" type="button" class="btn btn--secondary circle-button"
+            :class="{ 'is-hidden': !search.trim() }" aria-label="不要搜索" title="不要搜索" @click="search = ''">
+            <FluentIcon name="dismiss" :size="20" />
+          </button>
+          <button v-else type="button" class="btn btn--secondary circle-button" aria-label="恢复默认的搜索" title="恢复默认的搜索"
+            @click="search = builtInSearch">
+            <FluentIcon name="arrow_clockwise" :size="20" />
+          </button>
+        </div>
 
         <TransitionGroup name="row" tag="div" class="rows" :class="{ 'is-sorting-list': sort.sorting.value }">
           <div v-for="(row, index) in rows" :key="row.key" class="row" :class="sort.rowClass(index)" :style="sort.rowStyle(index)">
@@ -75,6 +95,7 @@ import { computed, nextTick, ref, watch } from 'vue'
 import { moveItem, useShortcutsStore } from '../stores/shortcuts'
 import { useUiStore } from '../stores/ui'
 import { useToastStore } from '../stores/toast'
+import { findSiteSearchPattern, readSearchInput, showTemplate } from '../data/siteSearch'
 import { presetSubLinks, sameLinks, SUB_LINK_MENU_LIMIT, subLinkName, subLinksOf, type SubLink } from '../data/subLinks'
 import { useListSort } from '../composables/useListSort'
 import { resolveInput } from '../utils/url'
@@ -110,6 +131,13 @@ const shortcut = computed(
 )
 const presets = computed(() => (shortcut.value ? presetSubLinks(shortcut.value.url) : []))
 
+// --- 搜索 ---
+const search = ref('')
+const builtInSearch = computed(() => {
+  const site = shortcut.value && findSiteSearchPattern(shortcut.value.url)
+  return site ? showTemplate(site.urlTemplate) : ''
+})
+
 const toRows = (links: SubLink[]): Row[] => links.map((l) => ({ ...l, key: nextKey++ }))
 
 // --- 常去的页面 ---
@@ -131,6 +159,8 @@ watch(
   () => uiStore.subLinksShortcutId,
   () => {
     rows.value = shortcut.value ? toRows(subLinksOf(shortcut.value)) : []
+    const own = shortcut.value?.search
+    search.value = own === undefined ? builtInSearch.value : showTemplate(own)
     void loadSuggestions()
   },
   { immediate: true },
@@ -197,6 +227,11 @@ const handleSubmit = async () => {
     emit('close')
     return
   }
+  const searchInput = readSearchInput(search.value, target.url)
+  if (!searchInput.ok) {
+    toastStore.show(searchInput.error)
+    return
+  }
   const links = cleaned()
   const bad = links.find((link) => !/^https?:\/\//i.test(link.url))
   if (bad) {
@@ -204,9 +239,10 @@ const handleSubmit = async () => {
     return
   }
   // 和预设一样就不单独存，以后预设更新了也能跟着更新
-  const saved = await shortcutsStore.setSubLinks(
+  const saved = await shortcutsStore.setMenu(
     target.id,
     sameLinks(links, presets.value) ? undefined : links,
+    searchInput.search,
   )
   if (saved) emit('close')
 }
@@ -249,6 +285,28 @@ const handleSubmit = async () => {
 
   .rows {
     position: relative;
+  }
+
+  // 列和下面的子页面对齐，左边是字，不是输入框
+  .search-row {
+    display: flex;
+    align-items: center;
+    gap: 9px;
+    margin-bottom: 12px;
+  }
+
+  .search-label {
+    display: flex;
+    align-items: center;
+    box-sizing: border-box;
+    padding-left: 42px;
+    font-size: 14px;
+    color: var(--text-primary-color);
+  }
+
+  // 没有搜索可清时留着位置，打字时输入框不变宽
+  .is-hidden {
+    visibility: hidden;
   }
 
   .row {

@@ -1,7 +1,7 @@
 import { computed, nextTick, onUnmounted, reactive, shallowRef, watch, type Ref } from 'vue'
 import { moveItem, useShortcutsStore, type Shortcut } from '../stores/shortcuts'
 import { useUiStore } from '../stores/ui'
-import { findSiteSearchPattern } from '../data/siteSearch'
+import { siteSearchOf } from '../data/siteSearch'
 import type { SubLink } from '../data/subLinks'
 import { canTakeIn, pageLinkName, pageRelation } from '../model/siteMatch'
 import { shortcutFromSubLink } from '../model/subLinkMoves'
@@ -534,7 +534,7 @@ export function useShortcutReorder(gridRef: Ref<HTMLElement | null>, menu?: Menu
     }
     if (drag.overSearch) {
       const shortcut = draggedShortcut.value
-      const matched = shortcut ? findSiteSearchPattern(shortcut.url) : null
+      const matched = shortcut ? siteSearchOf(shortcut) : null
       // 加上了（或者本来就有）：副本就地形变成那个标签；满了或这个站不能站内搜索：照常飞回格子
       if (matched && uiStore.activateSiteSearch({ name: matched.name, urlTemplate: matched.urlTemplate })) {
         drag.order = null

@@ -5,6 +5,7 @@
 // 组件把输入框的事件交进来，把这里的结果画出来；输入框的读写都走 port，所以不挂组件也能跑。
 import { computed, shallowRef, watch, type Ref } from 'vue'
 import { findKeyword, keywordBySpace } from '../data/keywords'
+import { fillTemplate, preferCustomSearch } from '../data/siteSearch'
 import {
   activeFill,
   blurBox,
@@ -102,11 +103,17 @@ export function useSearchBox({ port, clip, focusGrid }: SearchBoxOptions) {
     state.value.focused && !state.value.dismissed && caretAtEnd(state.value) ? (completion.value?.rest ?? '') : '',
   )
 
+  // 关键词对应的站；它的快捷方式改过搜索网址的，跟着用改过的
+  const siteOfKeyword = (word: string) => {
+    const site = findKeyword(word)
+    return site && preferCustomSearch(site, shortcuts.shortcuts)
+  }
+
   // 打的正好是关键词（yt、b）：没有标签时空格或 Tab 进那个站
   const keywordSite = computed<SiteTag | null>(() => {
     if (!editing.value || inSite.value) return null
     const origin = text.value.trim()
-    const site = findKeyword(origin)
+    const site = siteOfKeyword(origin)
     return site && { name: site.name, urlTemplate: site.urlTemplate, origin }
   })
   // 已经有标签时再加一个：打关键词或名字，只在 Tab 时加，空格照常打字
@@ -114,7 +121,7 @@ export function useSearchBox({ port, clip, focusGrid }: SearchBoxOptions) {
     if (!editing.value || !inSite.value || sites.value.length >= MAX_SITE_SEARCH) return null
     const word = text.value
     if (!word || word !== word.trim()) return null
-    const keyword = findKeyword(word)
+    const keyword = siteOfKeyword(word)
     const found = keyword ?? findCompletion(word, shortcuts.shortcuts)?.site
     if (!found || sites.value.some((s) => s.urlTemplate === found.urlTemplate)) return null
     return { name: found.name, urlTemplate: found.urlTemplate, origin: keyword ? word : undefined }
@@ -261,7 +268,7 @@ export function useSearchBox({ port, clip, focusGrid }: SearchBoxOptions) {
 
   // 在标签的站里搜：几个标签就各开一个标签页
   const searchSites = (query: string, newTab: boolean, foreground: boolean) => {
-    const urls = sites.value.map((site) => site.urlTemplate.replace('{query}', encodeURIComponent(query)))
+    const urls = sites.value.map((site) => fillTemplate(site.urlTemplate, query))
     if (urls.length === 1) return newTab ? openInNewTab(urls[0], foreground) : leave(urls[0])
     if (!newTab) {
       clear()

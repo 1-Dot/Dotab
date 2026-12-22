@@ -80,7 +80,7 @@ describe('回车：从上到下第一条说了算', () => {
 describe('Tab：从上到下第一条说了算', () => {
   const all: Partial<BoxView> = {
     text: 'yt', smart: { kind: 'calc', value: '7' }, keywordSite: site, extraSite: { ...site, name: '别的' },
-    completion: { shortcut: null, rest: '', site: { pattern: 'r', name: 'Reddit', urlTemplate: 'https://r/{query}' } }, qrTarget: 'https://a.com/',
+    completion: { shortcut: null, rest: '', site: { name: 'Reddit', urlTemplate: 'https://r/{query}' } }, qrTarget: 'https://a.com/',
   }
   it.each([
     ['智能提示', {}, { do: 'smart', action: { type: 'fill', text: '7' }, newTab: false }],

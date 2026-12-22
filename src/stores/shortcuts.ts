@@ -65,11 +65,19 @@ export const useShortcutsStore = defineStore('shortcuts', {
       return this.commit(next)
     },
     setSubLinks(id: string, subLinks: SubLink[] | undefined) {
+      return this.setMenu(id, subLinks, this.shortcuts.find((s) => s.id === id)?.search)
+    },
+    // 右键菜单里的子页面和搜索一起存；undefined 是用内置的
+    setMenu(id: string, subLinks: SubLink[] | undefined, search: string | undefined) {
       const index = this.shortcuts.findIndex((s) => s.id === id)
       if (index === -1) return Promise.resolve(false)
       const next = this.shortcuts.slice()
-      const { subLinks: _old, ...rest } = next[index]
-      next[index] = subLinks ? { ...rest, subLinks: subLinks.map((l) => ({ ...l })) } : rest
+      const { subLinks: _links, search: _search, ...rest } = next[index]
+      next[index] = {
+        ...rest,
+        ...(subLinks && { subLinks: subLinks.map((l) => ({ ...l })) }),
+        ...(search !== undefined && { search }),
+      }
       return this.commit(next)
     },
     // 只换图标，别的不动；undefined 是回到自动取的图标

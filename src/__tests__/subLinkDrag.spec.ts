@@ -773,3 +773,50 @@ describe('262 图片拖到图标上换图标', () => {
     expect(useToastStore().current!.message).toBe('这张图打不开，图标没换')
   })
 })
+
+describe('快捷方式自己的搜索网址', () => {
+  const CODE = 'https://github.com/search?type=code&q={query}'
+  const setSearch = async (id: string, search: string | undefined) => {
+    await useShortcutsStore().setMenu(id, undefined, search)
+    await settle()
+  }
+
+  it('菜单里的搜索用改过的，关掉的不列，没有内置的加上就有', async () => {
+    await setSearch('gh', CODE)
+    await openMenu('gh')
+    menuItem('搜索').click()
+    await settle()
+    expect(useUiStore().siteSearches).toEqual([{ name: 'GitHub', urlTemplate: CODE }])
+
+    await openMenu('a')
+    expect(menuItem('搜索')).toBeUndefined()
+    await setSearch('a', 'https://a.com/?s={query}')
+    await openMenu('a')
+    expect(menuItem('搜索')).toBeDefined()
+
+    await setSearch('yt', '')
+    await openMenu('yt')
+    expect(menuItem('搜索')).toBeUndefined()
+  })
+
+  it('图标拖到搜索框上变成的标签也用改过的，关掉的飞回去', async () => {
+    const box = document.createElement('div')
+    box.className = 'search-box-wrapper'
+    document.body.append(box)
+    const dropOnBox = async (id: string, n: number) => {
+      fire(el(id), 'pointerdown', iconCenter(n))
+      document.elementFromPoint = () => box
+      await move({ x: 300, y: 100 })
+      fire(window, 'pointerup', { x: 300, y: 100 })
+      await wait(600)
+      document.elementFromPoint = () => null
+    }
+    await setSearch('gh', CODE)
+    await dropOnBox('gh', 0)
+    expect(useUiStore().siteSearches.map((s) => s.urlTemplate)).toEqual([CODE])
+    await setSearch('yt', '')
+    await dropOnBox('yt', 1)
+    expect(useUiStore().siteSearches).toHaveLength(1)
+    expect(order()).toEqual(['gh', 'yt', 'repo', 'a', '+'])
+  })
+})

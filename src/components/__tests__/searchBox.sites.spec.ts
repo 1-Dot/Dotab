@@ -258,3 +258,41 @@ describe('从别处加标签（把快捷方式拖进来、右键菜单）', () =
     expect([box.chips, box.text, box.ghost]).toEqual([[], 'yo', 'uTube'])
   })
 })
+
+describe('快捷方式自己的搜索网址', () => {
+  const shortcuts = [
+    { id: 'gh', name: 'GitHub', url: 'https://github.com/', search: 'https://github.com/search?type=code&q={query}' },
+    { id: 'yt', name: 'YouTube', url: 'https://www.youtube.com/', search: '' },
+    { id: 'docs', name: 'Docs', url: 'https://docs.example.com/start', search: 'https://docs.example.com/find/{query}' },
+  ]
+
+  it('打名字按 Tab、打关键词按空格，搜的都是改过的网址', async () => {
+    await open({ shortcuts })
+    await box.type('doc')
+    await box.keys('Tab')
+    expect(box.chips).toEqual(['Docs'])
+    await box.type('a/b')
+    await box.keys('Enter')
+    expect(box.done()).toEqual(['打开 https://docs.example.com/find/a%2Fb'])
+    box.unmount()
+
+    await open({ shortcuts })
+    await box.type('gh ')
+    expect(box.chips).toEqual(['GitHub'])
+    await box.type('ref')
+    await box.keys('Enter')
+    expect(box.done()).toEqual(['打开 https://github.com/search?type=code&q=ref'])
+  })
+
+  it('关掉搜索的，打名字不再提示站内搜索；关键词照旧', async () => {
+    await open({ shortcuts })
+    await box.type('youtu')
+    expect(box.hint).not.toContain('搜索')
+    await box.keys('Tab')
+    expect(box.chips).toEqual([])
+    box.unmount()
+    await open({ shortcuts })
+    await box.type('yt ')
+    expect(box.chips).toEqual(['YouTube'])
+  })
+})

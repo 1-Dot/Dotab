@@ -23,6 +23,18 @@ describe('sync payload', () => {
     expect(payload.shortcuts[1].customFavicon).toBe('https://x.com/icon.png')
   })
 
+  it('每个快捷方式的搜索网址跟着同步，不对的当没设过', () => {
+    const list = [
+      { id: 'a', name: 'GitHub', url: 'https://github.com', search: 'https://github.com/search?type=code&q={query}' },
+      { id: 'b', name: 'X', url: 'https://x.com', search: '' },
+      { id: 'c', name: 'A', url: 'https://a.com', search: 'javascript:alert({query})' },
+      { id: 'd', name: 'B', url: 'https://b.com' },
+    ]
+    const remote = JSON.parse(JSON.stringify(buildPayload(settings, list)))
+    const { search: _bad, ...clean } = list[2]
+    expect(mergePayload(remote, settings, []).shortcuts).toEqual([list[0], list[1], clean, list[3]])
+  })
+
   it('keeps this computer images when merging', () => {
     const remote = buildPayload({ ...settings, accent: 'sakura' }, [
       { id: 'a', name: 'GitHub', url: 'https://github.com' },

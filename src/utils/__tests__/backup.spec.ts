@@ -4,7 +4,10 @@ import { parseSettings } from '../../stores/settings'
 
 describe('backup files', () => {
   const settings = parseSettings({ greetingMessage: 'Hi', themeMode: 'dark', accent: 'teal' })
-  const shortcuts = [{ id: 'a', name: 'A', url: 'https://a.com', customFavicon: 'data:image/png;base64,AA' }]
+  const shortcuts = [
+    { id: 'a', name: 'A', url: 'https://a.com', customFavicon: 'data:image/png;base64,AA', search: 'https://a.com/?s={query}' },
+    { id: 'b', name: 'B', url: 'https://github.com', search: '' },
+  ]
 
   it('round-trips settings and shortcuts', () => {
     const parsed = parseBackup(JSON.stringify(createBackup(settings, shortcuts)))

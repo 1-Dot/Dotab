@@ -1,11 +1,14 @@
-import { isKnownTld } from '../utils/url'
+import { isKnownTld, resolveInput } from '../utils/url'
 
-export interface SiteSearchPattern {
+export interface SiteSearch {
+    name: string
+    urlTemplate: string // 使用 {query} 作为查询占位符
+}
+
+export interface SiteSearchPattern extends SiteSearch {
     // 域名模式，按后缀匹配：'google.com' 匹配 google.com 和 www.google.com，不匹配 notgoogle.com。
     // 以 .* 结尾的模式不限顶级域名：'translate.google.*' 匹配 translate.google.com、translate.google.co.jp。
     pattern: string
-    name: string
-    urlTemplate: string // 使用 {query} 作为查询占位符
 }
 
 // 内置站内搜索模式
@@ -197,4 +200,67 @@ export function findSiteSearchPattern(url: string): SiteSearchPattern | null {
         }
     }
     return best
+}
+
+// --- 每个快捷方式自己的搜索 ---
+// 快捷方式的 search：没有这个字段时用上面内置的，空字符串表示不要搜索，否则是自己填的模板。
+// 存的模板和内置的一样用 {query}；给人看和填的时候写 %s，和 Chrome 自定义搜索引擎一样。
+
+const PLACEHOLDER = '{query}'
+
+export const fillTemplate = (template: string, query: string): string =>
+    template.split(PLACEHOLDER).join(encodeURIComponent(query))
+
+export const showTemplate = (template: string): string => template.split(PLACEHOLDER).join('%s')
+
+// 只认 http 和 https，搜的词只能出现在域名后面，免得一个词就换了网站
+const isTemplate = (template: string): boolean => {
+    const [head, ...rest] = template.split(PLACEHOLDER)
+    if (!rest.length || /\s/.test(template) || !/^https?:\/\/[^/?#]+[/?#]/i.test(head)) return false
+    try {
+        const url = new URL(fillTemplate(template, 'x'))
+        return !url.username && !url.password
+    } catch {
+        return false
+    }
+}
+
+// 存着的、同步来的、备份里的：不对的当作没设过
+export const parseSearch = (raw: unknown): string | undefined =>
+    typeof raw === 'string' && (raw === '' || isTemplate(raw)) ? raw : undefined
+
+export type SearchInput = { ok: true; search: string | undefined } | { ok: false; error: string }
+
+// 对话框里填的搜索网址变成要存的值。和内置的一样就不单独存，以后内置的更新了也能跟着更新
+export function readSearchInput(input: string, shortcutUrl: string): SearchInput {
+    const text = input.trim()
+    const builtIn = findSiteSearchPattern(shortcutUrl)
+    if (!text) return { ok: true, search: builtIn ? '' : undefined }
+    const template = text.split('%s').join(PLACEHOLDER)
+    if (!template.includes(PLACEHOLDER)) return { ok: false, error: '搜索网址里要有 %s，写在搜的词那个位置' }
+    // 没写 https 的也认，和子页面的网址一样；局域网地址补的是 http
+    const resolved = resolveInput(fillTemplate(template, 'x'))
+    const scheme = /^https?:\/\//i.test(template) || resolved.kind !== 'url' ? '' : (/^https?:\/\//i.exec(resolved.url)?.[0] ?? '')
+    if (!isTemplate(scheme + template)) return { ok: false, error: '搜索网址不对' }
+    return { ok: true, search: scheme + template === builtIn?.urlTemplate ? undefined : scheme + template }
+}
+
+interface Searchable {
+    name: string
+    url: string
+    search?: string
+}
+
+// 这个快捷方式能不能站内搜索、去哪搜。自己填的用快捷方式的名字，和内置的分得开
+export function siteSearchOf(shortcut: Searchable): SiteSearch | null {
+    if (shortcut.search === '') return null
+    const builtIn = findSiteSearchPattern(shortcut.url)
+    return shortcut.search ? { name: shortcut.name || builtIn?.name || '', urlTemplate: shortcut.search } : builtIn
+}
+
+// 没有经过快捷方式找到的内置网站（关键词 gh、打“知”）：它的快捷方式改过搜索网址的，跟着用改过的。
+// 关掉搜索的不影响这里，那只是图标菜单里不要
+export function preferCustomSearch(site: SiteSearchPattern, shortcuts: readonly Searchable[]): SiteSearch {
+    const custom = shortcuts.find((s) => s.search && findSiteSearchPattern(s.url) === site)
+    return custom ? (siteSearchOf(custom) ?? site) : site
 }

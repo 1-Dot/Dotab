@@ -87,7 +87,7 @@ import { useUiStore } from './stores/ui'
 import { useSettingsStore } from './stores/settings'
 import { useShortcutsStore, type Shortcut } from './stores/shortcuts'
 import { useToastStore } from './stores/toast'
-import { findSiteSearchPattern } from './data/siteSearch'
+import { siteSearchOf } from './data/siteSearch'
 import type { SubLink } from './data/subLinks'
 import type { OpenTab } from './utils/openTabMatch'
 import { reopenTab, switchToTab } from './utils/suggest/browser'
@@ -249,7 +249,7 @@ const handleOpenSubLink = (url: string, newTab: boolean) => {
 }
 
 const handleSearchShortcut = (shortcut: Shortcut) => {
-  const matched = findSiteSearchPattern(shortcut.url)
+  const matched = siteSearchOf(shortcut)
   if (matched) {
     uiStore.activateSiteSearch({ name: matched.name, urlTemplate: matched.urlTemplate })
   }

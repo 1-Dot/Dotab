@@ -34,6 +34,19 @@ describe('findCompletion', () => {
     expect(findCompletion('知', shortcuts)?.site?.name).toBe('知乎')
   })
 
+  it('跟着快捷方式自己的搜索网址走，关掉的不给站内搜索', () => {
+    const own = [
+      { ...shortcuts[0], search: 'https://github.com/search?type=code&q={query}' },
+      { ...shortcuts[1], search: '' },
+      { ...shortcuts[2], search: 'https://blog.example.dev/?s={query}' },
+      { id: '4', name: '问答', url: 'https://www.zhihu.com', search: 'https://www.zhihu.com/search?type=people&q={query}' },
+    ]
+    expect(findCompletion('git', own)?.site?.urlTemplate).toBe(own[0].search)
+    expect(findCompletion('bi', own)).toMatchObject({ shortcut: { id: '2' }, site: null })
+    expect(findCompletion('我', own)?.site).toEqual({ name: '我的博客', urlTemplate: own[2].search })
+    expect(findCompletion('知', own)).toMatchObject({ shortcut: null, site: { name: '问答', urlTemplate: own[3].search } })
+  })
+
   it('ignores sentences and unknown words', () => {
     expect(findCompletion('bi li', shortcuts)).toBeNull()
     expect(findCompletion('qqqqzz', shortcuts)).toBeNull()

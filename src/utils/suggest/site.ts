@@ -10,6 +10,7 @@
 //
 // 和普通联想一样不带 Cookie，网站拿不到你的账号，也就不会把你以前搜过的词混进来。
 import { engineById, engineOfResultsUrl, type EngineId } from '../../data/searchEngines'
+import { fillTemplate } from '../../data/siteSearch'
 import { fetchSuggestions, parseSuggestions, plainText, type EngineSuggestion } from './engine'
 
 export const BILI_SUGGEST_ORIGIN = 'https://s.search.bilibili.com/*'
@@ -22,7 +23,7 @@ export type SiteSuggestSource =
 
 const hostOf = (template: string): string | null => {
   try {
-    return new URL(template.replace('{query}', 'x')).hostname.toLowerCase()
+    return new URL(fillTemplate(template, 'x')).hostname.toLowerCase()
   } catch {
     return null
   }
@@ -39,7 +40,7 @@ export function siteSuggestSource(urlTemplate: string): SiteSuggestSource | null
   if (/^[a-z-]+\.wikipedia\.org$/.test(host) && host !== 'www.wikipedia.org') return { kind: 'wikipedia', host }
   if (endsWith(host, 'npmjs.com')) return { kind: 'npm' }
   // 模板本身是某个搜索引擎的结果页（Google、Bing、百度、DuckDuckGo……），用它自己的联想
-  const engine = engineOfResultsUrl(urlTemplate.replace('{query}', 'x'))
+  const engine = engineOfResultsUrl(fillTemplate(urlTemplate, 'x'))
   if (engine && engineById(engine).suggest) return { kind: 'engine', engine }
   return null
 }
