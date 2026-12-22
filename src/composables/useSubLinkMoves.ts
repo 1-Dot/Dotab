@@ -1,8 +1,8 @@
-import { SUB_LINK_MENU_LIMIT, subLinksOf, type SubLink } from '../data/subLinks'
+import { SUB_LINK_MENU_LIMIT, subLinksOf, subLinksToStore, type SubLink } from '../data/subLinks'
 import { addSubLink, insertByOrder, moveSubLink, revertMove, takeInShortcut, takeOutSubLink } from '../model/subLinkMoves'
 import { pageRelation } from '../model/siteMatch'
 import type { Shortcut } from '../model/shortcuts'
-import { useShortcutsStore } from '../stores/shortcuts'
+import { moveItem, useShortcutsStore } from '../stores/shortcuts'
 import { useToastStore } from '../stores/toast'
 import { findSameUrl } from '../utils/newShortcut'
 
@@ -70,6 +70,15 @@ export function useSubLinkMoves() {
     apply(next, [sourceId, targetId], `已把“${link.name}”挪到“${target.name}”的子页面里${note}`, note ? 8000 : undefined)
   }
 
+  // 子页面在菜单里换了位置，排到第 to 个。和拖着图标排序一样直接存，不出提示
+  const sortLink = (id: string, link: SubLink, to: number): Promise<boolean> => {
+    const shortcut = byId(id)
+    if (!shortcut) return Promise.resolve(false)
+    const links = subLinksOf(shortcut)
+    const from = links.findIndex((l) => l.url === link.url && l.name === link.name)
+    return shortcutsStore.setSubLinks(id, subLinksToStore(shortcut.url, moveItem(links, from, to)))
+  }
+
   // 开着的标签页变成快捷方式。网格里已经有这个网址时返回 false
   const addPage = (shortcut: Shortcut, order: string[]): boolean => {
     if (isHere(shortcut.url)) return false
@@ -86,5 +95,5 @@ export function useSubLinkMoves() {
     apply(next, [targetId], `已把“${link.name}”加成“${target.name}”的子页面${note}`, note ? 8000 : undefined)
   }
 
-  return { takeIn, takeOut, moveInto, addPage, addPageInto }
+  return { takeIn, takeOut, moveInto, sortLink, addPage, addPageInto }
 }

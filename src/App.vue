@@ -33,9 +33,9 @@
     </ModalDialog>
 
     <ContextMenu v-if="contextMenu.visible" :visible="contextMenu.visible" :x="contextMenu.x" :y="contextMenu.y"
-      :shortcut="contextMenu.shortcut" :flip-up="contextMenu.flipUp" :dragged-url="draggedLinkUrl" :dragged-tab-id="draggedTabId" @close="closeContextMenu" @edit="handleEditShortcut"
+      :shortcut="contextMenu.shortcut" :flip-up="contextMenu.flipUp" :dragged-tab-id="draggedTabId" @close="closeContextMenu" @edit="handleEditShortcut"
       @delete="handleDeleteShortcut" @search="handleSearchShortcut" @sub-links="handleSubLinks"
-      @open="handleOpenSubLink" @switch-tab="handleSwitchTab" @tab-closed="handleTabClosed" @drag-link="handleDragSubLink"
+      @open="handleOpenSubLink" @switch-tab="handleSwitchTab" @tab-closed="handleTabClosed" @drag-link="handleDragSubLink" @sort-link="handleSortSubLink"
       @drag-tab="handleDragTab" @add="handleBlankAdd"
       @settings="handleBlankSettings" />
 
@@ -51,9 +51,7 @@
         }" :style="{ width: `${ghost.width}px`, height: `${ghost.height}px`, transform: `translate3d(${ghost.x}px, ${ghost.y}px, 0)` }"
         aria-hidden="true" @transitionend="(event: TransitionEvent) => onGhostTransitionEnd(event, ghost)">
         <div class="drag-ghost-inner">
-          <div class="drag-ghost-tilt" :style="{ transform: `rotate(${ghost.tilt}deg)` }">
-            <ShortcutItem :shortcut="ghost.shortcut" tabindex="-1" />
-          </div>
+          <ShortcutItem :shortcut="ghost.shortcut" tabindex="-1" />
         </div>
       </div>
     </Teleport>
@@ -96,6 +94,7 @@ import { reopenTab, switchToTab } from './utils/suggest/browser'
 import { clipTitle } from './model/readLater'
 import { useContextMenu } from './composables/useContextMenu'
 import { useShortcutReorder, type DropHint } from './composables/useShortcutReorder'
+import { useSubLinkMoves } from './composables/useSubLinkMoves'
 import { useSync } from './composables/useSync'
 import { useModifierHint } from './composables/useModifierHint'
 import { usePageBackground } from './composables/usePageBackground'
@@ -171,6 +170,8 @@ const handleBlankSettings = () => {
   uiStore.openSettingsModal()
 }
 
+const { sortLink } = useSubLinkMoves()
+
 const gridRef = ref<HTMLElement | null>(null)
 const {
   drag,
@@ -178,18 +179,27 @@ const {
   landingIds,
   displayShortcuts,
   dropHintFor,
-  draggedLinkUrl,
   draggedTabId,
   onPointerDown,
-  onSubLinkPointerDown,
+  takeSubLinkOut,
   onOpenPagePointerDown,
   onDragStart,
   onGhostTransitionEnd,
 } = useShortcutReorder(gridRef, { visible: () => contextMenu.visible, close: closeContextMenu })
 
-// 254 从右键菜单里往外拖子页面
+// 254 子页面被拖出了右键菜单
 const handleDragSubLink = (event: PointerEvent, link: SubLink) => {
-  if (contextMenu.shortcut) onSubLinkPointerDown(event, contextMenu.shortcut, link)
+  if (contextMenu.shortcut) takeSubLinkOut(event, contextMenu.shortcut, link)
+}
+
+// 子页面在右键菜单里拖着换了顺序。菜单还开着，跟着用改过的那一份；没存下时顺序会退回去，再换一次
+const handleSortSubLink = (shortcut: Shortcut, link: SubLink, to: number) => {
+  const refreshMenu = () => {
+    if (contextMenu.shortcut?.id !== shortcut.id) return
+    contextMenu.shortcut = shortcutsStore.shortcuts.find((s) => s.id === shortcut.id) ?? contextMenu.shortcut
+  }
+  void sortLink(shortcut.id, link, to).then(refreshMenu)
+  refreshMenu()
 }
 
 // 261 从右键菜单里往外拖开着的标签页
@@ -462,15 +472,6 @@ onUnmounted(() => {
     transform: scale(1.08);
   }
 
-  // 拖动中角度每帧由脚本给，不加过渡；松手落位时才用过渡慢慢回正
-  .drag-ghost-tilt {
-    transform-origin: 50% 30%;
-  }
-
-  &.is-landing .drag-ghost-tilt {
-    transition: transform 0.32s cubic-bezier(0.17, 0.84, 0.44, 1);
-  }
-
   // 拖出窗口（去书签栏、别的窗口）时副本先隐去
   &.is-outside {
     opacity: 0;
@@ -513,10 +514,6 @@ onUnmounted(() => {
       transition:
         transform 0.24s cubic-bezier(0.17, 0.84, 0.44, 1),
         opacity 0.16s ease-in 0.06s;
-    }
-
-    .drag-ghost-tilt {
-      transition: transform 0.24s cubic-bezier(0.17, 0.84, 0.44, 1);
     }
   }
 

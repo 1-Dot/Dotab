@@ -6,13 +6,14 @@ import type { SubLink } from '../data/subLinks'
 import { canTakeIn, pageLinkName, pageRelation } from '../model/siteMatch'
 import { shortcutFromSubLink } from '../model/subLinkMoves'
 import { playChipMorph } from '../utils/chipMorph'
+import { suppressNextClick } from '../utils/suppressClick'
 import { useReadLaterAdd } from './useReadLaterAdd'
 import { useSubLinkMoves } from './useSubLinkMoves'
 
 // 鼠标按下后移动超过这个距离才算开始拖动，避免和点击冲突
 const DRAG_THRESHOLD = 4
-// 从右键菜单里拖子页面时放宽一点，免得点菜单时手一抖就成了拖
-const LINK_DRAG_THRESHOLD = 8
+// 从右键菜单里拖标签页时放宽一点，免得点菜单时手一抖就成了拖
+const TAB_DRAG_THRESHOLD = 8
 // 254 停在同一个网站的图标上这么久，图标亮起来，松手就收进去；没亮就松手照旧是排到那个位置
 const TAKE_IN_AFTER = 300
 // 停在这种图标旁边（两个图标之间）这么久没动，才照常让位；手还在动就先不让，免得图标在瞄准的时候跑掉
@@ -25,6 +26,9 @@ const LAND_DURATION = 320
 export const SHORTCUT_DRAG_TYPE = 'application/x-dotab-shortcut'
 // 拖动离开页面里最后一个元素后，这么久没再进来就当作出了窗口
 const OUTSIDE_AFTER = 80
+
+// 图标上方小标签里的图标，和右键菜单里“子页面”的一样
+const SUB_PAGE_ICON = 'text_bullet_list_tree'
 
 // 浏览器自带的拖动图像换成透明的，页面里继续用自己的浮起副本
 const blankImage = typeof Image === 'undefined' ? null : new Image()
@@ -63,7 +67,8 @@ interface Incoming {
   link: SubLink
   page: OpenPage | null
   shortcut: Shortcut
-  // 指针已经离开菜单（菜单这时关掉）。还在菜单里时只有副本跟着走，松手就当没拖过
+  // 指针已经离开菜单（菜单这时关掉）。标签页还在菜单里时只有副本跟着走，松手就当没拖过；
+  // 子页面在菜单里上下拖是排序（见 useListSort），拖出菜单才到这里
   leftMenu: boolean
 }
 
@@ -85,8 +90,6 @@ export interface DragGhost {
   lifted: boolean
   landing: boolean
   outside: boolean
-  // 199 拖动带惯性：副本随横向拖动速度轻轻倾斜（角度），停下或松手回正
-  tilt: number
   // 从菜单里拖出来的：从小到大浮出来
   born: boolean
   // 正在缩进某个图标（收成子页面、放回去）或原地消失
@@ -123,32 +126,7 @@ export function useShortcutReorder(gridRef: Ref<HTMLElement | null>, menu?: Menu
   const liveGhost = (): DragGhost | null => ghosts.find((g) => !g.landing && !g.absorbing) ?? null
   const landTimers = new Map<number, ReturnType<typeof setTimeout>>()
 
-  // 每帧按横向速度算一个目标角度，再慢慢追过去；指针停住时速度归零，自然回正
-  const TILT_MAX = 6 // 度
-  const TILT_PER_SPEED = 3.5 // 每 1px/ms 的横向速度倾斜多少度
   const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)')
-  let tiltFrame = 0
-  const runTilt = (ghost: DragGhost) => {
-    cancelAnimationFrame(tiltFrame)
-    ghost.tilt = 0
-    if (reduceMotion.matches) return
-    let lastX = ghost.x
-    let lastT = performance.now()
-    let speed = 0
-    const step = (now: number) => {
-      if (!drag.active || ghost.landing || ghost.absorbing) return
-      const dt = Math.max(now - lastT, 1)
-      const v = (ghost.x - lastX) / dt
-      lastX = ghost.x
-      lastT = now
-      speed = speed * 0.8 + v * 0.2
-      const target = Math.max(-TILT_MAX, Math.min(TILT_MAX, speed * TILT_PER_SPEED))
-      const next = ghost.tilt + (target - ghost.tilt) * 0.22
-      ghost.tilt = Math.abs(next) < 0.05 && Math.abs(target) < 0.05 ? 0 : next
-      tiltFrame = requestAnimationFrame(step)
-    }
-    tiltFrame = requestAnimationFrame(step)
-  }
 
   const displayShortcuts = computed<Shortcut[]>(() => {
     if (!drag.order) return shortcutsStore.shortcuts
@@ -168,7 +146,7 @@ export function useShortcutReorder(gridRef: Ref<HTMLElement | null>, menu?: Menu
   let grabOffsetX = 0
   let grabOffsetY = 0
   let pendingEl: HTMLElement | null = null
-  let pendingLink: { source: Shortcut; link: SubLink; page: OpenPage | null } | null = null
+  let pendingTab: { source: Shortcut; link: SubLink; page: OpenPage } | null = null
   // 浏览器原生拖动（能拖到书签栏、别的窗口和应用里）进行中
   let nativeDrag = false
   let outsideTimer: ReturnType<typeof setTimeout> | undefined
@@ -275,7 +253,7 @@ export function useShortcutReorder(gridRef: Ref<HTMLElement | null>, menu?: Menu
   }
 
   // 从右键菜单里拖出一个子页面或标签页：副本是它变成快捷方式以后的样子，图标正好在指针下面
-  const beginLinkDrag = ({ source, link, page }: NonNullable<typeof pendingLink>) => {
+  const beginLinkDrag = (source: Shortcut, link: SubLink, page: OpenPage | null) => {
     const cell = slotElement(source.id) ?? (gridElement()?.firstElementChild as HTMLElement | null)
     if (!cell) return cleanupListeners()
     const icon = cell.querySelector<HTMLElement>('.shortcut-icon-container')
@@ -307,7 +285,6 @@ export function useShortcutReorder(gridRef: Ref<HTMLElement | null>, menu?: Menu
       lifted: false,
       landing: false,
       outside: false,
-      tilt: 0,
       born,
       absorbing: false,
     })
@@ -317,13 +294,12 @@ export function useShortcutReorder(gridRef: Ref<HTMLElement | null>, menu?: Menu
     requestAnimationFrame(() => requestAnimationFrame(() => {
       if (!live.landing && !live.absorbing && ghosts.includes(live)) live.lifted = true
     }))
-    runTilt(live)
   }
 
   const onPointerMove = (event: PointerEvent) => {
-    if (!drag.active && pendingLink) {
-      if (Math.hypot(event.clientX - startX, event.clientY - startY) < LINK_DRAG_THRESHOLD) return
-      beginLinkDrag(pendingLink)
+    if (!drag.active && pendingTab) {
+      if (Math.hypot(event.clientX - startX, event.clientY - startY) < TAB_DRAG_THRESHOLD) return
+      beginLinkDrag(pendingTab.source, pendingTab.link, pendingTab.page)
       if (!drag.active) return
     } else if (!drag.active) {
       if (!pendingEl) return
@@ -394,16 +370,6 @@ export function useShortcutReorder(gridRef: Ref<HTMLElement | null>, menu?: Menu
     })
   }
 
-  // 拖动结束时浏览器还会补发一次 click，拦掉它，免得打开链接
-  const suppressNextClick = () => {
-    const stop = (event: MouseEvent) => {
-      event.preventDefault()
-      event.stopPropagation()
-    }
-    window.addEventListener('click', stop, { capture: true, once: true })
-    setTimeout(() => window.removeEventListener('click', stop, { capture: true }), 0)
-  }
-
   function removeGhost(ghost: DragGhost) {
     const timer = landTimers.get(ghost.key)
     if (timer !== undefined) clearTimeout(timer)
@@ -422,7 +388,6 @@ export function useShortcutReorder(gridRef: Ref<HTMLElement | null>, menu?: Menu
     drag.id = null
     drag.overSearch = false
     drag.shelf = null
-    cancelAnimationFrame(tiltFrame)
   }
 
   // 让飞回去的副本瞄准它格子现在的位置；格子没了就直接收掉
@@ -447,8 +412,6 @@ export function useShortcutReorder(gridRef: Ref<HTMLElement | null>, menu?: Menu
     if (!ghost) return
     ghost.landing = true
     ghost.lifted = false
-    // 松手：倾斜跟着落位动画一起回正（见 App.vue 的 .drag-ghost-tilt）
-    ghost.tilt = 0
     await nextTick()
     if (ghosts.includes(ghost)) aim(ghost)
   }
@@ -461,7 +424,6 @@ export function useShortcutReorder(gridRef: Ref<HTMLElement | null>, menu?: Menu
     if (!ghost) return
     ghost.absorbing = true
     ghost.lifted = false
-    ghost.tilt = 0
     landTimers.set(ghost.key, setTimeout(() => removeGhost(ghost), LAND_DURATION))
     if (!id) return
     // 等列表排好再量：收进来的那个走了以后，图标可能往前挪了一格
@@ -494,7 +456,7 @@ export function useShortcutReorder(gridRef: Ref<HTMLElement | null>, menu?: Menu
       uiStore.setMorphingSite(null)
       return
     }
-    const morph = playChipMorph(ghostEl, chip, ghost.tilt, () => {
+    const morph = playChipMorph(ghostEl, chip, () => {
       const index = uiStore.siteSearches.findIndex((site) => site.urlTemplate === urlTemplate)
       if (index !== -1) uiStore.removeSiteSearch(index)
       uiStore.setMorphingSite(null)
@@ -624,7 +586,7 @@ export function useShortcutReorder(gridRef: Ref<HTMLElement | null>, menu?: Menu
 
   function cleanupListeners() {
     pendingEl = null
-    pendingLink = null
+    pendingTab = null
     window.removeEventListener('pointermove', onPointerMove)
     window.removeEventListener('pointerup', onPointerUp)
     window.removeEventListener('pointercancel', onPointerCancel)
@@ -766,21 +728,26 @@ export function useShortcutReorder(gridRef: Ref<HTMLElement | null>, menu?: Menu
     addListeners()
   }
 
-  // 在右键菜单的子页面或标签页上按下左键，拖动一点就从菜单里拿出来
-  const pressInMenu = (event: PointerEvent, source: Shortcut, link: SubLink, page: OpenPage | null) => {
+  // 在右键菜单的标签页上按下左键，拖动一点就从菜单里拿出来。
+  // 名字和工具栏里“加成子页面”取的一样：网页标题去掉网站名，不超过 16 个字
+  const onOpenPagePointerDown = (event: PointerEvent, source: Shortcut, page: OpenPage) => {
     if (event.button !== 0 || event.pointerType === 'touch' || drag.active) return
     if (event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return
-    pendingLink = { source, link, page }
+    pendingTab = { source, link: { name: pageLinkName(page.url, page.title, [source.name]), url: page.url }, page }
     startX = event.clientX
     startY = event.clientY
     addListeners()
   }
 
-  const onSubLinkPointerDown = (event: PointerEvent, source: Shortcut, link: SubLink) =>
-    pressInMenu(event, source, link, null)
-  // 名字和工具栏里“加成子页面”取的一样：网页标题去掉网站名，不超过 16 个字
-  const onOpenPagePointerDown = (event: PointerEvent, source: Shortcut, page: OpenPage) =>
-    pressInMenu(event, source, { name: pageLinkName(page.url, page.title, [source.name]), url: page.url }, page)
+  // 子页面被拖出了右键菜单：从指针现在的位置接着拖
+  const takeSubLinkOut = (event: PointerEvent, source: Shortcut, link: SubLink) => {
+    if (drag.active) return
+    startX = event.clientX
+    startY = event.clientY
+    addListeners()
+    beginLinkDrag(source, link, null)
+    moveTo(event.clientX, event.clientY)
+  }
 
   onUnmounted(() => {
     endNative()
@@ -794,19 +761,17 @@ export function useShortcutReorder(gridRef: Ref<HTMLElement | null>, menu?: Menu
   const dropHintFor = (id: string): DropHint | null => {
     if (drag.takeInId !== id) return null
     const link = incoming.value
-    if (link?.page) return { icon: 'link', label: '加成子页面' }
-    return { icon: 'link', label: link?.sourceId === id ? '放回去' : '收成子页面' }
+    if (link?.page) return { icon: SUB_PAGE_ICON, label: '加成子页面' }
+    return { icon: SUB_PAGE_ICON, label: link?.sourceId === id ? '放回去' : '收成子页面' }
   }
-  // 菜单里正被拖出去的那一项：子页面认网址，标签页认编号
-  const draggedLinkUrl = computed(() => (incoming.value && !incoming.value.page ? incoming.value.link.url : null))
+  // 菜单里正被拖出去的那个标签页
   const draggedTabId = computed(() => incoming.value?.page?.id ?? null)
 
   return {
     drag,
     dropHintFor,
-    draggedLinkUrl,
     draggedTabId,
-    onSubLinkPointerDown,
+    takeSubLinkOut,
     onOpenPagePointerDown,
     ghosts,
     landingIds,

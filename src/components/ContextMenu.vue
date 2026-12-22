@@ -1,23 +1,25 @@
 <template>
-  <div v-if="visible" class="context-menu context-menu-content no-select" :style="{ top: `${y}px`, left: `${x}px` }" @click.stop>
+  <div v-if="visible" ref="root" class="context-menu context-menu-content no-select" :style="{ top: `${y}px`, left: `${x}px` }" @click.stop>
     <!-- 每一项的 li 是点击范围，铺满到相邻项和菜单边缘，中间不留缝；看得见的高亮、按下缩放都画在里面的 .mi 上，外观和以前一样 -->
     <template v-if="shortcut">
       <!-- 有搜索或副链接时，编辑、子页面、删除这几个不常用的操作排成一排图标（Win11 那样），放在离鼠标远的那一头：
            菜单往下开时在最下面，贴着屏幕底边往上翻开时在最上面 -->
       <template v-for="(part, i) in parts" :key="part">
         <hr v-if="i > 0">
-        <ul v-if="part === 'list'">
+        <ul v-if="part === 'list'" :class="{ 'is-sorting-list': sort.sorting.value }">
           <!-- 搜索在子链接上方 -->
           <li v-if="isSearchable" @click="emit('search', shortcut)"><span class="mi"><FluentIcon name="search" :size="20" />搜索</span></li>
           <hr v-if="subLinks.length && isSearchable">
           <!-- 副链接：直接去这个网站的子页面。Ctrl 或中键点击在新标签页打开 -->
-          <!-- 254 按住往菜单外面拖，放到网格上就变成快捷方式 -->
-          <li v-for="(link, n) in subLinkItems" :key="link.url" class="sub-link" :class="{ 'is-dragged-out': draggedUrl === link.url }" :title="link.url"
-            @pointerdown="(e: PointerEvent) => emit('dragLink', e, subLinks[n])"
-            @click="(e: MouseEvent) => emit('open', link.url, e.ctrlKey || e.metaKey || e.shiftKey)"
-            @auxclick="(e: MouseEvent) => e.button === 1 && emit('open', link.url, true)"><span class="mi"><SubLinkIcon :name="subLinkIcon(link)" /><span class="sub-link-name">{{ link.name }}</span><span
-                v-if="link.count" class="sub-link-count" :class="{ accent: link.count.accent, 'is-dot': !link.count.text }"
-                :title="link.count.title">{{ link.count.text }}</span></span></li>
+          <!-- 按住上下拖着换顺序；254 拖出菜单放到网格上就变成快捷方式 -->
+          <TransitionGroup name="sub-row">
+            <li v-for="(link, n) in subLinkItems" :key="link.url" class="sub-link" :class="sort.rowClass(n)" :style="sort.rowStyle(n)"
+              :title="link.url" @pointerdown="(e: PointerEvent) => sort.start(e, n)"
+              @click="(e: MouseEvent) => emit('open', link.url, e.ctrlKey || e.metaKey || e.shiftKey)"
+              @auxclick="(e: MouseEvent) => e.button === 1 && emit('open', link.url, true)"><span class="mi"><SubLinkIcon :name="subLinkIcon(link)" /><span class="sub-link-name">{{ link.name }}</span><span
+                  v-if="link.count" class="sub-link-count" :class="{ accent: link.count.accent, 'is-dot': !link.count.text }"
+                  :title="link.count.title">{{ link.count.text }}</span></span></li>
+          </TransitionGroup>
         </ul>
         <!-- 250 这个网站开着的标签页，点哪个切到哪个。直接点图标时去的是第一个 -->
         <!-- 261 按住往外拖，变成快捷方式或放进稍后读；中键关掉这一页（按下时拦住，免得列表能滚动时变成自动滚屏） -->
@@ -34,12 +36,12 @@
         <!-- 没有搜索和副链接时，菜单里只剩这三项，照普通菜单项竖着排开、带文字 -->
         <ul v-else-if="part === 'plain'">
           <li @click="emit('edit', shortcut)"><span class="mi"><FluentIcon name="edit" :size="20" />编辑</span></li>
-          <li @click="emit('subLinks', shortcut)"><span class="mi"><FluentIcon name="link" :size="20" />子页面</span></li>
+          <li @click="emit('subLinks', shortcut)"><span class="mi"><FluentIcon name="text_bullet_list_tree" :size="20" />子页面</span></li>
           <li @click="emit('delete', shortcut)"><span class="mi"><FluentIcon name="delete" :size="20" />删除</span></li>
         </ul>
         <ul v-else class="action-row">
           <li title="编辑" aria-label="编辑" @click="emit('edit', shortcut)"><span class="mi"><FluentIcon name="edit" :size="20" /></span></li>
-          <li title="子页面" aria-label="子页面" @click="emit('subLinks', shortcut)"><span class="mi"><FluentIcon name="link" :size="20" /></span></li>
+          <li title="子页面" aria-label="子页面" @click="emit('subLinks', shortcut)"><span class="mi"><FluentIcon name="text_bullet_list_tree" :size="20" /></span></li>
           <li title="删除" aria-label="删除" @click="emit('delete', shortcut)"><span class="mi"><FluentIcon name="delete" :size="20" /></span></li>
         </ul>
       </template>
@@ -56,13 +58,14 @@
 <script setup lang="ts">
 import FluentIcon from './FluentIcon.vue'
 import SubLinkIcon from './SubLinkIcon.vue'
-import { computed, reactive, shallowRef, watch } from 'vue'
+import { computed, reactive, ref, shallowRef, watch } from 'vue'
 import type { Shortcut } from '../stores/shortcuts'
 import { findSiteSearchPattern } from '../data/siteSearch'
 import { SUB_LINK_MENU_LIMIT, subLinksOf, type SubLink } from '../data/subLinks'
 import { subLinkIcon } from '../data/subLinkIcons'
 import { useUnreadBadges } from '../composables/useUnreadBadges'
 import { useOpenTabs } from '../composables/useOpenTabs'
+import { useListSort } from '../composables/useListSort'
 import { useSettingsStore } from '../stores/settings'
 import { openTabsOf, type OpenTab } from '../utils/openTabMatch'
 import { closeTab } from '../utils/suggest/browser'
@@ -76,9 +79,7 @@ const props = defineProps<{
   shortcut: Shortcut | null
   // 菜单贴着屏幕底边、改成在鼠标上方打开
   flipUp?: boolean
-  // 正被拖出去的那个子页面（网址），菜单还开着时这一项变淡
-  draggedUrl?: string | null
-  // 正被拖出去的那个标签页
+  // 正被拖出去的那个标签页，菜单还开着时这一项变淡
   draggedTabId?: number | null
 }>()
 
@@ -91,6 +92,7 @@ const emit = defineEmits<{
   open: [url: string, newTab: boolean]
   switchTab: [tab: OpenTab]
   tabClosed: [tab: OpenTab, label: string]
+  sortLink: [shortcut: Shortcut, link: SubLink, to: number]
   dragLink: [event: PointerEvent, link: SubLink]
   dragTab: [event: PointerEvent, tab: OpenTab]
   add: []
@@ -102,6 +104,15 @@ const subLinks = computed(() => (props.shortcut ? subLinksOf(props.shortcut).sli
 // 消息、通知、稍后再看这几个子链接右边挂数字（设置 → 外观 → 快捷方式上显示未读数里打开）
 const { subLinkCountFor } = useUnreadBadges()
 const subLinkItems = computed(() => subLinks.value.map((link) => ({ ...link, count: subLinkCountFor(link.url) })))
+
+// 子页面按住上下拖着换顺序；拖出菜单交给网格那边，变成快捷方式或收进别的图标
+const root = ref<HTMLElement | null>(null)
+const sort = useListSort({
+  root: () => root.value,
+  rows: () => Array.from(root.value?.querySelectorAll<HTMLElement>('.sub-link > .mi') ?? []),
+  onSort: (from, to) => props.shortcut && emit('sortLink', props.shortcut, subLinks.value[from], to),
+  onLeave: (event, index) => emit('dragLink', event, subLinks.value[index]),
+})
 
 const isSearchable = computed(() => {
   if (!props.shortcut) return false
@@ -116,8 +127,10 @@ const { openTabs, ownWindowId } = useOpenTabs()
 const tabs = shallowRef<(OpenTab & { label: string })[]>([])
 const noIcon = reactive(new Set<number>())
 watch(
-  () => props.shortcut,
-  (shortcut) => {
+  // 换了子页面的顺序时快捷方式还是那一个，标签页不用重新列
+  () => props.shortcut?.id,
+  () => {
+    const { shortcut } = props
     noIcon.clear()
     tabs.value =
       shortcut && settingsStore.switchToOpenTab
@@ -327,6 +340,46 @@ const parts = computed(() => {
     opacity: 0.35;
     background-color: transparent;
     transform: none;
+  }
+
+  // 拖着换顺序：拿起来的那一行不透明、带一点影子，盖在别的行上面；经过的行让开。
+  // 松手后行本身（li）从原来的格子滑到新的格子，里面这层的 --shift 同时退回 0，时长和曲线一样，看起来是一直接着动的
+  .sub-link > .mi {
+    translate: var(--shift, none);
+    transition:
+      all 0.08s ease,
+      translate 0.2s cubic-bezier(0.17, 0.84, 0.44, 1);
+  }
+
+  .sub-row-move {
+    transition: transform 0.2s cubic-bezier(0.17, 0.84, 0.44, 1);
+  }
+
+  .sub-link.is-raised {
+    position: relative;
+    z-index: 1;
+
+    > .mi {
+      background-color: var(--control-raised-bg-color);
+      box-shadow: var(--shadow-contact);
+    }
+  }
+
+  .sub-link.is-sorting > .mi {
+    margin: 0;
+    transform: none;
+    transition: all 0.08s ease, translate 0s;
+  }
+
+  .is-sorting-list > li:not(.is-sorting) {
+    pointer-events: none;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .sub-link > .mi,
+    .sub-row-move {
+      transition: none;
+    }
   }
 
   // 副链接和标签页的名字可能比较长，不让菜单被撑得太宽

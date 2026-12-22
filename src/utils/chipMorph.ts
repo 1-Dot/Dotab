@@ -41,26 +41,14 @@ const fixedAt = (el: HTMLElement, box: Box) => {
 
 // ghostEl：浮起的副本（里面是一个快捷方式）；chip：要变成的那个真标签（此时藏着）。
 // 返回一个在动画结束（或被打断）时完成的 Promise
-// tilt：松手时副本还带着的倾斜角度（度），形变途中一起回正
 // onPress：形变途中点了这个正在成形的标签（和点真标签一样，去掉它）。
 // 形变层这时接着用退场的样子缩小淡出，不用等形变播完
-export function playChipMorph(
-  ghostEl: HTMLElement,
-  chip: HTMLElement,
-  tilt = 0,
-  onPress?: () => void,
-): Promise<void> {
+export function playChipMorph(ghostEl: HTMLElement, chip: HTMLElement, onPress?: () => void): Promise<void> {
   const icon = ghostEl.querySelector<HTMLElement>('.shortcut-icon-container')
   const name = ghostEl.querySelector<HTMLElement>('.shortcut-name')
   if (!icon || typeof icon.animate !== 'function') return Promise.resolve()
 
-  // 倾斜时外接框会变大：按方块还原出它本身的大小，中心不变
-  const bound = boxOf(icon)
-  const rad = (tilt * Math.PI) / 180
-  const k = Math.abs(Math.cos(rad)) + Math.abs(Math.sin(rad)) * (icon.offsetHeight / Math.max(1, icon.offsetWidth))
-  const fw = bound.width / k
-  const fh = fw * (icon.offsetHeight / Math.max(1, icon.offsetWidth))
-  const from: Box = { left: bound.left + (bound.width - fw) / 2, top: bound.top + (bound.height - fh) / 2, width: fw, height: fh }
+  const from = boxOf(icon)
   const to = chipLayoutBox(chip)
   const iconStyle = getComputedStyle(icon)
   const chipStyle = getComputedStyle(chip)
@@ -171,7 +159,6 @@ export function playChipMorph(
           backgroundColor: iconStyle.backgroundColor,
           boxShadow: iconStyle.boxShadow,
           borderColor: iconStyle.borderTopColor,
-          transform: `rotate(${tilt}deg)`,
         },
         {
           left: `${to.left}px`,
@@ -182,7 +169,6 @@ export function playChipMorph(
           backgroundColor: chipStyle.backgroundColor,
           boxShadow: 'none',
           borderColor: 'transparent',
-          transform: 'rotate(0deg)',
         },
       ],
       timing,

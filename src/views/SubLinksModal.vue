@@ -1,26 +1,33 @@
 <template>
   <div class="sub-links-modal">
     <form @submit.prevent="handleSubmit">
-      <div class="modal-body">
+      <div ref="bodyRef" class="modal-body">
         <h2>子页面</h2>
-        <p class="hint">右键“{{ shortcut?.name }}”时可以直接打开这些页面，按住 Ctrl 点击在新标签页打开。点名称前的图标可以换一个。</p>
+        <p class="hint">右键“{{ shortcut?.name }}”时可以直接打开这些页面，按住 Ctrl 点击在新标签页打开。点名称前的图标可以换一个，拖左边的点换顺序<template
+            v-if="rows.length > SUB_LINK_MENU_LIMIT">，菜单只列前 {{ SUB_LINK_MENU_LIMIT }} 个</template>。</p>
 
-        <TransitionGroup name="row" tag="div" class="rows">
-          <div v-for="(row, index) in rows" :key="row.key" class="row">
-            <div class="form-group name-group">
-              <SubLinkIconPicker v-model="row.icon" :name="row.name" :url="row.url" />
-              <input v-model="row.name" type="text" class="input-field name-input" placeholder="名称"
-                aria-label="名称" @focus="fillName(row)" />
+        <TransitionGroup name="row" tag="div" class="rows" :class="{ 'is-sorting-list': sort.sorting.value }">
+          <div v-for="(row, index) in rows" :key="row.key" class="row" :class="sort.rowClass(index)" :style="sort.rowStyle(index)">
+            <div class="row-line">
+              <span v-if="rows.length > 1" class="grip no-select" title="拖动换顺序"
+                @pointerdown="(e: PointerEvent) => sort.start(e, index)">
+                <FluentIcon name="re_order_dots_vertical" :size="16" />
+              </span>
+              <div class="form-group name-group">
+                <SubLinkIconPicker v-model="row.icon" :name="row.name" :url="row.url" />
+                <input v-model="row.name" type="text" class="input-field name-input" placeholder="名称"
+                  aria-label="名称" @focus="fillName(row)" />
+              </div>
+              <div class="form-group url-group">
+                <input :ref="(el) => setUrlInput(el, index)" v-model="row.url" type="text" class="input-field"
+                  placeholder="URL" aria-label="URL" @blur="fillName(row)" />
+                <FluentIcon name="link" :size="20" class="input-icon" />
+              </div>
+              <button type="button" class="btn btn--secondary circle-button" aria-label="移除" title="移除"
+                @click="removeRow(index)">
+                <FluentIcon name="dismiss" :size="20" />
+              </button>
             </div>
-            <div class="form-group url-group">
-              <input :ref="(el) => setUrlInput(el, index)" v-model="row.url" type="text" class="input-field"
-                placeholder="URL" aria-label="URL" @blur="fillName(row)" />
-              <FluentIcon name="link" :size="20" class="input-icon" />
-            </div>
-            <button type="button" class="btn btn--secondary circle-button" aria-label="移除" title="移除"
-              @click="removeRow(index)">
-              <FluentIcon name="dismiss" :size="20" />
-            </button>
           </div>
         </TransitionGroup>
 
@@ -65,10 +72,11 @@ import FluentIcon from '../components/FluentIcon.vue'
 import SubLinkIconPicker from '../components/SubLinkIconPicker.vue'
 import SubLinkIcon from '../components/SubLinkIcon.vue'
 import { computed, nextTick, ref, watch } from 'vue'
-import { useShortcutsStore } from '../stores/shortcuts'
+import { moveItem, useShortcutsStore } from '../stores/shortcuts'
 import { useUiStore } from '../stores/ui'
 import { useToastStore } from '../stores/toast'
-import { presetSubLinks, sameLinks, subLinkName, subLinksOf, type SubLink } from '../data/subLinks'
+import { presetSubLinks, sameLinks, SUB_LINK_MENU_LIMIT, subLinkName, subLinksOf, type SubLink } from '../data/subLinks'
+import { useListSort } from '../composables/useListSort'
 import { resolveInput } from '../utils/url'
 import { subLinkIcon } from '../data/subLinkIcons'
 import { shortcutUrlKey } from '../utils/newShortcut'
@@ -158,6 +166,17 @@ const addRow = () => {
   void nextTick(() => urlInputs[index]?.focus())
 }
 
+// 拖每行左边的点换顺序，和右键菜单里拖着排一样；这里连菜单里列不下的也能排
+const bodyRef = ref<HTMLElement | null>(null)
+const sort = useListSort({
+  root: () => bodyRef.value?.querySelector<HTMLElement>('.rows') ?? null,
+  rows: () => Array.from(bodyRef.value?.querySelectorAll<HTMLElement>('.row:not(.row-leave-active) > .row-line') ?? []),
+  onSort: (from, to) => {
+    rows.value = moveItem(rows.value, from, to)
+  },
+  scroller: () => bodyRef.value,
+})
+
 const removeRow = (index: number) => {
   rows.value.splice(index, 1)
 }
@@ -233,10 +252,59 @@ const handleSubmit = async () => {
   }
 
   .row {
+    margin-bottom: 12px;
+
+    // 拿起来的那一行盖在别的行上面
+    &.is-raised {
+      position: relative;
+      z-index: 1;
+    }
+  }
+
+  // 拖着换顺序时挪的是这一层；松手后退回原位的时长和曲线要和 .row-move 一样（见 useListSort）
+  .row-line {
+    position: relative;
     display: flex;
     align-items: center;
     gap: 9px;
-    margin-bottom: 12px;
+    translate: var(--shift, none);
+    transition: translate 0.24s cubic-bezier(0.17, 0.84, 0.44, 1);
+  }
+
+  .is-sorting .row-line {
+    transition: none;
+  }
+
+  // 拖着的时候指针可能滑到别的输入框上：不响应，光标也不变
+  .is-sorting-list {
+    cursor: grabbing;
+
+    .row {
+      pointer-events: none;
+    }
+  }
+
+  // 放在行左边的留白里，不挤输入框
+  .grip {
+    position: absolute;
+    left: -23px;
+    top: 0;
+    bottom: 0;
+    display: grid;
+    place-items: center;
+    width: 23px;
+    color: var(--text-secondary-color);
+    opacity: 0.45;
+    cursor: grab;
+    transition: opacity 0.15s ease;
+  }
+
+  .row:hover .grip {
+    opacity: 0.8;
+  }
+
+  .is-sorting .grip {
+    opacity: 1;
   }
 
   .form-group {
@@ -435,6 +503,7 @@ const handleSubmit = async () => {
 }
 
 @media (prefers-reduced-motion: reduce) {
+  .sub-links-modal .row-line,
   .row-enter-active,
   .row-leave-active,
   .row-move,

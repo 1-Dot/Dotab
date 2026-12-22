@@ -14,7 +14,7 @@
           @click="addSub(site)">
           <FluentIcon v-if="subState(site) !== 'ready'" name="checkmark" :size="20" />
           <img v-else-if="sites.length > 1" class="favicon" :src="faviconOf(site)" alt="" width="20" height="20" />
-          <FluentIcon v-else name="link" :size="20" />
+          <FluentIcon v-else name="text_bullet_list_tree" :size="20" />
           <span class="label">{{ subLabel(site) }}</span>
         </button>
       </li>

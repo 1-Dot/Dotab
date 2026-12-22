@@ -37,9 +37,13 @@ const cellPos = (el: Element) => {
 }
 const isCell = (el: Element) => !!el.parentElement?.classList.contains('shortcuts-grid')
 const isIcon = (el: Element) => el.classList.contains('shortcut-icon-container')
+// 菜单里的子页面一行 38 高，第一行的中心在 60
+const menuRows = () => Array.from(document.querySelectorAll('.sub-link > .mi'))
+const isMenuRow = (el: Element) => el.classList.contains('mi') && !!el.parentElement?.classList.contains('sub-link')
+const rowCenter = (n: number) => ({ x: 650, y: 60 + n * 38 })
 const layout: Record<string, (el: Element) => number> = {
   offsetLeft: (el) => (isCell(el) ? cellPos(el).x : isIcon(el) ? 17 : 0),
-  offsetTop: (el) => (isCell(el) ? cellPos(el).y : isIcon(el) ? 14 : 0),
+  offsetTop: (el) => (isCell(el) ? cellPos(el).y : isIcon(el) ? 14 : isMenuRow(el) ? 42 + menuRows().indexOf(el) * 38 : 0),
   offsetWidth: (el) => (isIcon(el) ? 62 : isCell(el) ? 96 : 0),
   offsetHeight: (el) => (isIcon(el) ? 62 : isCell(el) ? 113 : 0),
 }
@@ -258,12 +262,16 @@ describe('254 把子页面从右键菜单里拖出来', () => {
 
   it('离开菜单后菜单关掉，拖到哪儿就插在哪儿，松手变成快捷方式，能撤销', async () => {
     await grab()
-    // 还在菜单里：菜单开着，那一项变淡
-    expect(menuItem('议题').classList.contains('is-dragged-out')).toBe(true)
-    expect(document.querySelectorAll('.drag-ghost')).toHaveLength(1)
+    // 还在菜单里：菜单开着，那一行被拿起来，还不是快捷方式
+    expect(menuItem('议题').classList.contains('is-sorting')).toBe(true)
+    expect(document.querySelectorAll('.drag-ghost')).toHaveLength(0)
+    // 往旁边歪一点还算在菜单里
+    await move({ x: 592, y: 100 })
+    expect(document.querySelector('.context-menu-content')).not.toBeNull()
     expect(order()).toEqual(['gh', 'yt', 'repo', 'a', '+'])
     await move(iconCenter(1))
     expect(document.querySelector('.context-menu-content')).toBeNull()
+    expect(document.querySelectorAll('.drag-ghost')).toHaveLength(1)
     expect(order()).toHaveLength(6)
     expect(order()[1]).not.toBe('yt')
     fire(window, 'pointerup', iconCenter(1))
@@ -296,7 +304,7 @@ describe('254 把子页面从右键菜单里拖出来', () => {
     fire(window, 'pointerup', { x: 640, y: 100 })
     await wait(1)
     expect(document.querySelector('.context-menu-content')).not.toBeNull()
-    expect(menuItem('议题').classList.contains('is-dragged-out')).toBe(false)
+    expect(menuItem('议题').classList.contains('is-sorting')).toBe(false)
     await wait(500)
     expect(document.querySelectorAll('.drag-ghost')).toHaveLength(0)
 
@@ -348,6 +356,105 @@ describe('254 把子页面从右键菜单里拖出来', () => {
     expect(store.shortcuts.map((s) => s.name)).toEqual(['GitHub', 'YouTube', 'Dotab', 'A', '我的议题'])
     expect(subLinksOf(store.shortcuts[0])).toHaveLength(3)
     expect(useToastStore().current!.message).toBe('“我的议题”已经在这里了')
+  })
+})
+
+describe('子页面在右键菜单里上下拖着换顺序', () => {
+  const names = () => menuRows().map((row) => row.textContent?.trim())
+  const shifts = () => menuRows().map((row) => (row.parentElement as HTMLElement).style.getPropertyValue('--shift'))
+  const saved = () => subLinksOf(useShortcutsStore().shortcuts[0]).map((l) => l.name)
+  // 按住第 from 行，过了门槛以后再往下（上）挪 dy
+  const drag = async (from: number, dy: number) => {
+    const p = rowCenter(from)
+    fire(menuRows()[from], 'pointerdown', p)
+    const y = p.y + Math.sign(dy) * 8
+    await move({ x: p.x, y })
+    await move({ x: p.x, y: y + dy })
+    return { x: p.x, y: y + dy }
+  }
+
+  it('经过的行当场让开，松手存下，菜单还开着能接着排', async () => {
+    await openMenu('gh')
+    expect(names()).toEqual(['通知', '拉取请求', '议题'])
+    const opened = vi.fn()
+    window.addEventListener('click', opened)
+    const at = await drag(0, 45)
+    // 拿起来的跟着指针，过了一半的那行让上来，数据还没动
+    expect(shifts()).toEqual(['0 45px', '0 -38px', ''])
+    expect(names()).toEqual(['通知', '拉取请求', '议题'])
+    expect(saved()).toEqual(['通知', '拉取请求', '议题'])
+    fire(window, 'pointerup', at)
+    // 浏览器补发的那次点击不会打开网页
+    fire(menuRows()[1], 'click', at)
+    await wait(1)
+    expect(opened).not.toHaveBeenCalled()
+    window.removeEventListener('click', opened)
+    expect(names()).toEqual(['拉取请求', '通知', '议题'])
+    expect(shifts()).toEqual(['', '', ''])
+    expect(saved()).toEqual(['拉取请求', '通知', '议题'])
+    expect(menuRows()[1].parentElement!.classList.contains('is-raised')).toBe(true)
+    await wait(300)
+    expect(document.querySelector('.is-raised')).toBeNull()
+
+    // 接着把最后一行拖过头，冲到菜单上沿外面一点：最多到第一行。换回和预设一样时不单独存
+    fire(window, 'pointerup', await drag(2, -160))
+    await wait(1)
+    expect(names()).toEqual(['议题', '拉取请求', '通知'])
+    fire(window, 'pointerup', await drag(0, 150))
+    await wait(1)
+    fire(window, 'pointerup', await drag(1, -30))
+    await wait(1)
+    expect(names()).toEqual(['通知', '拉取请求', '议题'])
+    expect(useShortcutsStore().shortcuts).toEqual(SHORTCUTS)
+    // 和拖图标排序一样，不出提示
+    expect(useToastStore().current).toBeNull()
+  })
+
+  it('没拖过一半、按 Esc 都不变；轻轻一抖还是点击', async () => {
+    await openMenu('gh')
+    fire(window, 'pointerup', await drag(0, 15))
+    await wait(300)
+    expect(saved()).toEqual(['通知', '拉取请求', '议题'])
+
+    fire(menuRows()[0], 'pointerdown', rowCenter(0))
+    await move({ x: rowCenter(0).x + 3, y: rowCenter(0).y + 4 })
+    expect(document.querySelector('.is-sorting')).toBeNull()
+    fire(window, 'pointerup', rowCenter(0))
+
+    await drag(0, 45)
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }))
+    await wait(1)
+    fire(window, 'pointerup', rowCenter(1))
+    await wait(1)
+    expect(saved()).toEqual(['通知', '拉取请求', '议题'])
+  })
+
+  it('菜单里列不下的留在原来的位置；开着的标签页不会重新列一遍', async () => {
+    const store = useShortcutsStore()
+    const many = Array.from({ length: 8 }, (_, i) => ({ name: `页${i}`, url: `https://github.com/p${i}` }))
+    await store.setSubLinks('gh', many)
+    tabs.list = [{ id: 1, windowId: 1, url: 'https://github.com/x', title: 'X', lastAccessed: 1 }]
+    document.dispatchEvent(new Event('visibilitychange'))
+    await wait(200)
+    await openMenu('gh')
+    tabs.list = []
+    document.dispatchEvent(new Event('visibilitychange'))
+    await wait(200)
+    fire(window, 'pointerup', await drag(5, -45))
+    await wait(1)
+    expect(saved()).toEqual(['页0', '页1', '页2', '页3', '页5', '页4', '页6', '页7'])
+    expect(document.querySelectorAll('.open-tab')).toHaveLength(1)
+  })
+
+  it('没存下时顺序退回去，菜单里也跟着退', async () => {
+    await openMenu('gh')
+    vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
+      throw new DOMException('full', 'QuotaExceededError')
+    })
+    fire(window, 'pointerup', await drag(0, 45))
+    await wait(1)
+    expect(names()).toEqual(['通知', '拉取请求', '议题'])
+    expect(useShortcutsStore().shortcuts).toEqual(SHORTCUTS)
   })
 })
 
