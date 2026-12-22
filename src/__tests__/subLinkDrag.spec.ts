@@ -1,11 +1,14 @@
 /// <reference lib="dom.iterable" />
-// 250 开着几页看得见、254 子页面拖出拖进：整页挂起来，用假的布局和指针事件走一遍手势
+// 250 开着几页看得见、254 子页面拖出拖进、261 开着的页拖出来和中键关掉、262 图片拖到图标上换图标：
+// 整页挂起来，用假的布局和指针事件走一遍手势
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createApp, defineComponent, h, nextTick, type App as VueApp } from 'vue'
 import { createPinia, setActivePinia } from 'pinia'
 import { SHORTCUTS_KEY } from '../data/storageKeys'
 import { useShortcutsStore } from '../stores/shortcuts'
 import { useToastStore } from '../stores/toast'
+import { useReadLaterStore } from '../stores/readLater'
+import { useUiStore } from '../stores/ui'
 import { subLinksOf } from '../data/subLinks'
 
 const stub = (name: string) => ({ default: defineComponent({ name, setup: (_, { expose }) => (expose({ focus() {} }), () => h('div')) }) })
@@ -16,6 +19,11 @@ vi.mock('../components/ToastHost.vue', () => stub('ToastHost'))
 vi.mock('../components/UserGreeting.vue', () => stub('UserGreeting'))
 vi.mock('../composables/usePageBackground', () => ({ usePageBackground: () => {} }))
 vi.mock('../composables/useSync', () => ({ useSync: () => {} }))
+vi.mock('../utils/qrScan', () => ({ scanQrCode: async () => null }))
+vi.mock('../utils/imageResize', () => ({
+  shrinkIcon: async (file: File) => `data:${file.name}`,
+  canDisplay: async (src: string) => !src.includes('broken'),
+}))
 
 // 一行四格，每格 98×115，网格从 (100, 300) 开始；菜单占 (600, 0) 到 (800, 300)
 const CELL_W = 98
@@ -46,6 +54,16 @@ let app: VueApp
 const tabs = {
   list: [] as { id: number; windowId: number; url: string; title: string; lastAccessed: number }[],
   update: vi.fn(async () => ({})),
+  // 真的 Chrome 里关掉以后会发 onRemoved；这里直接从列表里拿掉
+  remove: vi.fn(async (id: number) => {
+    if (!tabs.list.some((t) => t.id === id)) throw new Error('No tab with id')
+    tabs.list = tabs.list.filter((t) => t.id !== id)
+  }),
+  create: vi.fn(async () => ({})),
+}
+const sessions = {
+  closed: [] as { tab?: { url: string; sessionId: string }; window?: { sessionId: string; tabs: { url: string }[] } }[],
+  restore: vi.fn(async () => ({})),
 }
 
 const SHORTCUTS = [
@@ -91,14 +109,17 @@ beforeEach(async () => {
   document.body.innerHTML = '<div id="app"></div>'
   localStorage.setItem(SHORTCUTS_KEY, JSON.stringify(SHORTCUTS))
   tabs.list = []
-  tabs.update.mockClear()
+  sessions.closed = []
+  for (const fn of [tabs.update, tabs.remove, tabs.create, sessions.restore]) fn.mockClear()
   vi.stubGlobal('matchMedia', () => ({ matches: false, addEventListener() {}, removeEventListener() {} }))
   vi.stubGlobal('chrome', {
-    tabs: { query: async () => tabs.list, getCurrent: async () => ({ id: 999, windowId: 1 }), update: tabs.update, remove: async () => {} },
+    tabs: { query: async () => tabs.list, getCurrent: async () => ({ id: 999, windowId: 1 }), update: tabs.update, remove: tabs.remove, create: tabs.create },
+    sessions: { getRecentlyClosed: async () => sessions.closed, restore: sessions.restore },
     windows: { update: async () => ({}) },
   })
   vi.stubGlobal('CSS', { escape: (text: string) => text })
   document.elementFromPoint = () => null
+  Element.prototype.scrollTo = () => {}
   for (const [name, read] of Object.entries(layout)) {
     vi.spyOn(HTMLElement.prototype, name as 'offsetLeft', 'get').mockImplementation(function (this: HTMLElement) {
       return read(this)
@@ -108,6 +129,10 @@ beforeEach(async () => {
     if (this.classList.contains('shortcuts-grid')) return rect(GRID.x, GRID.y, COLS * CELL_W, CELL_H * 3)
     if (this.classList.contains('context-menu-content')) return rect(600, 0, 200, 300)
     if (isCell(this)) return rect(GRID.x + cellPos(this).x, GRID.y + cellPos(this).y, 96, 113)
+    if (isIcon(this) && isCell(this.parentElement!)) {
+      const cell = cellPos(this.parentElement!)
+      return rect(GRID.x + cell.x + 17, GRID.y + cell.y + 14, 62, 62)
+    }
     return rect(0, 0, 0, 0)
   })
   const pinia = createPinia()
@@ -329,7 +354,6 @@ describe('254 把子页面从右键菜单里拖出来', () => {
 describe('250 开着几页看得见', () => {
   const segments = (id: string) => el(id).querySelectorAll('.open-indicator > i.is-on').length
   it('短横按标签页数分段，菜单列出这几页，点哪个切哪个', async () => {
-    const tab = (id: number, url: string, title: string, lastAccessed: number) => ({ id, windowId: 1, url, title, lastAccessed })
     tabs.list = [
       tab(1, 'https://github.com/1-Dot/Dotab/issues', 'Issues · 1-Dot/Dotab', 10),
       tab(2, 'https://github.com/notifications', '(2) Notifications · GitHub', 30),
@@ -356,5 +380,289 @@ describe('250 开着几页看得见', () => {
     await wait(200)
     await openMenu('a')
     expect(Array.from(document.querySelectorAll('.context-menu-content li')).map((li) => li.textContent?.trim())).toEqual(['X', '编辑', '子页面', '删除'])
+  })
+})
+
+const tab = (id: number, url: string, title: string, lastAccessed = 0) => ({ id, windowId: 1, url, title, lastAccessed })
+const openWith = async (list: ReturnType<typeof tab>[], id = 'gh') => {
+  tabs.list = list
+  document.dispatchEvent(new Event('visibilitychange'))
+  await wait(200)
+  await openMenu(id)
+}
+const rows = () =>
+  Array.from(document.querySelectorAll<HTMLElement>('.open-tab:not(.tab-row-leave-active)')).map((r) => r.textContent?.trim())
+
+describe('261 把开着的标签页从右键菜单里拖出来', () => {
+  const ISSUE = tab(1, 'https://github.com/vuejs/core/issues/1?utm_source=x', 'Slots are slow · Issue #1 · vuejs/core · GitHub', 3)
+  const HOME = tab(2, 'https://github.com/', 'GitHub', 2)
+  const grab = async (list = [ISSUE], name = 'Slots are slow') => {
+    await openWith(list)
+    const row = Array.from(document.querySelectorAll<HTMLElement>('.open-tab')).find((r) => r.textContent?.includes(name))!
+    fire(row, 'pointerdown', { x: 650, y: 100 })
+    await move({ x: 640, y: 100 })
+    return row
+  }
+  const shelf = () => document.querySelector<HTMLElement>('.read-later')
+  // 假装 y ≥ 900 的地方是稍后读架子
+  const withShelf = () => {
+    document.elementFromPoint = (_x, y) => (y >= 900 ? shelf() : null)
+  }
+
+  it('拖到网格上变成快捷方式，标签页还开着，能撤销', async () => {
+    const row = await grab()
+    expect(row.classList.contains('is-dragged-out')).toBe(true)
+    // 还在菜单里：稍后读架子先不出来
+    expect(shelf()).toBeNull()
+    await move(iconCenter(1))
+    expect(document.querySelector('.context-menu-content')).toBeNull()
+    expect(shelf()?.textContent).toContain('放到这里，稍后读')
+    expect(order()).toHaveLength(6)
+    fire(window, 'pointerup', iconCenter(1))
+    await wait(1)
+    const store = useShortcutsStore()
+    // 名字是网页标题（不超过 16 个字），网址去掉跟踪参数，同一个网站沿用原来的图标
+    expect(store.shortcuts[1]).toMatchObject({ name: 'Slots are slow', url: 'https://github.com/vuejs/core/issues/1', customFavicon: 'data:gh' })
+    expect(store.shortcuts.map((s) => s.name)).toEqual(['GitHub', 'Slots are slow', 'YouTube', 'Dotab', 'A'])
+    expect(subLinksOf(store.shortcuts[0])).toHaveLength(3)
+    expect(tabs.remove).not.toHaveBeenCalled()
+    const toast = useToastStore().current!
+    expect(toast.message).toBe('已添加“Slots are slow”')
+    toast.action!()
+    await wait(500)
+    expect(store.shortcuts).toEqual(SHORTCUTS)
+    expect(shelf()).toBeNull()
+    expect(document.querySelectorAll('.drag-ghost')).toHaveLength(0)
+  })
+
+  it('放到底部的稍后读架子上，记下整个标题，能撤销', async () => {
+    withShelf()
+    await grab()
+    await move(iconCenter(1))
+    expect(order()).toHaveLength(6)
+    await move({ x: 300, y: 950 })
+    expect(order()).toEqual(['gh', 'yt', 'repo', 'a', '+'])
+    expect(shelf()!.classList.contains('is-over')).toBe(true)
+    await wait(50)
+    expect(document.querySelector('.drag-ghost')!.classList.contains('is-taken')).toBe(true)
+    fire(window, 'pointerup', { x: 300, y: 950 })
+    await wait(1)
+    const later = useReadLaterStore()
+    expect(later.items).toMatchObject([{ url: 'https://github.com/vuejs/core/issues/1', title: ISSUE.title }])
+    expect(shelf()!.classList.contains('is-dragging')).toBe(false)
+    expect(useShortcutsStore().shortcuts).toEqual(SHORTCUTS)
+    await wait(500)
+    expect(document.querySelectorAll('.drag-ghost')).toHaveLength(0)
+    const toast = useToastStore().current!
+    expect(toast.message).toContain('已放进稍后读')
+    toast.action!()
+    await wait(1)
+    expect(later.items).toEqual([])
+  })
+
+  it('子页面拖出来时没有稍后读架子', async () => {
+    withShelf()
+    await openMenu('gh')
+    fire(menuItem('议题'), 'pointerdown', { x: 650, y: 100 })
+    await move({ x: 640, y: 100 })
+    await move(iconCenter(1))
+    expect(shelf()).toBeNull()
+  })
+
+  it('停在同一个网站的图标上写着加成子页面，松手就加上，能撤销', async () => {
+    await grab()
+    await move(iconCenter(0))
+    await wait(320)
+    expect(el('gh').textContent).toContain('加成子页面')
+    fire(window, 'pointerup', iconCenter(0))
+    await wait(1)
+    const store = useShortcutsStore()
+    expect(subLinksOf(store.shortcuts[0]).map((l) => l.name)).toEqual(['通知', '拉取请求', '议题', 'Slots are slow'])
+    useToastStore().current!.action!()
+    await wait(1)
+    expect(store.shortcuts).toEqual(SHORTCUTS)
+  })
+
+  it('已经有这个快捷方式时不重复加；已经是子页面的图标不再收', async () => {
+    await grab([HOME], 'GitHub')
+    await move(iconCenter(1))
+    fire(window, 'pointerup', iconCenter(1))
+    await wait(1)
+    expect(useShortcutsStore().shortcuts).toEqual(SHORTCUTS)
+    expect(useToastStore().current!.message).toBe('“GitHub”已经在这里了')
+    await wait(500)
+
+    await grab([tab(3, 'https://github.com/notifications', 'Notifications · GitHub')], 'Notifications')
+    await move(iconCenter(0))
+    await wait(500)
+    expect(document.querySelector('.is-taking-in')).toBeNull()
+    expect(order()).toHaveLength(6)
+  })
+
+  it('在菜单里松手、拖到空白处、按 Esc 都什么也不变，也不会切过去', async () => {
+    const row = await grab()
+    fire(window, 'pointerup', { x: 640, y: 100 })
+    row.click()
+    await wait(1)
+    expect(tabs.update).not.toHaveBeenCalled()
+    expect(document.querySelector('.context-menu-content')).not.toBeNull()
+    await wait(500)
+
+    await grab()
+    await move({ x: 20, y: 20 })
+    fire(window, 'pointerup', { x: 20, y: 20 })
+    await wait(500)
+    await grab()
+    await move(iconCenter(1))
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }))
+    await wait(500)
+    expect(shelf()).toBeNull()
+    expect(document.querySelectorAll('.drag-ghost')).toHaveLength(0)
+    expect(useShortcutsStore().shortcuts).toEqual(SHORTCUTS)
+    expect(useToastStore().current).toBeNull()
+  })
+})
+
+describe('261 在右键菜单里用中键关掉标签页', () => {
+  const LIST = [tab(1, 'https://github.com/a', 'Alpha', 3), tab(2, 'https://github.com/b', 'Beta', 2), tab(3, 'https://github.com/c', 'Gamma', 1)]
+  const middle = async (name: string) => {
+    const row = Array.from(document.querySelectorAll<HTMLElement>('.open-tab')).find((r) => r.textContent?.trim() === name)!
+    const down = new MouseEvent('mousedown', { button: 1, bubbles: true, cancelable: true })
+    row.dispatchEvent(down)
+    fire(row, 'auxclick', { x: 650, y: 100 }, { button: 1 })
+    await wait(1)
+    return down.defaultPrevented
+  }
+
+  it('关掉的那行收走，菜单还开着能接着关，不会切过去；撤销从 Chrome 最近关掉的里恢复', async () => {
+    await openWith(LIST)
+    // 按下中键时拦住，列表能滚动时不会变成自动滚屏
+    expect(await middle('Beta')).toBe(true)
+    expect(tabs.remove).toHaveBeenCalledWith(2)
+    expect(rows()).toEqual(['Alpha', 'Gamma'])
+    expect(document.querySelector('.context-menu-content')).not.toBeNull()
+    expect(tabs.update).not.toHaveBeenCalled()
+
+    sessions.closed = [{ tab: { url: 'https://other.com/', sessionId: 's0' } }, { tab: { url: 'https://github.com/b', sessionId: 's2' } }]
+    const toast = useToastStore().current!
+    expect(toast.message).toBe('已关掉“Beta”')
+    toast.action!()
+    await wait(1)
+    expect(sessions.restore).toHaveBeenCalledWith('s2')
+    expect(tabs.create).not.toHaveBeenCalled()
+
+    await middle('Alpha')
+    await middle('Gamma')
+    // 关完了：这一段连同分隔线一起没了，其余照旧
+    expect(Array.from(document.querySelectorAll('.context-menu-content > ul')).map((u) => u.className)).toEqual(['', 'action-row'])
+    // 那一页是窗口里最后一页：恢复整个窗口
+    sessions.closed = [{ window: { sessionId: 'w1', tabs: [{ url: 'https://github.com/c' }] } }]
+    useToastStore().current!.action!()
+    await wait(1)
+    expect(sessions.restore).toHaveBeenLastCalledWith('w1')
+  })
+
+  it('最近关掉的里找不到时在后台重新打开', async () => {
+    await openWith(LIST)
+    await middle('Alpha')
+    useToastStore().current!.action!()
+    await wait(1)
+    expect(sessions.restore).not.toHaveBeenCalled()
+    expect(tabs.create).toHaveBeenCalledWith({ url: 'https://github.com/a', active: false })
+  })
+
+  it('没关成的留着，早就不在了的收走，都不出提示', async () => {
+    await openWith(LIST)
+    tabs.remove.mockRejectedValueOnce(new Error('Tabs cannot be edited right now'))
+    await middle('Alpha')
+    expect(rows()).toEqual(['Alpha', 'Beta', 'Gamma'])
+    // 在别处关掉了：菜单开着时不自己减，中键点它才收走
+    tabs.list = LIST.slice(1)
+    document.dispatchEvent(new Event('visibilitychange'))
+    await wait(200)
+    expect(rows()).toHaveLength(3)
+    await middle('Alpha')
+    expect(rows()).toEqual(['Beta', 'Gamma'])
+    expect(useToastStore().current).toBeNull()
+  })
+})
+
+describe('262 图片拖到图标上换图标', () => {
+  const image = (name: string, type = 'image/png') => {
+    const file = new File(['x'], name, { type })
+    return { types: ['Files'], items: [{ kind: 'file', type }], files: [file] }
+  }
+  const over = async (target: Element, p: { x: number; y: number }, dataTransfer: unknown) => {
+    fire(target, 'dragenter', p, { dataTransfer })
+    fire(target, 'dragover', p, { dataTransfer })
+    await settle()
+  }
+  const drop = async (target: Element, p: { x: number; y: number }, dataTransfer: unknown) => {
+    fire(target, 'drop', p, { dataTransfer })
+    await wait(1)
+  }
+  let lens: ReturnType<typeof vi.fn>
+  beforeEach(() => {
+    lens = vi.fn()
+    vi.spyOn(useUiStore(), 'openLensWithImage').mockImplementation(lens as never)
+  })
+
+  it('停在图标上描边亮起来，松手换成它的图标，别的都不动，能撤销', async () => {
+    const dt = image('new.png')
+    await over(el('yt'), iconCenter(1), dt)
+    expect(el('yt').classList.contains('is-taking-in')).toBe(true)
+    expect(el('yt').textContent).toContain('换成这张图')
+    expect(document.querySelectorAll('.is-taking-in')).toHaveLength(1)
+    await drop(el('yt'), iconCenter(1), dt)
+    const store = useShortcutsStore()
+    expect(store.shortcuts).toEqual(SHORTCUTS.map((s) => (s.id === 'yt' ? { ...s, customFavicon: 'data:new.png' } : s)))
+    expect(JSON.parse(localStorage.getItem(SHORTCUTS_KEY)!)[1].customFavicon).toBe('data:new.png')
+    expect(document.querySelector('.is-taking-in')).toBeNull()
+    expect(lens).not.toHaveBeenCalled()
+    const toast = useToastStore().current!
+    expect(toast.message).toBe('已给“YouTube”换了图标')
+    toast.action!()
+    await wait(1)
+    expect(store.shortcuts).toEqual(SHORTCUTS)
+  })
+
+  it('原来是自动取的图标，撤销后还是自动取', async () => {
+    const store = useShortcutsStore()
+    await store.setIcon('a', undefined)
+    const before = store.shortcuts[3]
+    expect('customFavicon' in before).toBe(false)
+    await drop(el('a'), iconCenter(3), image('new.png'))
+    expect(store.shortcuts[3].customFavicon).toBe('data:new.png')
+    useToastStore().current!.action!()
+    await wait(1)
+    expect(store.shortcuts[3]).toEqual(before)
+  })
+
+  it('停在名字上、两个图标之间、空白处都不亮，松手照旧识图', async () => {
+    const dt = image('photo.png')
+    const name = { x: iconCenter(1).x, y: iconCenter(1).y + 50 }
+    for (const [target, p] of [[el('yt'), name], [el('yt'), gapOf(1)], [document.body, { x: 20, y: 20 }]] as const) {
+      await over(target, p, dt)
+      expect(document.querySelector('.is-taking-in')).toBeNull()
+      lens.mockClear()
+      await drop(target, p, dt)
+      expect(lens).toHaveBeenCalledTimes(1)
+    }
+    expect(useShortcutsStore().shortcuts).toEqual(SHORTCUTS)
+  })
+
+  it('拖出窗口就灭；拖的不是图片不亮；打不开的图不换', async () => {
+    const dt = image('new.png')
+    await over(el('yt'), iconCenter(1), dt)
+    fire(el('yt'), 'dragleave', iconCenter(1), { dataTransfer: dt })
+    await settle()
+    expect(document.querySelector('.is-taking-in')).toBeNull()
+
+    await over(el('yt'), iconCenter(1), image('a.zip', 'application/zip'))
+    expect(document.querySelector('.is-taking-in')).toBeNull()
+
+    await drop(el('yt'), iconCenter(1), image('broken.heic', 'image/heic'))
+    expect(useShortcutsStore().shortcuts).toEqual(SHORTCUTS)
+    expect(useToastStore().current!.message).toBe('这张图打不开，图标没换')
   })
 })

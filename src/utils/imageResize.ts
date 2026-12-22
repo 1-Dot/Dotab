@@ -67,6 +67,15 @@ export async function shrinkImage(blob: Blob, options: ShrinkOptions): Promise<s
 // 快捷方式图标：图标最大显示 60px 左右，三倍屏也够用
 export const shrinkIcon = (blob: Blob) => shrinkImage(blob, { maxSide: 192, keepBelowBytes: 48 * 1024 })
 
+// 浏览器画不画得出这张图（HEIC、坏掉的文件画不出）
+export const canDisplay = (src: string): Promise<boolean> =>
+  new Promise((resolve) => {
+    const img = new Image()
+    img.onload = () => resolve(true)
+    img.onerror = () => resolve(false)
+    img.src = src
+  })
+
 // 头像
 export const shrinkAvatar = (blob: Blob) => shrinkImage(blob, { maxSide: 256, keepBelowBytes: 64 * 1024 })
 

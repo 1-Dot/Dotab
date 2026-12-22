@@ -39,6 +39,7 @@ import { useOpenTabs } from '../composables/useOpenTabs'
 import { MAX_TAB_SEGMENTS, openTabsOf, tabSegmentWidth } from '../utils/openTabMatch'
 import { switchToTab } from '../utils/suggest/browser'
 import type { ModifierHint } from '../composables/useModifierHint'
+import type { DropHint } from '../composables/useShortcutReorder'
 import { chromeFavicon, googleFavicon, isDefaultChromeFavicon } from '../utils/favicon'
 import { useUnreadBadges } from '../composables/useUnreadBadges'
 
@@ -48,8 +49,8 @@ const props = defineProps<{
   linkDrag?: boolean
   // 190 修饰键预览：按住修饰键时，点下去会怎样
   modHint?: ModifierHint | null
-  // 254 拖着的东西正停在这个图标上，松手就收进来：图标描边放大，上面写着会发生什么
-  dropHint?: string | null
+  // 拖着的东西正停在这个图标上：图标描边放大，上面写着松手会怎样（254 收成子页面、262 换图标）
+  dropHint?: DropHint | null
 }>()
 
 defineEmits(['contextmenu'])
@@ -90,7 +91,7 @@ const BADGES: Record<ModifierHint, { icon: string; label: string }> = {
   here: { icon: 'arrow_enter', label: '当前页打开' },
 }
 const badge = computed(() => {
-  if (props.dropHint) return { icon: 'link', label: props.dropHint }
+  if (props.dropHint) return props.dropHint
   return props.modHint ? BADGES[props.modHint] : null
 })
 
@@ -322,7 +323,7 @@ const onFaviconLoad = (event: Event) => {
     }
   }
 
-  // 254 松手就收进这个图标
+  // 松手就收进这个图标，或者换成它的图标
   &.is-taking-in {
     background-color: var(--shortcut-item-hover-bg-color);
 

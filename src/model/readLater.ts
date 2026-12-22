@@ -59,6 +59,9 @@ export const fallbackTitle = (url: string): string => {
 
 export const displayTitle = (item: ReadLaterItem) => item.title || fallbackTitle(item.url)
 
+// 提示条里写的标题，太长的截短
+export const clipTitle = (title: string) => (title.length > 24 ? `${title.slice(0, 24)}…` : title)
+
 // 后台脚本（右键菜单）和工具栏弹出框直接往 chrome.storage 里放一项；新标签页开着的话会自己跟着更新
 export type StorageAddResult = 'added' | 'exists' | 'invalid' | 'failed'
 

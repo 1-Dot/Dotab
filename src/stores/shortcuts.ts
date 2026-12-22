@@ -72,6 +72,15 @@ export const useShortcutsStore = defineStore('shortcuts', {
       next[index] = subLinks ? { ...rest, subLinks: subLinks.map((l) => ({ ...l })) } : rest
       return this.commit(next)
     },
+    // 只换图标，别的不动；undefined 是回到自动取的图标
+    setIcon(id: string, icon: string | undefined) {
+      const index = this.shortcuts.findIndex((s) => s.id === id)
+      if (index === -1) return Promise.resolve(false)
+      const next = this.shortcuts.slice()
+      const { customFavicon: _old, ...rest } = next[index]
+      next[index] = icon ? { ...rest, customFavicon: icon } : rest
+      return this.commit(next)
+    },
     // 删除并返回被删的项和它原来的位置，用于撤销
     deleteShortcut(id: string): { shortcut: Shortcut; index: number } | null {
       const index = this.shortcuts.findIndex((s) => s.id === id)

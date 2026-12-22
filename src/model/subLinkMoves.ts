@@ -1,4 +1,5 @@
 // 254 子页面和快捷方式互相变：拖出去、收进来、挪到另一个图标里，还有撤销。
+// 261 开着的标签页变成快捷方式或子页面。
 // 都是“旧列表 → 新列表”的纯函数，一次改动只存一次，不会停在一半（图标没了、子页面也没加上）。
 import { subLinksOf, subLinksToStore, type SubLink } from '../data/subLinks'
 import { shortcutUrlKey } from '../utils/newShortcut'
@@ -54,7 +55,12 @@ export function takeOutSubLink(
   order: readonly string[],
 ): Shortcut[] {
   const next = list.map((s) => (s.id === sourceId ? withLinks(s, without(subLinksOf(s), link)) : s))
-  // 排在它后面的那一个的前面；拖动途中别处增减过快捷方式也不会丢
+  return insertByOrder(next, shortcut, order)
+}
+
+// 新的一个按 order（含它自己的 id）放进列表：排在它后面的那一个的前面；拖动途中别处增减过快捷方式也不会丢
+export function insertByOrder(list: readonly Shortcut[], shortcut: Shortcut, order: readonly string[]): Shortcut[] {
+  const next = list.slice()
   const after = order.slice(order.indexOf(shortcut.id) + 1).find((id) => next.some((s) => s.id === id))
   const index = after === undefined ? next.length : next.findIndex((s) => s.id === after)
   next.splice(index, 0, shortcut)
@@ -67,6 +73,11 @@ export function takeInShortcut(list: readonly Shortcut[], targetId: string, id: 
   if (!moved || targetId === id || !list.some((s) => s.id === targetId)) return list.slice()
   const extra = [{ name: moved.name, url: moved.url }, ...(moved.subLinks ?? [])]
   return list.filter((s) => s.id !== id).map((s) => (s.id === targetId ? withLinks(s, append(s, extra)) : s))
+}
+
+// 给 target 加一个子页面，已经有的不重复加
+export function addSubLink(list: readonly Shortcut[], targetId: string, link: SubLink): Shortcut[] {
+  return list.map((s) => (s.id === targetId ? withLinks(s, append(s, [link])) : s))
 }
 
 // 子页面从 source 挪到 target

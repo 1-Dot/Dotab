@@ -11,8 +11,8 @@
             'is-drag-placeholder': drag.active && drag.id === shortcut.id,
             'is-landing-slot': landingIds.has(shortcut.id),
             'is-match': uiStore.matchedShortcutId === shortcut.id,
-            'is-taking-in': drag.takeInId === shortcut.id,
-          }" :mod-hint="modHint" :drop-hint="dropHintFor(shortcut.id)" link-drag @pointerdown="onPointerDown" @dragstart="(event: DragEvent) => onDragStart(event, shortcut)"
+            'is-taking-in': drag.takeInId === shortcut.id || imageOverId === shortcut.id,
+          }" :mod-hint="modHint" :drop-hint="imageOverId === shortcut.id ? IMAGE_HINT : dropHintFor(shortcut.id)" link-drag @pointerdown="onPointerDown" @dragstart="(event: DragEvent) => onDragStart(event, shortcut)"
           @contextmenu="(event: MouseEvent) => openContextMenu(event, shortcut)" />
         <AddShortcutButton key="add" :label="linkOver ? '松开添加' : 'Add'" @click="uiStore.openAddShortcutModal()" />
       </TransitionGroup>
@@ -33,9 +33,10 @@
     </ModalDialog>
 
     <ContextMenu v-if="contextMenu.visible" :visible="contextMenu.visible" :x="contextMenu.x" :y="contextMenu.y"
-      :shortcut="contextMenu.shortcut" :flip-up="contextMenu.flipUp" :dragged-url="draggedLinkUrl" @close="closeContextMenu" @edit="handleEditShortcut"
+      :shortcut="contextMenu.shortcut" :flip-up="contextMenu.flipUp" :dragged-url="draggedLinkUrl" :dragged-tab-id="draggedTabId" @close="closeContextMenu" @edit="handleEditShortcut"
       @delete="handleDeleteShortcut" @search="handleSearchShortcut" @sub-links="handleSubLinks"
-      @open="handleOpenSubLink" @switch-tab="handleSwitchTab" @drag-link="handleDragSubLink" @add="handleBlankAdd"
+      @open="handleOpenSubLink" @switch-tab="handleSwitchTab" @tab-closed="handleTabClosed" @drag-link="handleDragSubLink"
+      @drag-tab="handleDragTab" @add="handleBlankAdd"
       @settings="handleBlankSettings" />
 
     <!-- 拖拽排序时跟随指针的浮起副本 -->
@@ -45,7 +46,7 @@
           'is-landing': ghost.landing,
           'is-outside': ghost.outside,
           'is-born': ghost.born,
-          'is-taken': ghost.lifted && !!drag.takeInId,
+          'is-taken': ghost.lifted && (!!drag.takeInId || drag.shelf === 'over'),
           'is-absorbing': ghost.absorbing,
         }" :style="{ width: `${ghost.width}px`, height: `${ghost.height}px`, transform: `translate3d(${ghost.x}px, ${ghost.y}px, 0)` }"
         aria-hidden="true" @transitionend="(event: TransitionEvent) => onGhostTransitionEnd(event, ghost)">
@@ -57,7 +58,7 @@
       </div>
     </Teleport>
 
-    <ReadLaterShelf :link-dragging="linkDragging" :over="shelfOver" />
+    <ReadLaterShelf :link-dragging="linkDragging || !!drag.shelf" :over="shelfOver || drag.shelf === 'over'" />
 
     <ToastHost />
 
@@ -91,9 +92,10 @@ import { useToastStore } from './stores/toast'
 import { findSiteSearchPattern } from './data/siteSearch'
 import type { SubLink } from './data/subLinks'
 import type { OpenTab } from './utils/openTabMatch'
-import { switchToTab } from './utils/suggest/browser'
+import { reopenTab, switchToTab } from './utils/suggest/browser'
+import { clipTitle } from './model/readLater'
 import { useContextMenu } from './composables/useContextMenu'
-import { useShortcutReorder } from './composables/useShortcutReorder'
+import { useShortcutReorder, type DropHint } from './composables/useShortcutReorder'
 import { useSync } from './composables/useSync'
 import { useModifierHint } from './composables/useModifierHint'
 import { usePageBackground } from './composables/usePageBackground'
@@ -177,8 +179,10 @@ const {
   displayShortcuts,
   dropHintFor,
   draggedLinkUrl,
+  draggedTabId,
   onPointerDown,
   onSubLinkPointerDown,
+  onOpenPagePointerDown,
   onDragStart,
   onGhostTransitionEnd,
 } = useShortcutReorder(gridRef, { visible: () => contextMenu.visible, close: closeContextMenu })
@@ -186,6 +190,17 @@ const {
 // 254 从右键菜单里往外拖子页面
 const handleDragSubLink = (event: PointerEvent, link: SubLink) => {
   if (contextMenu.shortcut) onSubLinkPointerDown(event, contextMenu.shortcut, link)
+}
+
+// 261 从右键菜单里往外拖开着的标签页
+const handleDragTab = (event: PointerEvent, tab: OpenTab) => {
+  if (!contextMenu.shortcut) return
+  onOpenPagePointerDown(event, contextMenu.shortcut, { id: tab.id, url: cleanLink(tab.url), title: tab.title ?? '' })
+}
+
+// 261 在右键菜单里用中键关掉了一页，菜单还开着，能接着关
+const handleTabClosed = (tab: OpenTab, label: string) => {
+  toastStore.show(`已关掉“${clipTitle(label)}”`, { actionLabel: '撤销', action: () => void reopenTab(tab.url) })
 }
 
 // 250 切到右键菜单里点的那个标签页；它刚好关了就在这里打开那一页
@@ -287,8 +302,9 @@ const onWindowKeydown = (event: KeyboardEvent) => {
   }
 }
 
-// --- 粘贴、拖进图片识图，拖进链接加快捷方式或放进稍后读 ---
-const { linkOver, linkDragging, shelfOver } = usePageDrop({ isModalOpen, isTextField, cleanLink })
+// --- 粘贴、拖进图片识图（停在图标上就换成它的图标），拖进链接加快捷方式或放进稍后读 ---
+const IMAGE_HINT: DropHint = { icon: 'image', label: '换成这张图' }
+const { linkOver, linkDragging, shelfOver, imageOverId } = usePageDrop({ isModalOpen, isTextField, cleanLink })
 
 onMounted(() => {
   const idle = (globalThis as { requestIdleCallback?: (cb: () => void, options?: { timeout: number }) => void })
@@ -460,7 +476,7 @@ onUnmounted(() => {
     opacity: 0;
   }
 
-  // 254 停在能收它的图标上：缩小一圈，露出下面亮起来的图标，名字先隐去。
+  // 254 停在能收它的图标上、261 停在稍后读架子上：缩小一圈，露出下面亮起来的地方，名字先隐去。
   // 上移 5px 是让它绕图标方块的中心缩小，而不是绕整格（图标加名字）的中心
   :deep(.shortcut-name) {
     transition: opacity 0.15s ease-out;

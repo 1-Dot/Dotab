@@ -1,12 +1,12 @@
 import { SUB_LINK_MENU_LIMIT, subLinksOf, type SubLink } from '../data/subLinks'
-import { moveSubLink, revertMove, takeInShortcut, takeOutSubLink } from '../model/subLinkMoves'
+import { addSubLink, insertByOrder, moveSubLink, revertMove, takeInShortcut, takeOutSubLink } from '../model/subLinkMoves'
 import { pageRelation } from '../model/siteMatch'
 import type { Shortcut } from '../model/shortcuts'
 import { useShortcutsStore } from '../stores/shortcuts'
 import { useToastStore } from '../stores/toast'
 import { findSameUrl } from '../utils/newShortcut'
 
-// 254 子页面和快捷方式互相变：改列表、存一次、给一条能撤销的提示
+// 254 子页面和快捷方式互相变、261 开着的标签页变成快捷方式或子页面：改列表、存一次、给一条能撤销的提示
 export function useSubLinkMoves() {
   const shortcutsStore = useShortcutsStore()
   const toastStore = useToastStore()
@@ -46,13 +46,16 @@ export function useSubLinkMoves() {
     apply(next, [targetId, id], `已把“${moved.name}”收成“${target.name}”的子页面${note}`, note ? 8000 : undefined)
   }
 
-  // 子页面变成快捷方式。网格里已经有这个网址时不重复加，返回 false
+  // 网格里已经有这个网址时说一声，不重复加
+  const isHere = (url: string): boolean => {
+    const existing = findSameUrl(shortcutsStore.shortcuts, url)
+    if (existing) toastStore.show(`“${existing.name}”已经在这里了`)
+    return !!existing
+  }
+
+  // 子页面变成快捷方式。网格里已经有这个网址时返回 false
   const takeOut = (sourceId: string, link: SubLink, shortcut: Shortcut, order: string[]): boolean => {
-    const existing = findSameUrl(shortcutsStore.shortcuts, link.url)
-    if (existing) {
-      toastStore.show(`“${existing.name}”已经在这里了`)
-      return false
-    }
+    if (isHere(link.url)) return false
     const next = takeOutSubLink(shortcutsStore.shortcuts, sourceId, link, shortcut, order)
     apply(next, [sourceId, shortcut.id], `已把“${link.name}”变成快捷方式`)
     return true
@@ -67,5 +70,21 @@ export function useSubLinkMoves() {
     apply(next, [sourceId, targetId], `已把“${link.name}”挪到“${target.name}”的子页面里${note}`, note ? 8000 : undefined)
   }
 
-  return { takeIn, takeOut, moveInto }
+  // 开着的标签页变成快捷方式。网格里已经有这个网址时返回 false
+  const addPage = (shortcut: Shortcut, order: string[]): boolean => {
+    if (isHere(shortcut.url)) return false
+    apply(insertByOrder(shortcutsStore.shortcuts, shortcut, order), [shortcut.id], `已添加“${shortcut.name}”`)
+    return true
+  }
+
+  // 开着的标签页加成 target 的子页面
+  const addPageInto = (targetId: string, link: SubLink) => {
+    const target = byId(targetId)
+    if (!target) return
+    const next = addSubLink(shortcutsStore.shortcuts, targetId, link)
+    const note = whereItWent(target, next)
+    apply(next, [targetId], `已把“${link.name}”加成“${target.name}”的子页面${note}`, note ? 8000 : undefined)
+  }
+
+  return { takeIn, takeOut, moveInto, addPage, addPageInto }
 }

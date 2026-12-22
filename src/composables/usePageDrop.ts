@@ -1,7 +1,5 @@
 import { onMounted, onUnmounted, ref } from 'vue'
 import type { Shortcut } from '../model/shortcuts'
-import { displayTitle as readLaterTitle } from '../model/readLater'
-import { useReadLaterStore } from '../stores/readLater'
 import { useShortcutsStore } from '../stores/shortcuts'
 import { useToastStore } from '../stores/toast'
 import { useUiStore } from '../stores/ui'
@@ -9,6 +7,8 @@ import { titleFromDropHtml } from '../utils/dropTitle'
 import { qrWebLink } from '../utils/linkText'
 import { defaultShortcutName, findSameUrl } from '../utils/newShortcut'
 import { scanQrCode } from '../utils/qrScan'
+import { useIconFromImage } from './useIconFromImage'
+import { useReadLaterAdd } from './useReadLaterAdd'
 import { SHORTCUT_DRAG_TYPE } from './useShortcutReorder'
 
 interface PageDropOptions {
@@ -17,12 +17,16 @@ interface PageDropOptions {
   cleanLink: (url: string) => string
 }
 
-// 整个页面上的粘贴和拖放：图片（有二维码先给二维码，没有就识图）、链接（加快捷方式或放进稍后读）
+// 图标方块外面再宽一点点也算停在图标上
+const ICON_SLACK = 4
+
+// 整个页面上的粘贴和拖放：图片（停在图标上就换成它的图标；别处有二维码先给二维码，没有就识图）、链接（加快捷方式或放进稍后读）
 export function usePageDrop({ isModalOpen, isTextField, cleanLink }: PageDropOptions) {
   const uiStore = useUiStore()
   const toastStore = useToastStore()
   const shortcutsStore = useShortcutsStore()
-  const readLaterStore = useReadLaterStore()
+  const addToReadLater = useReadLaterAdd()
+  const changeIcon = useIconFromImage()
 
   // --- 粘贴或拖进图片：有二维码先给二维码，没有就识图 ---
   const clipText = (text: string, max = 48) => (text.length > max ? text.slice(0, max - 1) + '…' : text)
@@ -82,17 +86,31 @@ export function usePageDrop({ isModalOpen, isTextField, cleanLink }: PageDropOpt
     void handleImage(file)
   }
 
-  // --- 拖进图片识图、拖进链接加快捷方式 ---
+  // --- 拖进图片识图或换图标、拖进链接加快捷方式 ---
   const linkOver = ref(false)
   // 拖着链接时底部出现稍后读架，停在架子上就放进稍后读
   const linkDragging = ref(false)
   const shelfOver = ref(false)
+  // 262 拖着图片时正停在哪个快捷方式的图标上，松手就换成它的图标
+  const imageOverId = ref<string | null>(null)
   let dragDepth = 0
 
-  const resetLinkDrag = () => {
+  const resetDrag = () => {
     linkOver.value = false
     linkDragging.value = false
     shelfOver.value = false
+    imageOverId.value = null
+  }
+
+  // 只认看得见的那个图标方块；停在名字上、两个图标之间都不算，照旧识图
+  const iconAt = (event: DragEvent): string | null => {
+    const cell = (event.target as HTMLElement | null)?.closest?.<HTMLElement>('.shortcuts-grid [data-shortcut-id]')
+    const r = cell?.querySelector('.shortcut-icon-container')?.getBoundingClientRect()
+    if (!cell || !r) return null
+    const { clientX: x, clientY: y } = event
+    const inside =
+      x >= r.left - ICON_SLACK && x <= r.right + ICON_SLACK && y >= r.top - ICON_SLACK && y <= r.bottom + ICON_SLACK
+    return inside ? (cell.dataset.shortcutId ?? null) : null
   }
 
   const dragKind = (event: DragEvent): 'image' | 'link' | null => {
@@ -118,7 +136,7 @@ export function usePageDrop({ isModalOpen, isTextField, cleanLink }: PageDropOpt
 
   const onWindowDragLeave = () => {
     dragDepth = Math.max(dragDepth - 1, 0)
-    if (dragDepth === 0) resetLinkDrag()
+    if (dragDepth === 0) resetDrag()
   }
 
   const onWindowDragOver = (event: DragEvent) => {
@@ -133,33 +151,7 @@ export function usePageDrop({ isModalOpen, isTextField, cleanLink }: PageDropOpt
     linkDragging.value = kind === 'link'
     shelfOver.value = overShelf
     linkOver.value = kind === 'link' && !overShelf && !overSearch
-  }
-
-  const shortReadLaterTitle = (title: string) => (title.length > 24 ? `${title.slice(0, 24)}…` : title)
-
-  const addToReadLater = async (raw: string, title: string) => {
-    const result = await readLaterStore.add(raw, title)
-    if (result.status === 'invalid') {
-      toastStore.show('只能把网页链接放进稍后读')
-    } else if (result.status === 'failed') {
-      toastStore.show('没能放进稍后读，存储出了问题')
-    } else if (result.status === 'exists') {
-      toastStore.show(`“${shortReadLaterTitle(readLaterTitle(result.item))}”已经在稍后读里了`)
-    } else {
-      const { item, dropped } = result
-      toastStore.show(
-        dropped
-          ? `已放进稍后读，最早的“${shortReadLaterTitle(readLaterTitle(dropped))}”被挤出去了`
-          : `已放进稍后读“${shortReadLaterTitle(readLaterTitle(item))}”`,
-        {
-          actionLabel: '撤销',
-          action: async () => {
-            await readLaterStore.remove(item.id)
-            if (dropped) await readLaterStore.restore(dropped, 0)
-          },
-        },
-      )
-    }
+    imageOverId.value = kind === 'image' ? iconAt(event) : null
   }
 
   const addLink = (raw: string) => {
@@ -191,7 +183,7 @@ export function usePageDrop({ isModalOpen, isTextField, cleanLink }: PageDropOpt
     dragDepth = 0
     const wasLink = linkDragging.value
     const toShelf = shelfOver.value
-    resetLinkDrag()
+    resetDrag()
     if (isModalOpen()) return
     const dt = event.dataTransfer
     if (!dt) return
@@ -199,8 +191,10 @@ export function usePageDrop({ isModalOpen, isTextField, cleanLink }: PageDropOpt
     if (kind === 'image') {
       event.preventDefault()
       const file = Array.from(dt.files).find((f) => f.type.startsWith('image/'))
-      if (file) void handleImage(file)
-      else toastStore.show('只能拖入图片文件')
+      const iconId = iconAt(event)
+      if (!file) toastStore.show('只能拖入图片文件')
+      else if (iconId) void changeIcon(iconId, file)
+      else void handleImage(file)
       return
     }
     if (kind === 'link' || wasLink) {
@@ -217,7 +211,7 @@ export function usePageDrop({ isModalOpen, isTextField, cleanLink }: PageDropOpt
   // 在页面里拖起又放回原处（或按 Esc）时，收起落点
   const onWindowDragEnd = () => {
     dragDepth = 0
-    resetLinkDrag()
+    resetDrag()
   }
 
   onMounted(() => {
@@ -238,5 +232,5 @@ export function usePageDrop({ isModalOpen, isTextField, cleanLink }: PageDropOpt
     window.removeEventListener('dragend', onWindowDragEnd)
   })
 
-  return { linkOver, linkDragging, shelfOver }
+  return { linkOver, linkDragging, shelfOver, imageOverId }
 }

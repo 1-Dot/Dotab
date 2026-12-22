@@ -20,13 +20,17 @@
                 :title="link.count.title">{{ link.count.text }}</span></span></li>
         </ul>
         <!-- 250 这个网站开着的标签页，点哪个切到哪个。直接点图标时去的是第一个 -->
-        <ul v-else-if="part === 'tabs'" class="tab-list" :class="{ 'is-long': tabs.length > TABS_BEFORE_SCROLL }">
-          <li v-for="tab in tabs" :key="tab.id" class="open-tab" :title="`${tab.title || tab.label}\n${tab.url}`"
-            @click="emit('switchTab', tab)"><span class="mi"><span class="tab-icon"><img v-if="!noIcon.has(tab.id)"
+        <!-- 261 按住往外拖，变成快捷方式或放进稍后读；中键关掉这一页（按下时拦住，免得列表能滚动时变成自动滚屏） -->
+        <TransitionGroup v-else-if="part === 'tabs'" :key="shortcut.id" tag="ul" name="tab-row" class="tab-list"
+          :class="{ 'is-long': tabs.length > TABS_BEFORE_SCROLL }">
+          <li v-for="tab in tabs" :key="tab.id" class="open-tab" :class="{ 'is-dragged-out': draggedTabId === tab.id }"
+            :title="`${tab.title || tab.label}\n${tab.url}`" @pointerdown="(e: PointerEvent) => emit('dragTab', e, tab)"
+            @mousedown.middle.prevent @click="emit('switchTab', tab)"
+            @auxclick="(e: MouseEvent) => e.button === 1 && onCloseTab(tab)"><span class="mi"><span class="tab-icon"><img v-if="!noIcon.has(tab.id)"
                   :src="localFirstFavicon(tab.url, 32)" alt="" draggable="false" @error="noIcon.add(tab.id)"
                   @load="onTabIconLoad($event, tab.id)" /><FluentIcon v-else name="tab_desktop" :size="16" /></span><span
                 class="sub-link-name">{{ tab.label }}</span></span></li>
-        </ul>
+        </TransitionGroup>
         <!-- 没有搜索和副链接时，菜单里只剩这三项，照普通菜单项竖着排开、带文字 -->
         <ul v-else-if="part === 'plain'">
           <li @click="emit('edit', shortcut)"><span class="mi"><FluentIcon name="edit" :size="20" />编辑</span></li>
@@ -61,6 +65,7 @@ import { useUnreadBadges } from '../composables/useUnreadBadges'
 import { useOpenTabs } from '../composables/useOpenTabs'
 import { useSettingsStore } from '../stores/settings'
 import { openTabsOf, type OpenTab } from '../utils/openTabMatch'
+import { closeTab } from '../utils/suggest/browser'
 import { isDefaultChromeFavicon, localFirstFavicon } from '../utils/favicon'
 import { tabLabel } from '../model/siteMatch'
 
@@ -73,6 +78,8 @@ const props = defineProps<{
   flipUp?: boolean
   // 正被拖出去的那个子页面（网址），菜单还开着时这一项变淡
   draggedUrl?: string | null
+  // 正被拖出去的那个标签页
+  draggedTabId?: number | null
 }>()
 
 const emit = defineEmits<{
@@ -83,7 +90,9 @@ const emit = defineEmits<{
   subLinks: [shortcut: Shortcut]
   open: [url: string, newTab: boolean]
   switchTab: [tab: OpenTab]
+  tabClosed: [tab: OpenTab, label: string]
   dragLink: [event: PointerEvent, link: SubLink]
+  dragTab: [event: PointerEvent, tab: OpenTab]
   add: []
   settings: []
 }>()
@@ -99,7 +108,8 @@ const isSearchable = computed(() => {
   return !!findSiteSearchPattern(props.shortcut.url)
 })
 
-// 开着的标签页：右键那一刻有哪几页就列哪几页，菜单开着时不跟着增减，免得要点的那一项在鼠标下挪走
+// 开着的标签页：右键那一刻有哪几页就列哪几页，菜单开着时不跟着增减，免得要点的那一项在鼠标下挪走。
+// 只有在菜单里用中键关掉的才从列表里收走，下一页补到鼠标下，能接着关
 const TABS_BEFORE_SCROLL = 6
 const settingsStore = useSettingsStore()
 const { openTabs, ownWindowId } = useOpenTabs()
@@ -119,6 +129,15 @@ watch(
   },
   { immediate: true },
 )
+const onCloseTab = async (tab: OpenTab & { label: string }) => {
+  // 菜单开着的这会儿它可能又去了别的网址，撤销时要认现在的
+  const now = openTabs.value.find((t) => t.id === tab.id) ?? tab
+  const closed = await closeTab(tab.id)
+  // 没关成（比如正在标签栏里拖标签页）时这一行留着；早就不在了的也收走
+  if (!closed && openTabs.value.some((t) => t.id === tab.id)) return
+  tabs.value = tabs.value.filter((t) => t.id !== tab.id)
+  if (closed) emit('tabClosed', now, tab.label)
+}
 // Chrome 还没存过这个网站的图标时给的是默认地球，换成标签页图标
 const onTabIconLoad = (event: Event, id: number) => {
   const img = event.target as HTMLImageElement
@@ -266,6 +285,28 @@ const parts = computed(() => {
     scrollbar-width: none;
   }
 
+  // 关掉一页：这一行淡掉、收拢，下面的补上来
+  .tab-list > li.tab-row-leave-active {
+    overflow: hidden;
+    pointer-events: none;
+    interpolate-size: allow-keywords;
+    transition:
+      opacity 0.1s ease-out,
+      height 0.18s cubic-bezier(0.17, 0.84, 0.44, 1),
+      padding 0.18s cubic-bezier(0.17, 0.84, 0.44, 1);
+
+    @media (prefers-reduced-motion: reduce) {
+      transition: none;
+    }
+  }
+
+  .tab-list > li.tab-row-leave-to {
+    height: 0;
+    padding-top: 0;
+    padding-bottom: 0;
+    opacity: 0;
+  }
+
   .tab-icon {
     flex: none;
     display: grid;
@@ -281,7 +322,7 @@ const parts = computed(() => {
   }
 
   // 正被拖出去的那一项：原位变淡，不再显示按下的样子
-  li.sub-link.is-dragged-out > .mi {
+  li.is-dragged-out > .mi {
     margin: 0;
     opacity: 0.35;
     background-color: transparent;

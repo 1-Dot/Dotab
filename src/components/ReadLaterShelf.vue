@@ -31,14 +31,14 @@
 import { isDefaultChromeFavicon, localFirstFavicon } from '../utils/favicon'
 import FluentIcon from './FluentIcon.vue'
 import { computed, nextTick, reactive, ref, watch, watchEffect, onUnmounted, type ComponentPublicInstance } from 'vue'
-import { displayTitle, useReadLaterStore, type ReadLaterItem } from '../stores/readLater'
+import { clipTitle, displayTitle, useReadLaterStore, type ReadLaterItem } from '../stores/readLater'
 import { useToastStore } from '../stores/toast'
 import { pinForLeave } from '../utils/pinLeave'
 
 const props = defineProps<{
-  // 页面上正拖着一个链接
+  // 页面上正拖着一个链接，或者从右键菜单里拖出来的一个标签页
   linkDragging: boolean
-  // 链接正停在架子上
+  // 它正停在架子上
   over: boolean
 }>()
 
@@ -67,10 +67,7 @@ const onIconLoad = (event: Event, id: string) => {
 
 const letterOf = (item: ReadLaterItem) => displayTitle(item).trim().charAt(0).toUpperCase() || '·'
 
-const shortTitle = (item: ReadLaterItem) => {
-  const title = displayTitle(item)
-  return title.length > 24 ? `${title.slice(0, 24)}…` : title
-}
+const shortTitle = (item: ReadLaterItem) => clipTitle(displayTitle(item))
 
 const listElement = () => listRef.value?.$el as HTMLElement | undefined
 

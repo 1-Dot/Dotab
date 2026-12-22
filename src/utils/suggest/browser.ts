@@ -37,8 +37,15 @@ interface SessionTab {
   index?: number
 }
 
+interface ClosedTab {
+  url?: string
+  sessionId?: string
+}
+
 interface ChromeLike {
   sessions?: {
+    getRecentlyClosed?(): Promise<{ tab?: ClosedTab; window?: { sessionId?: string; tabs?: ClosedTab[] } }[]>
+    restore?(sessionId: string): Promise<unknown>
     getDevices(filter?: { maxResults?: number }): Promise<
       { deviceName: string; sessions: { lastModified: number; window?: { tabs?: SessionTab[] }; tab?: SessionTab }[] }[]
     >
@@ -238,6 +245,35 @@ export async function switchToTab(tab: TabEntry): Promise<boolean> {
   const own = await ownTabId()
   if (own !== null && window.history.length <= 1) void chrome.tabs.remove(own).catch(() => {})
   return true
+}
+
+export async function closeTab(id: number): Promise<boolean> {
+  const tabs = api().tabs
+  if (!tabs) return false
+  try {
+    await tabs.remove(id)
+    return true
+  } catch {
+    return false
+  }
+}
+
+// 把刚关掉的一页找回来：从 Chrome 最近关掉的里恢复，看到哪儿、前进后退都在（和 Ctrl+Shift+T 一样会切过去）。
+// 那一页是窗口里最后一页时，记下的是整个窗口。都找不到就在后台重新打开这个网址
+export async function reopenTab(url: string): Promise<void> {
+  const sessions = api().sessions
+  try {
+    for (const { tab, window: win } of (await sessions?.getRecentlyClosed?.()) ?? []) {
+      const lastOne = win?.tabs?.length === 1 && win.tabs[0].url === url ? win.sessionId : undefined
+      const id = tab?.url === url ? tab.sessionId : lastOne
+      if (!id || !sessions?.restore) continue
+      await sessions.restore(id)
+      return
+    }
+  } catch {
+    // 恢复不了就重新打开
+  }
+  openInNewTab(url)
 }
 
 // Ctrl 或中键点：在后台新标签页打开，和浏览器里点链接一样；Alt+回车在前台打开
