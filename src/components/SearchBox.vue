@@ -161,7 +161,7 @@ const fit = useHintFit({
   input: searchInputRef,
   left: chipPadding,
   // 这些变了提示的宽度可能就变
-  sources: [hintVisible, smart, completion, keywordHint, extraSiteHint, tabsHint, opensHint, () => state.value.pick.color, text],
+  sources: [hintVisible, smart, completion, keywordHint, extraSiteHint, tabsHint, opensHint, () => state.value.pick.color, () => state.value.pick.media, text],
 })
 const inputPaddingRight = computed(() => (hintVisible.value ? Math.max(fit.width.value + 125, 115) : 115))
 // 提示出现时占位文字不要和它叠在一起

@@ -12,7 +12,7 @@ const ctx = (query: string, extra: Partial<SmartContext> = {}): SmartContext => 
   charName: () => ({ name: null, pending: false }),
   ...extra,
 })
-const sel = { color: 0, char: 0 }
+const sel = { color: 0, char: 0, media: 0 }
 
 describe('detectSmart 的优先级', () => {
   it('空输入、只有空格时没有提示', () => {
@@ -60,8 +60,21 @@ describe('detectSmart 的优先级', () => {
 describe('回车和 Tab', () => {
   it('颜色：回车复制选中的写法，Tab 换写法', () => {
     const smart = detectSmart(ctx('#ff0000'))
-    expect(smartEnter(smart, { color: 0, char: 0 })).toEqual({ type: 'copy', text: 'rgb(255 0 0)' })
+    expect(smartEnter(smart, sel)).toEqual({ type: 'copy', text: 'rgb(255 0 0)' })
     expect(smartTab(smart)).toEqual({ type: 'cycle', which: 'color' })
+  })
+
+  it('拍速、时间码、曲线：回车复制选中的，Tab 换下一种', () => {
+    const tempo = detectSmart(ctx('172bpm'))
+    expect(smartTab(tempo)).toEqual({ type: 'cycle', which: 'media' })
+    expect(smartEnter(tempo, sel)).toEqual({ type: 'copy', text: '348.837' })
+    expect(smartEnter(tempo, { ...sel, media: 1 })).toEqual({ type: 'copy', text: '20.93' })
+
+    expect(smartEnter(detectSmart(ctx('01:23+0:45')), sel)).toEqual({ type: 'copy', text: '02:08' })
+
+    const curve = detectSmart(ctx('cubic-bezier(0.2, 0, 0, 1)', { pasted: true }))
+    expect(smartTab(curve)).toEqual({ type: 'cycle', which: 'media' })
+    expect(smartEnter(curve, { ...sel, media: 1 })).toEqual({ type: 'copy', text: 'Easing.bezier(0.2, 0, 0, 1)' })
   })
 
   it('算式：回车复制，Tab 填回输入框', () => {

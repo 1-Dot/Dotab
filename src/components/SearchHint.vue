@@ -16,6 +16,13 @@
       <span v-if="smart.pendingName" class="hint-zone-detail">…</span>
       <span class="hint-item"><kbd>{{ smart.explicit ? '↵' : 'Tab' }}</kbd>{{ smart.explicit ? '复制' : '复制码点' }}</span>
     </template>
+    <template v-else-if="smart?.kind === 'media'">
+      <CurvePreview v-if="smart.curve" :curve="smart.curve" />
+      <span v-for="(item, i) in smart.items" :key="item.display" class="hint-color-item"
+        :class="{ 'is-selected': i === pick.media }" :title="'复制 ' + item.text" @mousedown.prevent
+        @click="emit('copy', item.text)">{{ item.display }}</span>
+      <span class="hint-item"><kbd>↵</kbd>复制</span>
+    </template>
     <template v-else-if="smart?.kind === 'json'">
       <span v-if="smart.result.ok" class="hint-zone">JSON <b>{{ smart.result.summary }}</b></span>
       <span v-else class="hint-zone">{{ smart.result.error }}</span>
@@ -56,12 +63,13 @@
 <script setup lang="ts">
 // 输入框右边的提示：认出来的东西（颜色、算式、链接……）和现在能按的键。
 // 加一种提示：search/smartHint.ts 里认出它、写明回车和 Tab 做什么，再在上面加一段怎么画
+import CurvePreview from './CurvePreview.vue'
 import { clip40, type Smart, type SmartSelection } from '../search/smartHint'
 
 defineProps<{
   visible: boolean
   smart: Smart | null
-  pick: SmartSelection // 颜色、字符选中第几种写法
+  pick: SmartSelection // 颜色、字符、拍速和曲线选中第几种写法
   // 没有智能提示时，现在能按的键
   extraSite?: string // Tab 再加一个标签
   tabs: number // 回车开几个标签页，0 是不提示
@@ -105,7 +113,8 @@ const emit = defineEmits<{ copy: [text: string, message?: string] }>()
 
   &.is-compact {
     .hint-color-item:not(.is-selected):not(.hint-char-glyph),
-    .hint-zone-detail {
+    .hint-zone-detail,
+    :deep(.curve-graph) {
       display: none;
     }
   }

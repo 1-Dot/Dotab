@@ -316,6 +316,49 @@ describe('算式、颜色、字符、换算', () => {
     expect(box.done()[0]).toContain('复制 oklch')
   })
 
+  it('拍速：Tab 在毫秒和帧数间换，回车复制选中的数字；改了字回到第一种', async () => {
+    await open()
+    await box.type('172bpm')
+    expect(box.hint).toBe('348.837 ms20.93 帧 @6010.465 帧 @30↵复制')
+    expect(box.hintPick).toBe('348.837 ms')
+    await box.keys('Enter', 'Tab', 'Enter')
+    expect(box.done()).toEqual(['复制 348.837', '提示 已复制 348.837', '复制 20.93', '提示 已复制 20.93'])
+    expect(box.text).toBe('172bpm')
+    await box.type(' 24fps')
+    expect(box.hintPick).toBe('348.837 ms')
+    await box.keys('Tab')
+    expect(box.hintPick).toBe('8.372 帧 @24')
+    await box.keys('Tab')
+    expect(box.hintPick).toBe('348.837 ms')
+  })
+
+  it('时间码加减：回车复制；单个时间码、起止时间照常搜索', async () => {
+    await open()
+    await box.type('01:23+0:45')
+    expect(box.hintPick).toBe('02:08')
+    await box.keys('Enter')
+    expect(box.done()[0]).toBe('复制 02:08')
+    await box.keys('Escape')
+    await box.type('9:00-17:00')
+    expect(box.hint).toBe('')
+    await box.keys('Enter')
+    expect(box.done()).toEqual(['搜索 9:00-17:00'])
+  })
+
+  it('粘贴曲线：小点照着跑，Tab 换平台，回车和点一下都能复制', async () => {
+    await open()
+    await box.paste('cubic-bezier(0.34, 1.56, 0.64, 1)')
+    expect(document.querySelector('.search-hint .curve-preview')).not.toBeNull()
+    expect(box.hint).toBe('ComposeRemotion↵复制')
+    await box.keys('Enter', 'Tab', 'Enter')
+    expect(box.done().filter((l) => l.startsWith('复制'))).toEqual([
+      '复制 CubicBezierEasing(0.34f, 1.56f, 0.64f, 1f)',
+      '复制 Easing.bezier(0.34, 1.56, 0.64, 1)',
+    ])
+    await box.tap('.hint-color-item', 0)
+    expect(box.done()[0]).toBe('复制 CubicBezierEasing(0.34f, 1.56f, 0.64f, 1f)')
+  })
+
   it('码点：回车复制字符，Tab 在几种写法间换；名称读好后出现', async () => {
     await open({ fetches: { 'unicode-names': '2764;HEAVY BLACK HEART' } })
     await box.type('u+2764')

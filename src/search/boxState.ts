@@ -30,7 +30,7 @@ export interface BoxState {
   qrOpen: boolean
   pasted: boolean // 现在的字是刚粘贴或拖进来的
   pastedLink: string | null // 粘贴的文字里找到的链接
-  pick: { color: number; char: number } // 颜色、字符提示里选中第几种写法
+  pick: { color: number; char: number; media: number } // 颜色、字符、拍速和曲线提示里选中第几种写法
 }
 
 export const emptyBox = (): BoxState => ({
@@ -45,7 +45,7 @@ export const emptyBox = (): BoxState => ({
   qrOpen: false,
   pasted: false,
   pastedLink: null,
-  pick: { color: 0, char: 1 },
+  pick: { color: 0, char: 1, media: 0 },
 })
 
 // --- 从状态里读 ---
@@ -74,7 +74,7 @@ export const fillUntouched = (s: BoxState): boolean =>
 const atEnd = (text: string): Caret => ({ start: text.length, end: text.length })
 
 // 以“u+”“\u”这类写法开头的，字符提示先选字符本身，否则先选码点
-const firstPick = (text: string) => ({ color: 0, char: /^\s*(?:[uU]\+|\\u|&#)/.test(text) ? 0 : 1 })
+const firstPick = (text: string) => ({ color: 0, char: /^\s*(?:[uU]\+|\\u|&#)/.test(text) ? 0 : 1, media: 0 })
 
 // 所有变化都从这里过：框里的字变了，二维码收起，提示里的选择回到第一种
 const change = (s: BoxState, patch: Partial<BoxState>): BoxState => {
@@ -214,8 +214,8 @@ export const sitesChanged = (s: BoxState, first: boolean): BoxState => ({
 
 export const setQr = (s: BoxState, open: boolean): BoxState => ({ ...s, qrOpen: open })
 
-// 颜色、字符提示：换到下一种写法
-export const nextPick = (s: BoxState, which: 'color' | 'char', count: number): BoxState => ({
+// 有几种写法的提示：换到下一种
+export const nextPick = (s: BoxState, which: keyof BoxState['pick'], count: number): BoxState => ({
   ...s,
   pick: { ...s.pick, [which]: (s.pick[which] + 1) % count },
 })

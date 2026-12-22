@@ -1,4 +1,4 @@
-// 搜索框右边的“智能”提示：认出输入是什么（字符、JSON、编码、颜色、算式、换算、时间戳、链接、时区），
+// 搜索框右边的“智能”提示：认出输入是什么（字符、JSON、编码、颜色、拍速、时间码、缓动曲线、算式、换算、时间戳、链接、时区），
 // 以及回车、Tab 各做什么。按优先级只取一种；顺序和每种的行为都只在这里写一遍
 import { evaluateExpression } from '../utils/calc'
 import { describeChars, isAscii, isInvisible, parseCharQuery } from '../utils/charInfo'
@@ -9,6 +9,7 @@ import { shortLink } from '../utils/linkText'
 import { convertCurrency, type RateTable } from '../utils/rates'
 import { findPlace, glance, type ZoneGlance } from '../utils/timezone'
 import { resolveInput } from '../utils/url'
+import { detectMedia, type MediaHint } from './mediaHint'
 
 export type Smart =
   | { kind: 'color'; css: string; items: { format: ColorFormat; text: string }[] }
@@ -17,6 +18,7 @@ export type Smart =
   | { kind: 'link'; href: string; short: string; onlyLink: boolean }
   | { kind: 'zone'; glance: ZoneGlance }
   | { kind: 'json'; result: JsonResult }
+  | MediaHint
   | {
       kind: 'char'
       items: { label: string; text: string; display: string }[]
@@ -119,6 +121,9 @@ export function detectSmart(ctx: SmartContext): Smart | null {
     }
   }
 
+  const media = detectMedia(text)
+  if (media) return media
+
   const calc = evaluateExpression(text)
   if (calc !== null) return { kind: 'calc', value: calc }
 
@@ -166,13 +171,14 @@ export function detectSmart(ctx: SmartContext): Smart | null {
 export type SmartAction =
   | { type: 'copy'; text: string; message?: string }
   | { type: 'fill'; text: string }
-  | { type: 'cycle'; which: 'color' | 'char' }
+  | { type: 'cycle'; which: 'color' | 'char' | 'media' }
   | { type: 'open'; href: string }
   | { type: 'stop' }
 
 export interface SmartSelection {
   color: number
   char: number
+  media: number
 }
 
 const charCopy = (item: { label: string; text: string }): SmartAction => ({
@@ -190,6 +196,9 @@ export function smartEnter(smart: Smart | null, selection: SmartSelection, ignor
     // 颜色、算式、写了目标单位的换算：复制结果，输入框保持不变
     case 'color':
       return { type: 'copy', text: smart.items[selection.color].text }
+    // 拍速、时间码、曲线：复制选中的那种写法
+    case 'media':
+      return { type: 'copy', text: smart.items[Math.min(selection.media, smart.items.length - 1)].text }
     case 'char':
       return smart.explicit ? charCopy(smart.items[Math.min(selection.char, smart.items.length - 1)]) : null
     case 'calc':
@@ -214,6 +223,8 @@ export function smartTab(smart: Smart | null): SmartAction | 'pass' | null {
     // 在几种写法间切换
     case 'color':
       return { type: 'cycle', which: 'color' }
+    case 'media':
+      return { type: 'cycle', which: 'media' }
     // 回车复制的：Tab 在字符、码点、UTF-8、名称间切换；否则 Tab 直接复制码点
     case 'char':
       return smart.explicit

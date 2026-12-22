@@ -4,7 +4,7 @@ import { keyCommand, submitCommand, type BoxView } from '../boxKeys'
 
 const base: BoxView = {
   text: '', sites: 0, composing: false, listOpen: false, rows: [], selected: -1, fill: null, fillUntouched: false, ghost: '',
-  completion: null, shortcut: null, keywordSite: null, extraSite: null, smart: null, pick: { color: 0, char: 1 }, jump: null,
+  completion: null, shortcut: null, keywordSite: null, extraSite: null, smart: null, pick: { color: 0, char: 1, media: 0 }, jump: null,
   clipOpen: false, qrTarget: null, qrOpen: false,
 }
 // 按键写成 Ctrl+Enter 这样
