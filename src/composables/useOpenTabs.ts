@@ -2,7 +2,7 @@
 import { ref } from 'vue'
 import type { OpenTab } from '@/utils/openTabMatch'
 
-interface RawTab { id?: number; windowId: number; url?: string; lastAccessed?: number; incognito?: boolean }
+interface RawTab { id?: number; windowId: number; url?: string; title?: string; lastAccessed?: number; incognito?: boolean }
 interface TabEvent { addListener(fn: (...args: unknown[]) => void): void }
 interface TabsApi {
   query(info: Record<string, unknown>): Promise<RawTab[]>
@@ -28,7 +28,7 @@ const refresh = async () => {
     ownWindowId.value = own?.windowId ?? null
     openTabs.value = all
       .filter((t) => t.id !== undefined && t.id !== own?.id && !!t.url && /^https?:\/\//i.test(t.url) && !t.incognito)
-      .map((t) => ({ id: t.id!, windowId: t.windowId, url: t.url!, lastAccessed: t.lastAccessed ?? 0 }))
+      .map((t) => ({ id: t.id!, windowId: t.windowId, url: t.url!, title: t.title ?? '', lastAccessed: t.lastAccessed ?? 0 }))
   } catch {
     // 读不到就当没有，点击照常打开
   }

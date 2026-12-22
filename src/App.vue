@@ -11,7 +11,8 @@
             'is-drag-placeholder': drag.active && drag.id === shortcut.id,
             'is-landing-slot': landingIds.has(shortcut.id),
             'is-match': uiStore.matchedShortcutId === shortcut.id,
-          }" :mod-hint="modHint" link-drag @pointerdown="onPointerDown" @dragstart="(event: DragEvent) => onDragStart(event, shortcut)"
+            'is-taking-in': drag.takeInId === shortcut.id,
+          }" :mod-hint="modHint" :drop-hint="dropHintFor(shortcut.id)" link-drag @pointerdown="onPointerDown" @dragstart="(event: DragEvent) => onDragStart(event, shortcut)"
           @contextmenu="(event: MouseEvent) => openContextMenu(event, shortcut)" />
         <AddShortcutButton key="add" :label="linkOver ? '松开添加' : 'Add'" @click="uiStore.openAddShortcutModal()" />
       </TransitionGroup>
@@ -32,25 +33,28 @@
     </ModalDialog>
 
     <ContextMenu v-if="contextMenu.visible" :visible="contextMenu.visible" :x="contextMenu.x" :y="contextMenu.y"
-      :shortcut="contextMenu.shortcut" :flip-up="contextMenu.flipUp" @close="closeContextMenu" @edit="handleEditShortcut"
+      :shortcut="contextMenu.shortcut" :flip-up="contextMenu.flipUp" :dragged-url="draggedLinkUrl" @close="closeContextMenu" @edit="handleEditShortcut"
       @delete="handleDeleteShortcut" @search="handleSearchShortcut" @sub-links="handleSubLinks"
-      @open="handleOpenSubLink" @add="handleBlankAdd"
+      @open="handleOpenSubLink" @switch-tab="handleSwitchTab" @drag-link="handleDragSubLink" @add="handleBlankAdd"
       @settings="handleBlankSettings" />
 
     <!-- 拖拽排序时跟随指针的浮起副本 -->
     <Teleport to="body">
-      <template v-for="ghost in ghosts" :key="ghost.key">
-        <div v-if="shortcutById(ghost.id)" class="drag-ghost" :data-ghost-key="ghost.key"
-          :class="{ 'is-lifted': ghost.lifted, 'is-landing': ghost.landing, 'is-outside': ghost.outside }"
-          :style="{ width: `${ghost.width}px`, height: `${ghost.height}px`, transform: `translate3d(${ghost.x}px, ${ghost.y}px, 0)` }"
-          aria-hidden="true" @transitionend="(event: TransitionEvent) => onGhostTransitionEnd(event, ghost)">
-          <div class="drag-ghost-inner">
-            <div class="drag-ghost-tilt" :style="{ transform: `rotate(${ghost.tilt}deg)` }">
-              <ShortcutItem :shortcut="shortcutById(ghost.id)!" tabindex="-1" />
-            </div>
+      <div v-for="ghost in ghosts" :key="ghost.key" class="drag-ghost" :data-ghost-key="ghost.key" :class="{
+          'is-lifted': ghost.lifted,
+          'is-landing': ghost.landing,
+          'is-outside': ghost.outside,
+          'is-born': ghost.born,
+          'is-taken': ghost.lifted && !!drag.takeInId,
+          'is-absorbing': ghost.absorbing,
+        }" :style="{ width: `${ghost.width}px`, height: `${ghost.height}px`, transform: `translate3d(${ghost.x}px, ${ghost.y}px, 0)` }"
+        aria-hidden="true" @transitionend="(event: TransitionEvent) => onGhostTransitionEnd(event, ghost)">
+        <div class="drag-ghost-inner">
+          <div class="drag-ghost-tilt" :style="{ transform: `rotate(${ghost.tilt}deg)` }">
+            <ShortcutItem :shortcut="ghost.shortcut" tabindex="-1" />
           </div>
         </div>
-      </template>
+      </div>
     </Teleport>
 
     <ReadLaterShelf :link-dragging="linkDragging" :over="shelfOver" />
@@ -84,6 +88,9 @@ import { useSettingsStore } from './stores/settings'
 import { useShortcutsStore, type Shortcut } from './stores/shortcuts'
 import { useToastStore } from './stores/toast'
 import { findSiteSearchPattern } from './data/siteSearch'
+import type { SubLink } from './data/subLinks'
+import type { OpenTab } from './utils/openTabMatch'
+import { switchToTab } from './utils/suggest/browser'
 import { useContextMenu } from './composables/useContextMenu'
 import { useShortcutReorder } from './composables/useShortcutReorder'
 import { useSync } from './composables/useSync'
@@ -162,8 +169,31 @@ const handleBlankSettings = () => {
 }
 
 const gridRef = ref<HTMLElement | null>(null)
-const { drag, ghosts, landingIds, displayShortcuts, shortcutById, onPointerDown, onDragStart, onGhostTransitionEnd } =
-  useShortcutReorder(gridRef)
+const {
+  drag,
+  ghosts,
+  landingIds,
+  displayShortcuts,
+  dropHintFor,
+  draggedLinkUrl,
+  onPointerDown,
+  onSubLinkPointerDown,
+  onDragStart,
+  onGhostTransitionEnd,
+} = useShortcutReorder(gridRef, { visible: () => contextMenu.visible, close: closeContextMenu })
+
+// 254 从右键菜单里往外拖子页面
+const handleDragSubLink = (event: PointerEvent, link: SubLink) => {
+  if (contextMenu.shortcut) onSubLinkPointerDown(event, contextMenu.shortcut, link)
+}
+
+// 250 切到右键菜单里点的那个标签页；它刚好关了就在这里打开那一页
+const handleSwitchTab = (tab: OpenTab) => {
+  closeContextMenu()
+  void switchToTab({ url: tab.url, title: tab.title ?? '', tabId: tab.id, windowId: tab.windowId }).then((ok) => {
+    if (!ok) window.location.href = tab.url
+  })
+}
 
 const handleEditShortcut = (shortcut: Shortcut) => {
   uiStore.openEditShortcutModal(shortcut)
@@ -427,6 +457,50 @@ onUnmounted(() => {
   // 拖出窗口（去书签栏、别的窗口）时副本先隐去
   &.is-outside {
     opacity: 0;
+  }
+
+  // 254 停在能收它的图标上：缩小一圈，露出下面亮起来的图标，名字先隐去。
+  // 上移 5px 是让它绕图标方块的中心缩小，而不是绕整格（图标加名字）的中心
+  :deep(.shortcut-name) {
+    transition: opacity 0.15s ease-out;
+  }
+
+  &.is-taken .drag-ghost-inner {
+    transform: translateY(-5px) scale(0.56);
+  }
+
+  &.is-taken :deep(.shortcut-name),
+  &.is-absorbing :deep(.shortcut-name) {
+    opacity: 0;
+  }
+
+  // 从右键菜单里拿出来的：从小到大浮出来
+  &.is-born .drag-ghost-inner {
+    transition:
+      transform 0.2s cubic-bezier(0.17, 0.84, 0.44, 1),
+      opacity 0.12s ease-out;
+  }
+
+  &.is-born:not(.is-lifted, .is-landing, .is-absorbing) .drag-ghost-inner {
+    opacity: 0;
+    transform: translateY(-5px) scale(0.5);
+  }
+
+  // 收进图标：一边移过去一边缩小淡掉
+  &.is-absorbing {
+    transition: transform 0.24s cubic-bezier(0.17, 0.84, 0.44, 1);
+
+    .drag-ghost-inner {
+      opacity: 0;
+      transform: translateY(-8px) scale(0.3);
+      transition:
+        transform 0.24s cubic-bezier(0.17, 0.84, 0.44, 1),
+        opacity 0.16s ease-in 0.06s;
+    }
+
+    .drag-ghost-tilt {
+      transition: transform 0.24s cubic-bezier(0.17, 0.84, 0.44, 1);
+    }
   }
 
   :deep(.shortcut-icon-container) {

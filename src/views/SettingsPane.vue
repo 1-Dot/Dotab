@@ -114,7 +114,7 @@
                     <h4 class="sgroup-title">快捷方式</h4>
                     <div class="sgroup-body">
                       <SettingRow v-model:on="form.switchToOpenTab" toggle icon="tab_desktop_arrow_clockwise"
-                        title="网站已经开着时，点快捷方式切过去" desc="开着的网站图标下面有一道短横。按住 Alt 点击仍在当前页打开。" />
+                        title="网站已经开着时，点快捷方式切过去" desc="开着的网站图标下面有一道短横，开着几页就分成几段，右键能看到是哪几页。按住 Alt 点击仍在当前页打开。" />
                       <SettingRow v-model:open="unreadOpen" expander icon="alert_badge" title="快捷方式上显示未读数"
                         desc="用你在 Chrome 里已经登录的账号查，不用另外登录。">
                         <template #control>

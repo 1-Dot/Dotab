@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { findSiteShortcuts, pageLinkName, pageRelation, siteDomain, siteMatchLevel, withSubLink } from '../siteMatch'
+import { canTakeIn, findSiteShortcuts, pageLinkName, pageRelation, siteDomain, siteMatchLevel, tabLabel, withSubLink } from '../siteMatch'
 
 const s = (id: string, url: string, name = id, subLinks?: { name: string; url: string }[]) => ({ id, name, url, subLinks })
 
@@ -90,5 +90,41 @@ describe('pageLinkName hyphen tails', () => {
   it('drops a site name glued on with a hyphen', () => {
     expect(pageLinkName('https://t.bilibili.com/', '动态首页-哔哩哔哩', ['B站'])).toBe('动态首页')
     expect(pageLinkName('https://github.com/1-Dot', '1-Dot', ['GitHub'])).toBe('1-Dot')
+  })
+})
+
+describe('canTakeIn', () => {
+  const at = (id: string, url: string) => ({ id, name: id, url })
+  it('takes pages of the same site, subdomains included', () => {
+    expect(canTakeIn(at('gh', 'https://github.com'), at('repo', 'https://github.com/1-Dot/Dotab'))).toBe(true)
+    expect(canTakeIn(at('bili', 'https://www.bilibili.com'), at('t', 'https://t.bilibili.com/'))).toBe(true)
+    expect(canTakeIn(at('a', 'https://github.com/1-Dot/Dotab'), at('b', 'https://github.com/1-Dot/1Bot'))).toBe(true)
+  })
+  it('refuses other sites, the same page, itself, and a site into one of its own pages', () => {
+    expect(canTakeIn(at('gh', 'https://github.com'), at('yt', 'https://www.youtube.com'))).toBe(false)
+    expect(canTakeIn(at('gh', 'https://github.com'), at('gh2', 'https://github.com/'))).toBe(false)
+    expect(canTakeIn(at('gh', 'https://github.com'), at('gh', 'https://github.com/x'))).toBe(false)
+    expect(canTakeIn(at('repo', 'https://github.com/1-Dot/Dotab'), at('gh', 'https://github.com'))).toBe(false)
+    expect(canTakeIn(at('t', 'https://t.bilibili.com/'), at('bili', 'https://www.bilibili.com'))).toBe(false)
+  })
+})
+
+describe('tabLabel', () => {
+  it('drops unread counts and the site name at either end', () => {
+    expect(tabLabel('https://www.youtube.com/watch?v=1', '(3) Some video - YouTube', ['YouTube'])).toBe('Some video')
+    expect(tabLabel('https://www.bilibili.com/video/BV1', '一个视频_哔哩哔哩_bilibili', ['B站'])).toBe('一个视频')
+    expect(tabLabel('https://t.bilibili.com/', '动态首页-哔哩哔哩', ['bilibili'])).toBe('动态首页')
+    expect(tabLabel('https://github.com/1-Dot/Dotab', 'GitHub - 1-Dot/Dotab: A minimalist new tab page', ['GitHub'])).toBe(
+      '1-Dot/Dotab: A minimalist new tab page',
+    )
+    expect(tabLabel('https://x.com/home', '(1) Home / X', ['X'])).toBe('Home')
+  })
+  it('leaves titles alone when the site is only mentioned', () => {
+    expect(tabLabel('https://github.com/a/b', 'Learn GitHub Actions - part 2', ['GitHub'])).toBe('Learn GitHub Actions - part 2')
+    expect(tabLabel('https://github.com/1-Dot/Dotab', '1-Dot/Dotab', ['Dotab'])).toBe('1-Dot/Dotab')
+    expect(tabLabel('https://www.youtube.com/', 'YouTube', ['YouTube'])).toBe('YouTube')
+  })
+  it('shows the address while there is no title yet', () => {
+    expect(tabLabel('https://www.youtube.com/watch?v=1', '')).toBe('youtube.com/watch?v=1')
   })
 })

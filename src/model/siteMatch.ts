@@ -3,6 +3,7 @@
 // 不依赖 Vue 和 Pinia，后台脚本、工具栏弹出框、子页面对话框都用它。
 import { subLinkName, subLinksOf, type SubLink } from '../data/subLinks'
 import { shortcutUrlKey } from '../utils/newShortcut'
+import { nameFromUrl } from '../utils/shortcutName'
 
 interface ShortcutLike {
   id: string
@@ -102,6 +103,14 @@ export function pageRelation(shortcut: ShortcutLike, pageUrl: string): PageRelat
   return subLinksOf(shortcut).some((link) => shortcutUrlKey(link.url) === key) ? 'subLink' : 'none'
 }
 
+// 254 拖到图标上能不能收成它的子页面：得是同一个网站的页面（子域名也算），而且不是同一个网址。
+// 反过来装不进去：GitHub 首页拖到某个仓库上不算，仓库拖到 GitHub 上才算
+export function canTakeIn(target: ShortcutLike, page: { id?: string; url: string }): boolean {
+  if (target.id === page.id || shortcutUrlKey(target.url) === shortcutUrlKey(page.url)) return false
+  const level = siteMatchLevel(target.url, page.url)
+  return level === 3 || (level > 0 && siteMatchLevel(page.url, target.url) !== 3)
+}
+
 // 加一个子页面后的完整列表（没改过的快捷方式从预设开始加，预设的几项不会丢）
 export const withSubLink = (shortcut: ShortcutLike, link: SubLink): SubLink[] => [
   ...subLinksOf(shortcut).map((l) => ({ ...l })),
@@ -144,4 +153,38 @@ export function pageLinkName(url: string, title: string, siteNames: readonly str
   const fromUrl = subLinkName(url)
   if (/^[\p{L} ]{1,20}$/u.test(fromUrl) && !/\d/.test(fromUrl)) return fromUrl
   return name ? [...name].slice(0, MAX_NAME - 1).join('') + '…' : fromUrl
+}
+
+// 250 右键菜单里一个标签页显示的名字：网页标题，去掉前面的未读数和首尾的网站名
+// （「(3) 视频标题 - YouTube」→「视频标题」）。只认完全相同的网站名，标题里提到网站的不动。
+// 还没有标题（正在打开）时显示网址
+const LOCAL_NAMES: Record<string, string> = { 'bilibili.com': '哔哩哔哩' }
+
+export function tabLabel(url: string, title: string, siteNames: readonly string[] = []): string {
+  const u = parse(url)
+  const domain = u ? siteDomain(u.hostname) : ''
+  const names = new Set(
+    [...siteNames, ...(u ? [siteHost(u.hostname), domain, domain.split('.')[0], nameFromUrl(url), nameFromUrl(`https://${domain}`), LOCAL_NAMES[domain]] : [])]
+      .map((name) => (name ?? '').trim().toLowerCase())
+      .filter(Boolean),
+  )
+  const isSite = (part: string) => names.has(part.trim().toLowerCase())
+  let text = title.replace(/^\s*[([]\d+\+?[)\]]\s*/, '').replace(/\s+/g, ' ').trim()
+  for (;;) {
+    // 连字符和斜杠两边要有空格才算分隔（1-Dot/Dotab 不拆），中文站名直接接在连字符后面的也算
+    const tail = /^(.*\S)(?:\s+[-/–—•»]\s+|\s*[|｜_·]\s*|-(?=\p{Script=Han}+$))(.+?)$/u.exec(text)
+    if (tail && isSite(tail[2])) {
+      text = tail[1]
+      continue
+    }
+    const head = /^(.+?)(?:\s+[-/–—•»·]\s+|\s*[|｜_]\s*)(\S.*)$/u.exec(text)
+    if (head && isSite(head[1])) {
+      text = head[2]
+      continue
+    }
+    break
+  }
+  if (text) return text
+  if (!u) return url
+  return siteHost(u.hostname) + (u.pathname === '/' ? '' : u.pathname) + u.search
 }

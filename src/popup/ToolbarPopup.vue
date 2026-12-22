@@ -36,11 +36,11 @@ import { READ_LATER_KEY, SHORTCUTS_KEY } from '../data/storageKeys'
 import { parseShortcuts, type Shortcut } from '../model/shortcuts'
 import { findSiteShortcuts, pageLinkName, pageRelation, withSubLink } from '../model/siteMatch'
 import { addReadLaterToStorage, isInReadLaterStorage } from '../model/readLater'
-import { subLinksOf } from '../data/subLinks'
+import { SUB_LINK_MENU_LIMIT, subLinksOf } from '../data/subLinks'
 import { chromeFavicon } from '../utils/favicon'
 
 // 右键菜单里只显示前 6 个子页面
-const MENU_LIMIT = 6
+const MENU_LIMIT = SUB_LINK_MENU_LIMIT
 
 type SubState = 'ready' | 'self' | 'exists' | 'added' | 'failed'
 type ReadLaterState = 'ready' | 'exists' | 'added' | 'failed'

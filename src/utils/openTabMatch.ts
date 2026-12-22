@@ -8,6 +8,7 @@ export interface OpenTab {
   id: number
   windowId: number
   url: string
+  title?: string
   lastAccessed: number
 }
 
@@ -32,13 +33,24 @@ export function tabMatchesShortcut(shortcutUrl: string, tabUrl: string): boolean
   return tabPath === path || tabPath.startsWith(path + '/')
 }
 
-// 有好几个时：先挑同一个窗口里的，再挑最近看过的
-export function pickOpenTab(shortcutUrl: string, tabs: OpenTab[], ownWindowId: number | null): OpenTab | null {
-  const matches = tabs.filter((tab) => tabMatchesShortcut(shortcutUrl, tab.url))
-  if (!matches.length) return null
-  return matches.sort((a, b) => {
-    const wa = a.windowId === ownWindowId ? 1 : 0
-    const wb = b.windowId === ownWindowId ? 1 : 0
-    return wb - wa || b.lastAccessed - a.lastAccessed
-  })[0]!
+// 250 这个网站开着的所有标签页。同一个窗口里的排前面，再按最近看过的排
+export function openTabsOf(shortcutUrl: string, tabs: readonly OpenTab[], ownWindowId: number | null): OpenTab[] {
+  return tabs
+    .filter((tab) => tabMatchesShortcut(shortcutUrl, tab.url))
+    .sort((a, b) => {
+      const wa = a.windowId === ownWindowId ? 1 : 0
+      const wb = b.windowId === ownWindowId ? 1 : 0
+      return wb - wa || b.lastAccessed - a.lastAccessed
+    })
 }
+
+// 直接点图标时切到哪一个：排在最前的那个
+export const pickOpenTab = (shortcutUrl: string, tabs: readonly OpenTab[], ownWindowId: number | null): OpenTab | null =>
+  openTabsOf(shortcutUrl, tabs, ownWindowId)[0] ?? null
+
+// 图标下的短横：开着几页就分成几段，最多 5 段（再多也是 5 段，具体哪几页看右键菜单）。
+// 段多了每段短一点，整条从 8px 长到最多 28px，不到图标的一半。段与段之间空 2px；
+// 总宽都是双数，居中时边缘正好落在像素上，不发虚
+export const MAX_TAB_SEGMENTS = 5
+const SEGMENT_WIDTHS = [0, 8, 6, 4, 4, 4]
+export const tabSegmentWidth = (count: number): number => SEGMENT_WIDTHS[Math.min(Math.max(count, 0), MAX_TAB_SEGMENTS)]

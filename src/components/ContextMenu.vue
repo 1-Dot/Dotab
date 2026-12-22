@@ -11,11 +11,21 @@
           <li v-if="isSearchable" @click="emit('search', shortcut)"><span class="mi"><FluentIcon name="search" :size="20" />搜索</span></li>
           <hr v-if="subLinks.length && isSearchable">
           <!-- 副链接：直接去这个网站的子页面。Ctrl 或中键点击在新标签页打开 -->
-          <li v-for="link in subLinkItems" :key="link.url" class="sub-link" :title="link.url"
+          <!-- 254 按住往菜单外面拖，放到网格上就变成快捷方式 -->
+          <li v-for="(link, n) in subLinkItems" :key="link.url" class="sub-link" :class="{ 'is-dragged-out': draggedUrl === link.url }" :title="link.url"
+            @pointerdown="(e: PointerEvent) => emit('dragLink', e, subLinks[n])"
             @click="(e: MouseEvent) => emit('open', link.url, e.ctrlKey || e.metaKey || e.shiftKey)"
             @auxclick="(e: MouseEvent) => e.button === 1 && emit('open', link.url, true)"><span class="mi"><SubLinkIcon :name="subLinkIcon(link)" /><span class="sub-link-name">{{ link.name }}</span><span
                 v-if="link.count" class="sub-link-count" :class="{ accent: link.count.accent, 'is-dot': !link.count.text }"
                 :title="link.count.title">{{ link.count.text }}</span></span></li>
+        </ul>
+        <!-- 250 这个网站开着的标签页，点哪个切到哪个。直接点图标时去的是第一个 -->
+        <ul v-else-if="part === 'tabs'" class="tab-list" :class="{ 'is-long': tabs.length > TABS_BEFORE_SCROLL }">
+          <li v-for="tab in tabs" :key="tab.id" class="open-tab" :title="`${tab.title || tab.label}\n${tab.url}`"
+            @click="emit('switchTab', tab)"><span class="mi"><span class="tab-icon"><img v-if="!noIcon.has(tab.id)"
+                  :src="localFirstFavicon(tab.url, 32)" alt="" draggable="false" @error="noIcon.add(tab.id)"
+                  @load="onTabIconLoad($event, tab.id)" /><FluentIcon v-else name="tab_desktop" :size="16" /></span><span
+                class="sub-link-name">{{ tab.label }}</span></span></li>
         </ul>
         <!-- 没有搜索和副链接时，菜单里只剩这三项，照普通菜单项竖着排开、带文字 -->
         <ul v-else-if="part === 'plain'">
@@ -42,12 +52,17 @@
 <script setup lang="ts">
 import FluentIcon from './FluentIcon.vue'
 import SubLinkIcon from './SubLinkIcon.vue'
-import { computed } from 'vue'
+import { computed, reactive, shallowRef, watch } from 'vue'
 import type { Shortcut } from '../stores/shortcuts'
 import { findSiteSearchPattern } from '../data/siteSearch'
-import { subLinksOf } from '../data/subLinks'
+import { SUB_LINK_MENU_LIMIT, subLinksOf, type SubLink } from '../data/subLinks'
 import { subLinkIcon } from '../data/subLinkIcons'
 import { useUnreadBadges } from '../composables/useUnreadBadges'
+import { useOpenTabs } from '../composables/useOpenTabs'
+import { useSettingsStore } from '../stores/settings'
+import { openTabsOf, type OpenTab } from '../utils/openTabMatch'
+import { isDefaultChromeFavicon, localFirstFavicon } from '../utils/favicon'
+import { tabLabel } from '../model/siteMatch'
 
 const props = defineProps<{
   visible: boolean
@@ -56,6 +71,8 @@ const props = defineProps<{
   shortcut: Shortcut | null
   // 菜单贴着屏幕底边、改成在鼠标上方打开
   flipUp?: boolean
+  // 正被拖出去的那个子页面（网址），菜单还开着时这一项变淡
+  draggedUrl?: string | null
 }>()
 
 const emit = defineEmits<{
@@ -65,12 +82,14 @@ const emit = defineEmits<{
   search: [shortcut: Shortcut]
   subLinks: [shortcut: Shortcut]
   open: [url: string, newTab: boolean]
+  switchTab: [tab: OpenTab]
+  dragLink: [event: PointerEvent, link: SubLink]
   add: []
   settings: []
 }>()
 
 // 菜单不要太长，多了只显示前 6 个
-const subLinks = computed(() => (props.shortcut ? subLinksOf(props.shortcut).slice(0, 6) : []))
+const subLinks = computed(() => (props.shortcut ? subLinksOf(props.shortcut).slice(0, SUB_LINK_MENU_LIMIT) : []))
 // 消息、通知、稍后再看这几个子链接右边挂数字（设置 → 外观 → 快捷方式上显示未读数里打开）
 const { subLinkCountFor } = useUnreadBadges()
 const subLinkItems = computed(() => subLinks.value.map((link) => ({ ...link, count: subLinkCountFor(link.url) })))
@@ -80,11 +99,39 @@ const isSearchable = computed(() => {
   return !!findSiteSearchPattern(props.shortcut.url)
 })
 
-// 列表（搜索、副链接）和图标排的先后：图标排总在离鼠标远的一头；
+// 开着的标签页：右键那一刻有哪几页就列哪几页，菜单开着时不跟着增减，免得要点的那一项在鼠标下挪走
+const TABS_BEFORE_SCROLL = 6
+const settingsStore = useSettingsStore()
+const { openTabs, ownWindowId } = useOpenTabs()
+const tabs = shallowRef<(OpenTab & { label: string })[]>([])
+const noIcon = reactive(new Set<number>())
+watch(
+  () => props.shortcut,
+  (shortcut) => {
+    noIcon.clear()
+    tabs.value =
+      shortcut && settingsStore.switchToOpenTab
+        ? openTabsOf(shortcut.url, openTabs.value, ownWindowId.value).map((tab) => ({
+            ...tab,
+            label: tabLabel(tab.url, tab.title ?? '', [shortcut.name]),
+          }))
+        : []
+  },
+  { immediate: true },
+)
+// Chrome 还没存过这个网站的图标时给的是默认地球，换成标签页图标
+const onTabIconLoad = (event: Event, id: number) => {
+  const img = event.target as HTMLImageElement
+  if (!img.src.includes('/_favicon/')) return
+  void isDefaultChromeFavicon(img, 32).then((isDefault) => isDefault && noIcon.add(id))
+}
+
+// 列表（搜索、副链接）和图标排的先后：图标排总在离鼠标远的一头，开着的标签页夹在中间，搜索和副链接的位置不变；
 // 没有搜索和副链接时不收成图标排，编辑、子页面、删除直接作为普通菜单项展开
 const parts = computed(() => {
-  if (!subLinks.value.length && !isSearchable.value) return ['plain']
-  return props.flipUp ? ['row', 'list'] : ['list', 'row']
+  const near = subLinks.value.length || isSearchable.value ? ['list'] : []
+  const all = [...near, ...(tabs.value.length ? ['tabs'] : []), near.length ? 'row' : 'plain']
+  return props.flipUp ? all.reverse() : all
 })
 </script>
 
@@ -211,8 +258,39 @@ const parts = computed(() => {
     transform: scale(0.94);
   }
 
-  // 副链接的名字可能比较长，不让菜单被撑得太宽
-  .sub-link .mi {
+  // 开着的标签页太多时只露出五个半，剩下的滚动看
+  .tab-list.is-long {
+    max-height: 212px;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    scrollbar-width: none;
+  }
+
+  .tab-icon {
+    flex: none;
+    display: grid;
+    place-items: center;
+    width: 20px;
+    height: 20px;
+
+    img {
+      width: 16px;
+      height: 16px;
+      border-radius: 4px;
+    }
+  }
+
+  // 正被拖出去的那一项：原位变淡，不再显示按下的样子
+  li.sub-link.is-dragged-out > .mi {
+    margin: 0;
+    opacity: 0.35;
+    background-color: transparent;
+    transform: none;
+  }
+
+  // 副链接和标签页的名字可能比较长，不让菜单被撑得太宽
+  .sub-link .mi,
+  .open-tab .mi {
     max-width: 240px;
 
     .sub-link-name {

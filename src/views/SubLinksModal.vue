@@ -68,7 +68,7 @@ import { computed, nextTick, ref, watch } from 'vue'
 import { useShortcutsStore } from '../stores/shortcuts'
 import { useUiStore } from '../stores/ui'
 import { useToastStore } from '../stores/toast'
-import { presetSubLinks, subLinkName, subLinksOf, type SubLink } from '../data/subLinks'
+import { presetSubLinks, sameLinks, subLinkName, subLinksOf, type SubLink } from '../data/subLinks'
 import { resolveInput } from '../utils/url'
 import { subLinkIcon } from '../data/subLinkIcons'
 import { shortcutUrlKey } from '../utils/newShortcut'
@@ -149,10 +149,6 @@ const cleaned = (): SubLink[] =>
       // 没选过图标的不存，菜单里按名称和网址自动配
       return row.icon ? { ...link, icon: row.icon } : link
     })
-
-const sameLinks = (a: SubLink[], b: SubLink[]) =>
-  a.length === b.length &&
-  a.every((link, i) => link.name === b[i].name && link.url === b[i].url && link.icon === b[i].icon)
 
 const matchesPresets = computed(() => sameLinks(cleaned(), presets.value))
 

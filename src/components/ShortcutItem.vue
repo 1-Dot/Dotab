@@ -10,13 +10,16 @@
       </div>
     </div>
     <span class="shortcut-name">{{ shortcut.name }}</span>
-    <span v-if="openTab" class="open-indicator" aria-hidden="true" />
+    <!-- 250 开着几页就分成几段。五段一直在，用不到的收成零宽，增减时一起平滑伸缩 -->
+    <span v-if="siteTabs.length" class="open-indicator" aria-hidden="true" :style="{ '--segment': `${tabSegmentWidth(siteTabs.length)}px` }">
+      <i v-for="n in MAX_TAB_SEGMENTS" :key="n" :class="{ 'is-on': n <= siteTabs.length }" />
+    </span>
     <!-- B站、YouTube、GitHub 未读：图标右上角的数字（数不出条数时是一个点），点它打开消息页（点图标本身照常打开快捷方式） -->
     <span v-if="unreadBadge" class="unread-badge" :class="{ 'is-dot': !unreadBadge.text }" role="link" :title="unreadBadge.title"
       :aria-label="unreadBadge.title" @pointerdown="stopPrimary" @mousedown="stopPrimary" @click.stop.prevent="openMessages"
       @auxclick="openMessages">{{ unreadBadge.text }}</span>
     <Transition name="mod-badge">
-      <span v-if="badge" :key="modHint ?? ''" class="mod-badge" aria-hidden="true">
+      <span v-if="badge" :key="badge.label" class="mod-badge" aria-hidden="true">
         <FluentIcon :name="badge.icon" :size="16" />
         <span>{{ badge.label }}</span>
       </span>
@@ -33,7 +36,7 @@ import { playOpenAnimation } from '../utils/openAnimation'
 import { rememberForReturn } from '../utils/openReturn'
 import FluentIcon from './FluentIcon.vue'
 import { useOpenTabs } from '../composables/useOpenTabs'
-import { pickOpenTab } from '../utils/openTabMatch'
+import { MAX_TAB_SEGMENTS, openTabsOf, tabSegmentWidth } from '../utils/openTabMatch'
 import { switchToTab } from '../utils/suggest/browser'
 import type { ModifierHint } from '../composables/useModifierHint'
 import { chromeFavicon, googleFavicon, isDefaultChromeFavicon } from '../utils/favicon'
@@ -45,6 +48,8 @@ const props = defineProps<{
   linkDrag?: boolean
   // 190 修饰键预览：按住修饰键时，点下去会怎样
   modHint?: ModifierHint | null
+  // 254 拖着的东西正停在这个图标上，松手就收进来：图标描边放大，上面写着会发生什么
+  dropHint?: string | null
 }>()
 
 defineEmits(['contextmenu'])
@@ -54,11 +59,12 @@ const settingsStore = useSettingsStore()
 
 const isClicked = computed(() => uiStore.activeShortcutId === props.shortcut.id)
 
-// 189 已打开就切过去：这个网站已经开在别的标签页里时，图标下有一道短横，点击切过去
+// 189 已打开就切过去：这个网站已经开在别的标签页里时，图标下有一道短横，点击切过去（开着几页就分成几段）
 const { openTabs, ownWindowId } = useOpenTabs()
-const openTab = computed(() =>
-  settingsStore.switchToOpenTab ? pickOpenTab(props.shortcut.url, openTabs.value, ownWindowId.value) : null,
+const siteTabs = computed(() =>
+  settingsStore.switchToOpenTab ? openTabsOf(props.shortcut.url, openTabs.value, ownWindowId.value) : [],
 )
+const openTab = computed(() => siteTabs.value[0] ?? null)
 
 // B站、YouTube、GitHub 的未读数（设置 → 外观里打开）
 const { badgeFor } = useUnreadBadges()
@@ -84,6 +90,7 @@ const BADGES: Record<ModifierHint, { icon: string; label: string }> = {
   here: { icon: 'arrow_enter', label: '当前页打开' },
 }
 const badge = computed(() => {
+  if (props.dropHint) return { icon: 'link', label: props.dropHint }
   return props.modHint ? BADGES[props.modHint] : null
 })
 
@@ -283,14 +290,46 @@ const onFaviconLoad = (event: Event) => {
     position: absolute;
     left: 50%;
     top: 14px + $shortcut-icon-container-size + 2px;
-    width: 8px;
+    display: flex;
     height: 3px;
-    margin-left: -4px;
-    border-radius: 1.5px;
-    background-color: var(--text-secondary-color);
+    transform: translateX(-50%);
     opacity: 0.7;
     pointer-events: none;
-    animation: open-indicator-in 0.25s cubic-bezier(0.17, 0.84, 0.44, 1);
+
+    > i {
+      width: 0;
+      height: 3px;
+      border-radius: 1.5px;
+      background-color: var(--text-secondary-color);
+
+      &.is-on {
+        width: var(--segment);
+
+        + .is-on {
+          margin-left: 2px;
+        }
+      }
+
+      @media (prefers-reduced-motion: no-preference) {
+        transition:
+          width 0.25s cubic-bezier(0.17, 0.84, 0.44, 1),
+          margin 0.25s cubic-bezier(0.17, 0.84, 0.44, 1);
+
+        &:first-child {
+          animation: open-indicator-in 0.25s cubic-bezier(0.17, 0.84, 0.44, 1);
+        }
+      }
+    }
+  }
+
+  // 254 松手就收进这个图标
+  &.is-taking-in {
+    background-color: var(--shortcut-item-hover-bg-color);
+
+    .shortcut-icon-container {
+      border: 2px solid var(--accent-color);
+      transform: scale(1.06);
+    }
   }
 
   // 未读角标整体往左下挪一点，多压在图标角上

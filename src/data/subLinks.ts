@@ -146,6 +146,16 @@ export function subLinksOf(shortcut: { url: string; subLinks?: SubLink[] }): Sub
   return shortcut.subLinks ?? presetSubLinks(shortcut.url)
 }
 
+// 右键菜单里最多显示几个，再多的只在“子页面”对话框里看得到
+export const SUB_LINK_MENU_LIMIT = 6
+
+export const sameLinks = (a: readonly SubLink[], b: readonly SubLink[]) =>
+  a.length === b.length && a.every((link, i) => link.name === b[i].name && link.url === b[i].url && link.icon === b[i].icon)
+
+// 存下来的样子：和预设一样就不单独存（undefined），以后预设更新了也能跟着更新
+export const subLinksToStore = (shortcutUrl: string, links: readonly SubLink[]): SubLink[] | undefined =>
+  sameLinks(links, presetSubLinks(shortcutUrl)) ? undefined : links.map((l) => ({ ...l }))
+
 export const parseSubLinks = (raw: unknown): SubLink[] | undefined => {
   if (!Array.isArray(raw)) return undefined
   return raw
