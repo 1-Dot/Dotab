@@ -30,6 +30,8 @@ export const WALLPAPER_STATE_KEY = 'dotab-wallpaper-state'
 export const WALLPAPER_FAVORITES_KEY = 'dotab-wallpaper-favorites'
 // 新标签页记下的屏幕像素，后台按它缩图
 export const SCREEN_KEY = 'dotab-screen'
+// 新标签页记下的窗口大小、深浅色和柔化的滑块，后台照着提前把壁纸成品做好
+export const BACKDROP_RECIPE_KEY = 'dotab-backdrop-recipe'
 
 // 同步的开关和状态（后台脚本管同步，新标签页读这里显示状态）
 export const SYNC_STATE_KEY = 'dotab-sync-state'

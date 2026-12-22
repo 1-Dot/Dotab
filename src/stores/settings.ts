@@ -2,6 +2,7 @@ import { defineStore } from 'pinia'
 import { readJson, writeJson } from '../utils/storage'
 import { useToastStore } from './toast'
 import { SETTINGS_KEY } from '../data/storageKeys'
+import { hasHeavyImage, storeImages } from '../utils/imageStore'
 import { defaultBackground, parseSettings, type BackgroundSetting, type SettingsState } from '../model/settings'
 
 export * from '../model/settings'
@@ -15,7 +16,9 @@ export const useSettingsStore = defineStore('settings', {
   state: (): SettingsState => loadSettings(),
   actions: {
     // 一次写入多个设置。存不下时恢复到修改前，提示用户，并返回 false
-    async applySettings(patch: Partial<SettingsState>): Promise<boolean> {
+    async applySettings(change: Partial<SettingsState>): Promise<boolean> {
+      // 导入备份这类直接带着大图内容的：先把图单独存好，设置里只写记号
+      const patch = hasHeavyImage(change) ? await storeImages(change) : change
       const previous = snapshot(this.$state)
       this.$patch(patch)
       const next = snapshot(this.$state)

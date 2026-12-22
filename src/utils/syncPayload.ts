@@ -1,6 +1,7 @@
 import { parseSettings, type SettingsState } from '../model/settings'
 import { parseShortcuts, type Shortcut } from '../model/shortcuts'
 import { parseReadLater, type ReadLaterItem } from '../model/readLater'
+import { isLocalImage } from '../model/imageRef'
 
 // 多设备同步要传的内容。chrome.storage.sync 总共只有 100KB 左右，单个键 8KB，
 // 所以图片（上传的头像、背景图、上传的图标）都不同步，只留在这台电脑上。
@@ -12,8 +13,6 @@ export interface SyncPayload {
   // 稍后读架。旧版本推上来的数据没有这一项，这时保留这台电脑自己的
   readLater?: ReadLaterItem[]
 }
-
-const isLocalImage = (value: string | undefined) => !!value && value.startsWith('data:')
 
 export function buildPayload(settings: SettingsState, shortcuts: Shortcut[], readLater: ReadLaterItem[] = []): SyncPayload {
   const { avatarUrl, backgroundLight, backgroundDark, ...rest } = settings

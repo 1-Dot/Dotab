@@ -2,7 +2,7 @@
 //
 // - 扩展里：启动时一次读进内存（initStorage），之后同步读、异步写。
 //   chrome.storage.local 配合 unlimitedStorage 权限没有 localStorage 的 5MB 上限，
-//   大图标和背景图不会再存不下。
+//   大图标和背景图不会再存不下。上传的背景图另外单独存，不跟设置放在一起（见 imageStore.ts）。
 // - 第一次启动时把以前存在 localStorage 里的数据搬过去，搬完删掉旧的。
 // - 开发模式（vite dev、单元测试）里没有 chrome.storage，直接用 localStorage。
 
@@ -102,6 +102,39 @@ export async function writeJson(key: string, value: unknown): Promise<boolean> {
     console.error(`Failed to save "${key}" to localStorage`, error)
     return false
   }
+}
+
+// --- 不进内存的读写：单独存的大图这类，平时用不到、用时才读 ---
+export async function readStored(key: string): Promise<unknown> {
+  const api = chromeStorage()
+  return api ? (await api.local.get([key]))[key] : readLocalStorageJson(key)
+}
+
+// 存不下时返回 false，不抛错
+export async function writeStored(items: Record<string, unknown>): Promise<boolean> {
+  try {
+    const api = chromeStorage()
+    if (api) await api.local.set(items)
+    else for (const [key, value] of Object.entries(items)) localStorage.setItem(key, JSON.stringify(value))
+    return true
+  } catch (error) {
+    console.error('Failed to write to storage', error)
+    return false
+  }
+}
+
+export async function removeStored(keys: string[]): Promise<void> {
+  const api = chromeStorage()
+  if (api) await api.local.remove(keys)
+  else for (const key of keys) localStorage.removeItem(key)
+}
+
+// 存着哪些键。只列键、不读内容；浏览器不支持（Chrome 130 以前）时返回 null
+export async function listStoredKeys(): Promise<string[] | null> {
+  const api = chromeStorage()
+  if (!api) return Object.keys(localStorage)
+  const local = api.local as typeof api.local & { getKeys?: () => Promise<string[]> }
+  return typeof local.getKeys === 'function' ? local.getKeys() : null
 }
 
 // 订阅其他标签页写入的变化

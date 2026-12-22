@@ -1,6 +1,6 @@
 // 后台脚本里的在线壁纸：必应每天一张，Windows 聚焦每打开一个新标签页换一张。
 // 背景选了在线壁纸才工作。图片下载后缩到屏幕大小放进 Cache Storage，
-// 新标签页打开时直接从缓存拿，不用等网络。
+// 新标签页打开时直接从缓存拿，不用等网络。换好图以后再把柔化过的成品也提前做好（prepare.ts）。
 import {
   WALLPAPER_CACHE,
   WALLPAPER_MESSAGE,
@@ -26,7 +26,9 @@ import {
   WALLPAPER_FAVORITES_KEY,
   WALLPAPER_KEY,
   WALLPAPER_STATE_KEY,
+  BACKDROP_RECIPE_KEY,
 } from '../data/storageKeys'
+import { schedulePrepare } from './prepare'
 
 export const WALLPAPER_ALARM = 'dotab-wallpaper'
 const PERIOD_MINUTES = 60
@@ -295,6 +297,7 @@ const run = async (action: WallpaperAction) => {
     if (state.bing || state.queue.length || state.lastSource) {
       await chrome.storage.local.set({ [WALLPAPER_STATE_KEY]: { ...emptyState(), seen: state.seen } })
       await pruneCache([], favorites)
+      schedulePrepare()
     }
     return
   }
@@ -341,6 +344,8 @@ const run = async (action: WallpaperAction) => {
   // 先写好缓存再换图，页面读到时图片已经在了
   await writeCurrent(next, current)
   await pruneCache([next, state.bing, ...state.queue], favorites)
+  // 刚打开一页时等它的入场动画播完再做成品
+  schedulePrepare(action === 'opened' ? 1200 : 0)
 }
 
 let chain: Promise<void> = Promise.resolve()
@@ -361,6 +366,8 @@ export const registerWallpaper = () => {
       void refreshWallpaper('refresh')
       return
     }
+    // 窗口大小、深浅色或滑块变了：排着的几张按新的做法重做
+    if (BACKDROP_RECIPE_KEY in changes) schedulePrepare(1200)
     if (!(SETTINGS_KEY in changes)) return
     const type = (value: unknown) => {
       const v = value as StoredSettings | undefined

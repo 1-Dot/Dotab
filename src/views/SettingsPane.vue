@@ -27,7 +27,7 @@
                     <div class="sgroup-body">
                       <SettingRow title="头像">
                         <template #lead>
-                          <img :src="form.avatarUrl" alt="" class="row-avatar" draggable="false" />
+                          <img :src="imageUrl(form.avatarUrl)" alt="" class="row-avatar" draggable="false" />
                         </template>
                         <template #control>
                           <button v-if="form.avatarUrl !== DEFAULT_AVATAR" type="button" class="btn btn--secondary btn--row"
@@ -177,7 +177,7 @@
                         <SettingRow v-for="slot in imageSlots" :key="slot.target" :title="slot.label || '背景图'"
                           :desc="slot.value ? undefined : '还没选，先用默认背景'">
                           <template #lead>
-                            <img v-if="slot.value" :src="slot.value" alt="" class="row-thumb" draggable="false" />
+                            <img v-if="slot.value" :src="imageUrl(slot.value)" alt="" class="row-thumb" draggable="false" />
                             <span v-else class="row-thumb is-empty"><FluentIcon name="image" :size="16" /></span>
                           </template>
                           <template #control>
@@ -340,6 +340,7 @@
 
 <script setup lang="ts">
 import { shrinkAvatar, shrinkBackground } from '../utils/imageResize'
+import { imageUrl, inlineImages, saveImage } from '../utils/imageStore'
 import FluentIcon from '../components/FluentIcon.vue'
 import DSelect from '../components/DSelect.vue'
 import { computed, nextTick, onMounted, onUnmounted, reactive, ref, watch } from 'vue'
@@ -880,7 +881,7 @@ const handleAvatarUpload = (event: Event) => {
   input.value = ''
   if (!file) return
   // 存之前缩到头像用得上的大小
-  void shrinkAvatar(file).then((url) => (form.avatarUrl = url)).catch(() => undefined)
+  void shrinkAvatar(file).then(saveImage).then((url) => (form.avatarUrl = url)).catch(() => undefined)
 }
 
 const imageSlots = computed(() =>
@@ -951,10 +952,11 @@ const handleBgImageUpload = (event: Event, target: 'light' | 'dark' | 'both') =>
   const file = input.files?.[0]
   input.value = ''
   if (!file) return
-  // 存之前缩到屏幕的实际像素，原图太大会拖慢每次打开和同步
+  // 存之前缩到屏幕的实际像素，再单独存好，设置里只写记号
   void shrinkBackground(file)
-    .then((result) => {
-      if (!isImage(result)) return
+    .then(async (shrunk) => {
+      if (!isImage(shrunk)) return
+      const result = await saveImage(shrunk)
       if (target !== 'dark') form.bgImageLight = result
       if (target !== 'light') form.bgImageDark = result
     })
@@ -1217,7 +1219,7 @@ function downloadBackup(backup: BackupFile) {
 
 const exportBackup = async () => {
   await applyNow()
-  downloadBackup(createBackup(settingsStore.$state, shortcutsStore.shortcuts, readLaterStore.items))
+  downloadBackup(createBackup(await inlineImages(settingsStore.$state), shortcutsStore.shortcuts, readLaterStore.items))
 }
 
 const importBackup = async (event: Event) => {

@@ -12,6 +12,8 @@ export interface LiftOptions {
   dark: boolean
   // 每一行的混合浓度（0–1），按行号取，长度等于图的高度
   alphaOfRow: (y: number) => number
+  // 整张图的平均亮度（0–255）。只提亮其中一条时要给整张的；不给就按这份像素算
+  mean?: number
 }
 
 // 提亮后的目标亮度，原来的明暗只留这么多
@@ -20,53 +22,56 @@ export const LIFT_KEEP = 0.28
 // 压暗时颜色会显得比原来艳得多（同样的色相，亮度低了饱和度看着就高），深色模式把彩度收到六成
 export const LIFT_CHROMA = { light: 1, dark: 0.6 }
 
-const lumOf = (r: number, g: number, b: number) => 0.3 * r + 0.59 * g + 0.11 * b
+// 平均亮度（0–255）
+export const meanLuminance = (data: Uint8ClampedArray, n = data.length / 4) => {
+  let r = 0
+  let g = 0
+  let b = 0
+  for (let i = 0, end = n * 4; i < end; i += 4) {
+    r += data[i]!
+    g += data[i + 1]!
+    b += data[i + 2]!
+  }
+  return n ? (0.3 * r + 0.59 * g + 0.11 * b) / n : 0
+}
 
-// 直接改 RGBA 像素（0–255），w×h
+// 直接改 RGBA 像素（0–255），w×h。
+//
+// 按定义是三步：把亮度从 l 换成 nl（三个通道一起加 nl - l），超出范围的往 nl 收（ClipColor），深色模式再收一次彩度，
+// 最后按 alpha 和原来的颜色混合。三步都是“以亮度为中心缩放”，合起来就是一个倍数 s：
+// 新颜色 = nl + (原颜色 - l) × s，每个像素只要算一次倍数，三个通道各一次乘加。
 export const liftColors = (data: Uint8ClampedArray, w: number, h: number, options: LiftOptions) => {
   const n = w * h
   if (!n) return
-  let sum = 0
-  for (let i = 0; i < n; i++) sum += lumOf(data[i * 4]!, data[i * 4 + 1]!, data[i * 4 + 2]!)
-  const mean = sum / n / 255
-  const target = options.dark ? LIFT_TARGET.dark : LIFT_TARGET.light
+  const mean = options.mean ?? meanLuminance(data, n)
+  const target = (options.dark ? LIFT_TARGET.dark : LIFT_TARGET.light) * 255
   const chroma = options.dark ? LIFT_CHROMA.dark : LIFT_CHROMA.light
+  const base = target - mean * LIFT_KEEP
   for (let y = 0; y < h; y++) {
     const alpha = Math.min(1, Math.max(0, options.alphaOfRow(y)))
     if (alpha <= 0) continue
-    for (let x = 0, i = y * w * 4; x < w; x++, i += 4) {
-      const r0 = data[i]! / 255
-      const g0 = data[i + 1]! / 255
-      const b0 = data[i + 2]! / 255
-      const l = lumOf(r0, g0, b0)
-      const nl = Math.min(1, Math.max(0, target + (l - mean) * LIFT_KEEP))
-      const d = nl - l
-      let r = r0 + d
-      let g = g0 + d
-      let b = b0 + d
-      // ClipColor：超出 0–1 的按亮度往回收，色相不变
-      const mn = Math.min(r, g, b)
-      const mx = Math.max(r, g, b)
-      if (mn < 0) {
-        const k = nl / Math.max(nl - mn, 1e-6)
-        r = nl + (r - nl) * k
-        g = nl + (g - nl) * k
-        b = nl + (b - nl) * k
-      }
-      if (mx > 1) {
-        const k = (1 - nl) / Math.max(mx - nl, 1e-6)
-        r = nl + (r - nl) * k
-        g = nl + (g - nl) * k
-        b = nl + (b - nl) * k
-      }
-      if (chroma !== 1) {
-        r = nl + (r - nl) * chroma
-        g = nl + (g - nl) * chroma
-        b = nl + (b - nl) * chroma
-      }
-      data[i] = Math.round((r0 + (r - r0) * alpha) * 255)
-      data[i + 1] = Math.round((g0 + (g - g0) * alpha) * 255)
-      data[i + 2] = Math.round((b0 + (b - b0) * alpha) * 255)
+    const rest = 1 - alpha
+    for (let i = y * w * 4, end = i + w * 4; i < end; i += 4) {
+      const r = data[i]!
+      const g = data[i + 1]!
+      const b = data[i + 2]!
+      const l = 0.3 * r + 0.59 * g + 0.11 * b
+      let nl = base + l * LIFT_KEEP
+      if (nl < 0) nl = 0
+      else if (nl > 255) nl = 255
+      let min = r < g ? r : g
+      if (b < min) min = b
+      let max = r > g ? r : g
+      if (b > max) max = b
+      let s = chroma
+      // 最暗的通道会低于 0，或最亮的会高于 255：按亮度往回收，色相不变
+      if (nl + min - l < 0) s *= nl / Math.max(l - min, 0.000255)
+      if (nl + max - l > 255) s *= (255 - nl) / Math.max(max - l, 0.000255)
+      const k = rest + alpha * s
+      const add = alpha * (nl - s * l) + 0.5
+      data[i] = Math.floor(r * k + add)
+      data[i + 1] = Math.floor(g * k + add)
+      data[i + 2] = Math.floor(b * k + add)
     }
   }
 }
@@ -84,6 +89,7 @@ const BANDS: Array<[number, number]> = [
   [0.62, 0.72],
 ]
 const toLinear = (c: number) => (c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4)
+const LINEAR = Float64Array.from({ length: 256 }, (_, i) => toLinear(i / 255))
 
 export const contrastBoost = (
   pixels: Uint8ClampedArray,
@@ -97,26 +103,28 @@ export const contrastBoost = (
   const target = dark
     ? (TEXT_LUMINANCE.dark + 0.05) / CONTRAST - 0.05
     : CONTRAST * (TEXT_LUMINANCE.light + 0.05) - 0.05
+  const x0 = Math.floor(w / 8)
+  const x1 = Math.ceil((w * 7) / 8)
+  const mean = meanLuminance(pixels, w * h)
   const ok = (m: number) => {
     const copy = new Uint8ClampedArray(pixels)
-    liftColors(copy, w, h, { dark, alphaOfRow: (y) => Math.min(maxAlpha, alphaOfT(h > 1 ? y / (h - 1) : 0) * m) })
-    const x0 = Math.floor(w / 8)
-    const x1 = Math.ceil((w * 7) / 8)
+    liftColors(copy, w, h, { dark, mean, alphaOfRow: (y) => Math.min(maxAlpha, alphaOfT(h > 1 ? y / (h - 1) : 0) * m) })
     return BANDS.every(([a, b]) => {
-      const values: number[] = []
-      for (let y = Math.floor(a * h); y < Math.min(h, Math.ceil(b * h)); y++) {
+      const top = Math.floor(a * h)
+      const bottom = Math.min(h, Math.ceil(b * h))
+      const n = Math.max(0, bottom - top) * (x1 - x0)
+      if (!n) return true
+      // 第 p 百分位达不达标，数一数有多少格不达标就知道，不用排序
+      const rank = Math.min(n - 1, Math.floor((dark ? 1 - PERCENTILE : PERCENTILE) * n))
+      let count = 0
+      for (let y = top; y < bottom; y++) {
         for (let x = x0; x < x1; x++) {
           const i = (y * w + x) * 4
-          values.push(
-            0.2126 * toLinear(copy[i]! / 255) + 0.7152 * toLinear(copy[i + 1]! / 255) + 0.0722 * toLinear(copy[i + 2]! / 255),
-          )
+          const v = 0.2126 * LINEAR[copy[i]!]! + 0.7152 * LINEAR[copy[i + 1]!]! + 0.0722 * LINEAR[copy[i + 2]!]!
+          if (dark ? v <= target : v < target) count++
         }
       }
-      if (!values.length) return true
-      values.sort((p, q) => p - q)
-      const p = dark ? 1 - PERCENTILE : PERCENTILE
-      const v = values[Math.min(values.length - 1, Math.floor(p * values.length))]!
-      return dark ? v <= target : v >= target
+      return dark ? count > rank : count <= rank
     })
   }
   if (ok(1)) return 1

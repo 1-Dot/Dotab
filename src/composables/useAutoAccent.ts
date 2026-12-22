@@ -3,6 +3,8 @@ import type { BackgroundSetting } from '../stores/settings'
 import { parseColor, rgbToOklch } from '../utils/color'
 import { deriveAccent, pickSeed, sourceKey, type AccentPair } from '../utils/autoAccent'
 import { LOCAL_KEYS, localGetJson, localSet } from '../data/storageKeys'
+import { loadImageUrl } from '../utils/imageStore'
+import { backdropAccent } from '../wallpaper/backdrop'
 
 // “跟随背景”算出来的强调色。设置里的色块也读它
 export const autoAccent = ref<AccentPair | null>(null)
@@ -52,7 +54,8 @@ export async function accentFromBackground(bg: BackgroundSetting): Promise<Accen
     return rgb ? deriveAccent(rgbToOklch(rgb)) : null
   }
   if (bg.type === 'image') {
-    const pixels = await sampleImage(bg.value)
+    const url = await loadImageUrl(bg.value)
+    const pixels = url ? await sampleImage(url) : null
     const seed = pixels ? pickSeed(pixels) : null
     return seed ? deriveAccent(seed) : null
   }
@@ -79,7 +82,8 @@ export function useAutoAccent(enabled: Ref<boolean>, background: Ref<BackgroundS
         autoAccent.value = { light: cached.light, dark: cached.dark }
         return
       }
-      const pair = await accentFromBackground(bg)
+      // 壁纸成品里带着做的时候取好的颜色，有就不用再把原图解码一遍
+      const pair = (bg.key && (await backdropAccent(bg.key))) || (await accentFromBackground(bg))
       if (current !== run) return
       autoAccent.value = pair
       if (pair) writeCache({ key, ...pair })

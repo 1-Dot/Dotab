@@ -4,12 +4,16 @@ import { LOCAL_KEYS, localGet, localSet } from '../data/storageKeys'
 import { useSettingsStore, type BackgroundSetting } from '../stores/settings'
 import { useShortcutsStore } from '../stores/shortcuts'
 import { shrinkAvatar, shrinkBackground, shrinkIcon } from './imageResize'
+import { readImage } from './imageStore'
+import { isLocalImage } from '../model/imageRef'
 
 const isDataImage = (value: string | undefined): value is string => !!value && value.startsWith('data:image/')
 
-const shrinkIfSmaller = async (dataUrl: string, shrink: (blob: Blob) => Promise<string>, minLength: number) => {
-  if (dataUrl.length < minLength) return null
+const shrinkIfSmaller = async (value: string, shrink: (blob: Blob) => Promise<string>, minLength: number) => {
   try {
+    // 单独存的大图先读出来
+    const dataUrl = await readImage(value)
+    if (!isDataImage(dataUrl) || dataUrl.length < minLength) return null
     const blob = await (await fetch(dataUrl)).blob()
     const result = await shrink(blob)
     return result.length < dataUrl.length * 0.9 ? result : null
@@ -29,7 +33,7 @@ export async function shrinkStoredImages(): Promise<void> {
     backgroundDark: settingsStore.backgroundDark.value,
   }
   const patch: Partial<{ avatarUrl: string; backgroundLight: BackgroundSetting; backgroundDark: BackgroundSetting }> = {}
-  if (isDataImage(settingsStore.avatarUrl)) {
+  if (isLocalImage(settingsStore.avatarUrl)) {
     const smaller = await shrinkIfSmaller(settingsStore.avatarUrl, shrinkAvatar, 100 * 1024)
     if (smaller) patch.avatarUrl = smaller
   }
@@ -37,7 +41,7 @@ export async function shrinkStoredImages(): Promise<void> {
   const done = new Map<string, string | null>()
   for (const key of ['backgroundLight', 'backgroundDark'] as const) {
     const bg = settingsStore[key]
-    if (bg.type !== 'image' || !isDataImage(bg.value)) continue
+    if (bg.type !== 'image' || !isLocalImage(bg.value)) continue
     if (!done.has(bg.value)) done.set(bg.value, await shrinkIfSmaller(bg.value, shrinkBackground, 1.4 * 1024 * 1024))
     const smaller = done.get(bg.value)
     if (smaller) patch[key] = { ...bg, value: smaller }

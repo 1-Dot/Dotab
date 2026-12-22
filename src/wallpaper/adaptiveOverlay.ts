@@ -53,7 +53,7 @@ const linear = (c: number) => {
   return v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4
 }
 const LINEAR = Array.from({ length: 256 }, (_, i) => linear(i))
-const luminanceOf = (r: number, g: number, b: number) =>
+export const relativeLuminance = (r: number, g: number, b: number) =>
   0.2126 * LINEAR[Math.round(r)]! + 0.7152 * LINEAR[Math.round(g)]! + 0.0722 * LINEAR[Math.round(b)]!
 
 // 和正文文字对比度达标的底色亮度：浅色模式要不低于它，深色模式要不高于它
@@ -62,21 +62,21 @@ const targetLuminance = (dark: boolean) =>
     ? (TEXT_LUMINANCE.dark + 0.05) / TARGET_CONTRAST - 0.05
     : TARGET_CONTRAST * (TEXT_LUMINANCE.light + 0.05) - 0.05
 
-// 一段像素（RGBA）在盖上 alpha 的颜色后，亮度第 p 百分位（深色模式取 1-p，即偏亮的那头）
-const bandPercentile = (px: number[], color: readonly number[], alpha: number, dark: boolean) => {
-  const values: number[] = []
+// 一段像素（RGB）在盖上 alpha 的颜色后，亮度的第 p 百分位达不达标（深色模式看 1-p，即偏亮的那头）。
+// 数一数有多少格不达标就知道，不用算出每一格再排序
+const bandPasses = (px: number[], color: readonly number[], alpha: number, target: number, dark: boolean) => {
+  const n = px.length / 3
+  const rank = Math.min(n - 1, Math.floor((dark ? 1 - PERCENTILE : PERCENTILE) * n))
+  const rest = 1 - alpha
+  const r = alpha * color[0]!
+  const g = alpha * color[1]!
+  const b = alpha * color[2]!
+  let count = 0
   for (let i = 0; i < px.length; i += 3) {
-    values.push(
-      luminanceOf(
-        alpha * color[0]! + (1 - alpha) * px[i]!,
-        alpha * color[1]! + (1 - alpha) * px[i + 1]!,
-        alpha * color[2]! + (1 - alpha) * px[i + 2]!,
-      ),
-    )
+    const l = relativeLuminance(r + rest * px[i]!, g + rest * px[i + 1]!, b + rest * px[i + 2]!)
+    if (dark ? l <= target : l < target) count++
   }
-  values.sort((a, b) => a - b)
-  const p = dark ? 1 - PERCENTILE : PERCENTILE
-  return values[Math.min(values.length - 1, Math.floor(p * values.length))] ?? 0
+  return dark ? count > rank : count <= rank
 }
 
 // 明暗起伏：每一格的灰度（sRGB，0–1）减去周围 5×5 格的平均，只看小范围里的花纹和斑点，
@@ -119,10 +119,7 @@ const bandChroma = (px: number[]) => {
 const neededAlpha = (px: number[], busy: number, color: readonly number[], cap: number, dark: boolean) => {
   if (!px.length) return 0
   const target = targetLuminance(dark)
-  const ok = (a: number) => {
-    const l = bandPercentile(px, color, a, dark)
-    return dark ? l <= target : l >= target
-  }
+  const ok = (a: number) => bandPasses(px, color, a, target, dark)
   let lumAlpha = cap
   if (ok(0)) lumAlpha = 0
   else if (ok(cap)) {
@@ -216,7 +213,7 @@ export const backdropLuminance = (
     const c = [0, 1, 2].map((j) => a.color[j]! + (b.color[j]! - a.color[j]!) * f)
     for (let x = x0; x < x1; x++) {
       const i = (y * w + x) * 4
-      sum += luminanceOf(
+      sum += relativeLuminance(
         alpha * c[0]! + (1 - alpha) * pixels[i]!,
         alpha * c[1]! + (1 - alpha) * pixels[i + 1]!,
         alpha * c[2]! + (1 - alpha) * pixels[i + 2]!,

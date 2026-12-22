@@ -2,7 +2,7 @@
   <div class="user-greeting">
     <!-- 头像就是设置入口：悬停时右下角出现小齿轮 -->
     <button type="button" class="avatar-button" title="设置" aria-label="设置" @click="uiStore.openSettingsModal()">
-      <img :src="settingsStore.avatarUrl" alt="" class="avatar-img" draggable="false" />
+      <img :src="imageUrl(settingsStore.avatarUrl)" alt="" class="avatar-img" draggable="false" />
       <span class="avatar-badge" aria-hidden="true"><FluentIcon name="settings" :size="16" /></span>
     </button>
     <h1>{{ greeting }}<span v-if="showDot" class="greeting-dot" aria-hidden="true"></span></h1>
@@ -14,6 +14,7 @@ import FluentIcon from './FluentIcon.vue'
 import { computed, onMounted, onUnmounted, ref } from 'vue'
 import { useSettingsStore } from '../stores/settings'
 import { useUiStore } from '../stores/ui'
+import { imageUrl } from '../utils/imageStore'
 import { nextPeriodChange, renderGreeting } from '../utils/greeting'
 
 const settingsStore = useSettingsStore()

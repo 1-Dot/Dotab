@@ -81,6 +81,7 @@ import WallpaperCredit from './components/WallpaperCredit.vue'
 import ReadLaterShelf from './components/ReadLaterShelf.vue'
 import { stripTracking } from './utils/cleanUrl'
 import { pinForLeave } from './utils/pinLeave'
+import { cleanImages } from './utils/imageStore'
 import { isReturning, playReturnAnimation } from './utils/openReturn'
 
 import { useUiStore } from './stores/ui'
@@ -112,8 +113,8 @@ const LensSearchPanel = defineAsyncComponent(loadLens)
 const SubLinksModal = defineAsyncComponent(loadSubLinks)
 const preloadPanels = () => {
   for (const load of [loadSettings, loadAddShortcut, loadLens, loadSubLinks]) void load().catch(() => undefined)
-  // 以前存的原图缩小一次
-  void import('./utils/shrinkStoredImages').then(({ shrinkStoredImages }) => shrinkStoredImages()).catch(() => undefined)
+  // 以前存的原图缩小一次，再清掉没有设置在用的图
+  void import('./utils/shrinkStoredImages').then(({ shrinkStoredImages }) => shrinkStoredImages()).then(() => cleanImages()).catch(() => undefined)
 }
 
 const uiStore = useUiStore()

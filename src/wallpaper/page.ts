@@ -2,9 +2,15 @@
 // 必应看看要不要换今天的，聚焦准备好下一页用的那张。
 import { ref } from 'vue'
 import { WALLPAPER_CACHE, WALLPAPER_MESSAGE, cacheUrl, parseEntry, type WallpaperAction, type WallpaperEntry } from '../model/wallpaper'
-import { SCREEN_KEY, WALLPAPER_KEY } from '../data/storageKeys'
-import { onExternalChange, readJson } from '../utils/storage'
-import { isOnlineBackground, type BackgroundSetting } from '../model/settings'
+import { BACKDROP_RECIPE_KEY, SCREEN_KEY, WALLPAPER_KEY } from '../data/storageKeys'
+import { onExternalChange, readJson, readStored, writeStored } from '../utils/storage'
+import { isOnlineBackground, type BackgroundSetting, type SettingsState } from '../model/settings'
+import { isImageRef } from '../model/imageRef'
+import { loadImageUrl } from '../utils/imageStore'
+import { sourceKey } from '../utils/autoAccent'
+import { wallpaperImageKey } from './backdropStore'
+import { primeBackdrop } from './backdrop'
+import type { BackdropRecipe } from './compose'
 
 export interface ShownWallpaper {
   entry: WallpaperEntry
@@ -123,13 +129,75 @@ export const rememberScreen = () => {
     .catch(() => undefined)
 }
 
-// 页面实际画的背景：在线壁纸换成缓存里的那张图；还没拿到图时先用默认背景
+// 页面实际画的背景：在线壁纸换成缓存里的那张图；还没拿到图时先用默认背景。
+// key 认的是图本身（在线壁纸每次打开都是新的 blob: 地址，key 不变）；
+// value 可能是单独存的图的记号，真要用地址时过一遍 loadImageUrl
 export type EffectiveBackground = BackgroundSetting & { key?: string }
 
+const imageKeyOf = (value: string) => `image:${isImageRef(value) ? value : sourceKey(value)}`
+
 export const effectiveBackground = (bg: BackgroundSetting): EffectiveBackground => {
-  if (!isOnlineBackground(bg)) return bg
+  if (!isOnlineBackground(bg)) return bg.type === 'image' && bg.value ? { ...bg, key: imageKeyOf(bg.value) } : bg
   const shown = shownWallpaper.value
   if (!shown) return { type: 'default', value: '' }
-  return { type: 'image', value: shown.src, key: `wallpaper:${shown.entry.id}` }
+  return { type: 'image', value: shown.src, key: wallpaperImageKey(shown.entry.id) }
 }
 
+
+// --- 壁纸成品的做法 ---
+type LookSettings = Pick<SettingsState, 'overlayAdaptive' | 'overlayStrength' | 'overlayBlur'>
+
+// 头像的左右边（按排版位置算，不受入场动画影响），页面排好后才量得到。左右位置只和窗口宽度有关
+export const avatarEdges = (): [number, number] | null => {
+  const el = document.querySelector<HTMLElement>('.user-greeting .avatar-img')
+  if (!el || !el.offsetWidth) return null
+  let left = 0
+  for (let node: HTMLElement | null = el; node; node = node.offsetParent as HTMLElement | null) left += node.offsetLeft
+  return [left, left + el.offsetWidth]
+}
+
+// 按现在的窗口。标签页在后台打开、还没有大小时返回 null。头像的位置要现做成品时才用得上，那时再量
+export const pageRecipe = (settings: LookSettings, dark: boolean): BackdropRecipe | null => {
+  const w = window.innerWidth
+  const h = window.innerHeight
+  if (!w || !h) return null
+  return {
+    w,
+    h,
+    ratio: Math.min(window.devicePixelRatio || 1, 2),
+    dark,
+    adaptive: settings.overlayAdaptive,
+    strength: settings.overlayStrength,
+    blur: settings.overlayBlur,
+    avatar: null,
+  }
+}
+
+// 记下来给后台，下一页的壁纸照着提前做好
+export const rememberRecipe = async (recipe: BackdropRecipe): Promise<void> => {
+  if (!extensionApi()?.storage?.local) return
+  try {
+    if (JSON.stringify(await readStored(BACKDROP_RECIPE_KEY)) === JSON.stringify(recipe)) return
+    await writeStored({ [BACKDROP_RECIPE_KEY]: recipe })
+  } catch {
+    // 没记上就是后台照旧的做，页面对不上时自己现做
+  }
+}
+
+export const isDarkNow = (mode: SettingsState['themeMode']) =>
+  mode === 'system' ? !!window.matchMedia?.('(prefers-color-scheme: dark)').matches : mode === 'dark'
+
+// 页面挂载前调用：先去拿壁纸成品，组件挂上时往往已经解码好了；
+// 头像、没开柔化时的背景图是第一帧就要的，这里等它们的地址读出来
+export const loadFirstFrame = async (settings: SettingsState): Promise<void> => {
+  const dark = isDarkNow(settings.themeMode)
+  const bg = dark ? settings.backgroundDark : settings.backgroundLight
+  const needed = [settings.avatarUrl]
+  if (settings.backgroundOverlay) {
+    const entry = isOnlineBackground(bg) ? parseEntry(readJson(WALLPAPER_KEY)) : null
+    const key = entry ? wallpaperImageKey(entry.id) : bg.type === 'image' && bg.value ? imageKeyOf(bg.value) : ''
+    const recipe = pageRecipe(settings, dark)
+    if (key && recipe) primeBackdrop(key, recipe)
+  } else if (bg.type === 'image') needed.push(bg.value)
+  await Promise.all(needed.filter(isImageRef).map(loadImageUrl))
+}
