@@ -10,7 +10,7 @@ import { STORAGE_KEY as READ_LATER_KEY } from './stores/readLater'
 import { PICKS_KEY } from './utils/suggest/picks'
 import { applyThemeHint } from './composables/useTheme'
 import { takeFocusFromOmnibox } from './utils/focusTakeover'
-import { WALLPAPER_FAVORITES_KEY, WALLPAPER_KEY } from './data/storageKeys'
+import { WALLPAPER_FAVORITES_KEY, WALLPAPER_KEY, WALLPAPER_RECENT_KEY } from './data/storageKeys'
 import { loadFirstFrame, loadWallpaper } from './wallpaper/page'
 import { moveImagesOut } from './utils/imageStore'
 import { isOnlineBackground } from './model/settings'
@@ -27,7 +27,15 @@ app.use(createPinia())
 
 // 先把保存的数据读出来再显示页面。打开了“光标进搜索框”时，可能换到一个新的标签页，这一页就不显示了
 // 壁纸：先从缓存把做好的成品拿出来，页面第一帧就画上
-initStorage([SETTINGS_KEY, SHORTCUTS_KEY, READ_LATER_KEY, PICKS_KEY, WALLPAPER_KEY, WALLPAPER_FAVORITES_KEY])
+initStorage([
+  SETTINGS_KEY,
+  SHORTCUTS_KEY,
+  READ_LATER_KEY,
+  PICKS_KEY,
+  WALLPAPER_KEY,
+  WALLPAPER_FAVORITES_KEY,
+  WALLPAPER_RECENT_KEY,
+])
   .then(async () => {
     // 旧版本把上传的大图直接写在设置里：升级后第一次打开时搬出来单独存
     const settings = await moveImagesOut(loadSettings())

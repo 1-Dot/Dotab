@@ -26,6 +26,8 @@ export const GITHUB_UNREAD_KEY = 'dotab-github-unread'
 export const WALLPAPER_KEY = 'dotab-wallpaper'
 // 后台自己用的：必应今天那张、聚焦排着队的下几张、看过哪些
 export const WALLPAPER_STATE_KEY = 'dotab-wallpaper-state'
+// 最近显示过的十来张（只有地址和出处），右下角往回翻用；后台写，新标签页读
+export const WALLPAPER_RECENT_KEY = 'dotab-wallpaper-recent'
 // 收藏的壁纸（地址和出处）。没存过时是预置的两张
 export const WALLPAPER_FAVORITES_KEY = 'dotab-wallpaper-favorites'
 // 新标签页记下的屏幕像素，后台按它缩图

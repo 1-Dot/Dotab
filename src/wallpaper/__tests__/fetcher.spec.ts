@@ -166,6 +166,74 @@ describe('在线壁纸后台', () => {
     expect(cached.size).toBe(3)
   })
 
+  // 像真的页面那样：打开时显示存着的那张，并告诉后台
+  type Stored = { id: string; title: string }
+  const openPage = async (refresh: (action: 'opened', shown: never) => Promise<void>) => {
+    const shown = store['dotab-wallpaper'] as Stored
+    await refresh('opened', shown as never)
+    return shown.id
+  }
+  const recentIds = () => ((store['dotab-wallpaper-recent'] ?? []) as Stored[]).map((e) => e.id)
+  const hasImage = (id: string) => [...cached.keys()].some((k) => k.endsWith(`/${encodeURIComponent(id)}`))
+
+  it('显示过的图留着，能往回翻 10 张；再早的连图一起清掉', async () => {
+    store['dotab-settings'] = settings('spotlight')
+    granted = true
+    const { refreshWallpaper } = await load()
+    await refreshWallpaper('refresh')
+    const opened: string[] = []
+    for (let i = 0; i < 14; i++) opened.unshift(await openPage(refreshWallpaper))
+    // 现在这张加上往回 10 张
+    expect(recentIds()).toEqual(opened.slice(0, 11))
+    for (const id of opened.slice(0, 11)) expect(hasImage(id)).toBe(true)
+    for (const id of opened.slice(11)) expect(hasImage(id)).toBe(false)
+    // 另外只有下一页的和排着的两张
+    expect(cached.size).toBe(11 + 3)
+  })
+
+  it('按真的显示过的算：后台换掉、没在任何一页显示过的不记；同一张只占一个位置', async () => {
+    store['dotab-settings'] = settings('spotlight')
+    granted = true
+    const { refreshWallpaper } = await load()
+    await refreshWallpaper('refresh')
+    const a = store['dotab-wallpaper'] as Stored
+    // 两页几乎同时打开，读到的是同一张
+    await Promise.all([refreshWallpaper('opened', a as never), refreshWallpaper('opened', a as never)])
+    expect(recentIds()).toEqual([a.id])
+    const b = store['dotab-wallpaper'] as Stored
+    await refreshWallpaper('opened', b as never)
+    await refreshWallpaper('shown', a as never)
+    expect(recentIds()).toEqual([a.id, b.id])
+  })
+
+  it('只报告显示了哪张时不换图、不问接口', async () => {
+    store['dotab-settings'] = settings('spotlight')
+    granted = true
+    const { refreshWallpaper } = await load()
+    await refreshWallpaper('refresh')
+    const current = store['dotab-wallpaper'] as Stored
+    const calls = fetched.length
+    await refreshWallpaper('shown', current as never)
+    expect(store['dotab-wallpaper']).toEqual(current)
+    expect(fetched.length).toBe(calls)
+    expect(recentIds()).toEqual([current.id])
+  })
+
+  it('不用在线壁纸了：最近显示过的也清掉，之后不再记', async () => {
+    store['dotab-settings'] = settings('spotlight')
+    granted = true
+    const { refreshWallpaper } = await load()
+    await refreshWallpaper('refresh')
+    const shown = store['dotab-wallpaper'] as Stored
+    await openPage(refreshWallpaper)
+    store['dotab-settings'] = settings('color')
+    await refreshWallpaper('refresh')
+    expect(store['dotab-wallpaper-recent']).toBeUndefined()
+    expect(cached.size).toBe(0)
+    await refreshWallpaper('shown', shown as never)
+    expect(store['dotab-wallpaper-recent']).toBeUndefined()
+  })
+
   it('聚焦接口出错：用必应替补，之后好了就换回聚焦', async () => {
     store['dotab-settings'] = settings('spotlight')
     granted = true

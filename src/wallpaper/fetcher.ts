@@ -5,6 +5,7 @@ import {
   WALLPAPER_CACHE,
   WALLPAPER_MESSAGE,
   SPOTLIGHT_API_ORIGIN,
+  addRecent,
   bingApiUrl,
   cacheUrl,
   favoriteEntry,
@@ -13,6 +14,7 @@ import {
   parseBing,
   parseEntry,
   parseFavorites,
+  parseRecent,
   parseSpotlight,
   spotlightApiUrl,
   type FavoriteWallpaper,
@@ -25,6 +27,7 @@ import {
   SETTINGS_KEY,
   WALLPAPER_FAVORITES_KEY,
   WALLPAPER_KEY,
+  WALLPAPER_RECENT_KEY,
   WALLPAPER_STATE_KEY,
   BACKDROP_RECIPE_KEY,
 } from '../data/storageKeys'
@@ -284,18 +287,33 @@ const writeCurrent = async (entry: WallpaperEntry | null, previous: WallpaperEnt
   else await chrome.storage.local.remove(WALLPAPER_KEY)
 }
 
-const run = async (action: WallpaperAction) => {
+// 把某一页显示过的记到最前面。只在后台写，几个标签页一起打开时也不会互相盖掉
+const noteShown = async (shown: WallpaperEntry | null): Promise<WallpaperEntry[]> => {
+  const recent = parseRecent((await chrome.storage.local.get([WALLPAPER_RECENT_KEY]))[WALLPAPER_RECENT_KEY])
+  if (!shown) return recent
+  const next = addRecent(recent, shown)
+  if (JSON.stringify(next) !== JSON.stringify(recent)) await chrome.storage.local.set({ [WALLPAPER_RECENT_KEY]: next })
+  return next
+}
+
+// shown：发消息的那一页正在显示的
+const run = async (action: WallpaperAction, shown: WallpaperEntry | null) => {
   const { source, favoritesOnly } = await readConfig()
+  if (action === 'shown') {
+    if (source) await noteShown(shown)
+    return
+  }
   const state = parseState((await chrome.storage.local.get([WALLPAPER_STATE_KEY]))[WALLPAPER_STATE_KEY])
   const current = await readCurrent()
   const favorites = await readFavorites()
 
   if (!source) {
-    // 没用在线壁纸：停掉定时器，清掉图片（收藏的留着）
+    // 没用在线壁纸：停掉定时器，清掉图片和最近显示过的（收藏的留着）
     await chrome.alarms.clear(WALLPAPER_ALARM)
     await writeCurrent(null, current)
     if (state.bing || state.queue.length || state.lastSource) {
       await chrome.storage.local.set({ [WALLPAPER_STATE_KEY]: { ...emptyState(), seen: state.seen } })
+      await chrome.storage.local.remove(WALLPAPER_RECENT_KEY)
       await pruneCache([], favorites)
       schedulePrepare()
     }
@@ -305,6 +323,7 @@ const run = async (action: WallpaperAction) => {
   if (!(await chrome.alarms.get(WALLPAPER_ALARM))) {
     await chrome.alarms.create(WALLPAPER_ALARM, { periodInMinutes: PERIOD_MINUTES })
   }
+  const recent = await noteShown(shown)
   const switched = state.lastSource !== source
   state.lastSource = source
 
@@ -343,14 +362,14 @@ const run = async (action: WallpaperAction) => {
   await chrome.storage.local.set({ [WALLPAPER_STATE_KEY]: state })
   // 先写好缓存再换图，页面读到时图片已经在了
   await writeCurrent(next, current)
-  await pruneCache([next, state.bing, ...state.queue], favorites)
+  await pruneCache([next, state.bing, ...state.queue, ...recent], favorites)
   // 刚打开一页时等它的入场动画播完再做成品
   schedulePrepare(action === 'opened' ? 1200 : 0)
 }
 
 let chain: Promise<void> = Promise.resolve()
-export const refreshWallpaper = (action: WallpaperAction): Promise<void> => {
-  chain = chain.then(() => run(action)).catch(() => undefined)
+export const refreshWallpaper = (action: WallpaperAction, shown: WallpaperEntry | null = null): Promise<void> => {
+  chain = chain.then(() => run(action, shown)).catch(() => undefined)
   return chain
 }
 
@@ -378,10 +397,11 @@ export const registerWallpaper = () => {
   chrome.permissions.onAdded.addListener(() => void refreshWallpaper('refresh'))
   chrome.permissions.onRemoved.addListener(() => void refreshWallpaper('refresh'))
   chrome.runtime.onMessage.addListener((message: unknown) => {
-    const m = message as { type?: string; action?: unknown } | null
+    const m = message as { type?: string; action?: unknown; shown?: unknown } | null
     if (m?.type !== WALLPAPER_MESSAGE) return
-    const action: WallpaperAction = m.action === 'next' || m.action === 'opened' ? m.action : 'refresh'
-    void refreshWallpaper(action)
+    const action: WallpaperAction =
+      m.action === 'next' || m.action === 'opened' || m.action === 'shown' ? m.action : 'refresh'
+    void refreshWallpaper(action, parseEntry(m.shown))
   })
   chrome.runtime.onStartup.addListener(() => void refreshWallpaper('refresh'))
   chrome.runtime.onInstalled.addListener(() => void refreshWallpaper('refresh'))

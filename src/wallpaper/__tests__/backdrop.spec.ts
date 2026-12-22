@@ -133,6 +133,28 @@ describe('打开新标签页', () => {
     expect(page.ready()).toBe(true)
   })
 
+  it('连着往回翻：旧的淡完才换上，中间那张不闪一下', async () => {
+    const urlOf = (n: string) => `https://example.com/${n}.jpg`
+    for (const n of ['a', 'b', 'c']) await saveBackdrop(`wallpaper:${urlOf(n)}`, recipe(), blob(), meta)
+    page = await mountApp({ id: urlOf('a') })
+    await vi.waitFor(() => expect(page!.ready()).toBe(true))
+    const { shownWallpaper } = await import('../page')
+    const turnTo = (n: string) => {
+      const { entry } = shownWallpaper.value!
+      shownWallpaper.value = { entry: { ...entry, id: urlOf(n) }, src: `blob:${n}` }
+    }
+    turnTo('b')
+    await new Promise((resolve) => setTimeout(resolve, 60))
+    turnTo('c')
+    await new Promise((resolve) => setTimeout(resolve, 60))
+    // 第一次点还不到 200 毫秒，旧的还在淡出
+    expect(page.draws).toBe(1)
+    expect(page.ready()).toBe(false)
+    await vi.waitFor(() => expect(page!.ready()).toBe(true))
+    expect(page.draws).toBe(2)
+    expect(page.jobs).toHaveLength(0)
+  })
+
   it('连着拖滑块：做完手上的只再做最后一个', async () => {
     await saveBackdrop(imageKey, recipe(), blob(), meta)
     page = await mountApp({ id: 'https://example.com/a.jpg' })

@@ -153,7 +153,7 @@
                               </button>
                               <a v-if="onlinePreview.link" :href="onlinePreview.link" target="_blank" rel="noopener noreferrer"
                                 class="btn btn--secondary btn--row">了解这张图</a>
-                              <button v-if="canRotate(onlinePreview)" type="button"
+                              <button v-if="onlinePreview.rotates" type="button"
                                 class="btn btn--secondary btn--row" @click="askWallpaper('next')">换一张</button>
                             </div>
                           </div>
@@ -196,7 +196,7 @@
                     <h4 class="sgroup-title">地点与收藏</h4>
                     <div class="sgroup-body">
                       <SettingRow v-model:on="form.wallpaperCredit" toggle icon="location" title="右下角显示地点和出处"
-                        desc="鼠标移上去能看到标题和摄影师，点心形收藏。" />
+                        desc="鼠标移上去能看到标题和摄影师，点心形收藏，还能往回翻最近的 10 张。" />
                       <SettingRow v-model:on="form.wallpaperFavoritesOnly" toggle icon="heart" title="只在收藏里轮换"
                         :desc="favoritesDesc">
                         <template v-if="favorites.length" #body>
@@ -375,7 +375,7 @@ import { BILI_ORIGINS } from '../model/biliUnread'
 import { SITES } from '../model/siteUnread'
 import { BILI_NOTIFY_KEY, BILI_TOVIEW_KEY } from '../data/storageKeys'
 import { SPOTLIGHT_ORIGINS, creditOf, type FavoriteWallpaper } from '../model/wallpaper'
-import { askWallpaper, canRotate, shownWallpaper } from '../wallpaper/page'
+import { askWallpaper, canRotate, liveWallpaper, shownWallpaper } from '../wallpaper/page'
 import {
   favoriteIds,
   favoriteThumb,
@@ -715,15 +715,16 @@ const onlineNote = computed(() =>
 // 预览这一页正在显示的那张
 const onlinePreview = computed(() => {
   const shown = shownWallpaper.value
-  if (!shown) return null
-  const entry = shown.entry
-  // 显示的要和选的来源对得上（选聚焦时，拿不到图用的必应替补也算；轮换收藏时哪个来源的都算）
-  const matches = entry.favorite
+  const live = liveWallpaper.value
+  if (!shown || !live) return null
+  // 轮换来的那张要和选的来源对得上（选聚焦时，拿不到图用的必应替补也算；轮换收藏时哪个来源的都算）。
+  // 在右下角往回翻时显示的可能是以前别的来源的，不看它
+  const matches = live.favorite
     ? form.wallpaperFavoritesOnly
     : form.bgOnline === 'bing'
-      ? entry.source === 'bing' && !entry.fallback
-      : entry.source === 'spotlight' || entry.fallback
-  return matches ? { src: shown.src, ...entry } : null
+      ? live.source === 'bing' && !live.fallback
+      : live.source === 'spotlight' || live.fallback
+  return matches ? { src: shown.src, ...shown.entry, rotates: canRotate(live) } : null
 })
 
 // 预览下面的两行：标题（没有就用地点），再一行地点和出处

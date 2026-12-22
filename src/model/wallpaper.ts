@@ -35,7 +35,9 @@ export const WALLPAPER_CACHE = 'dotab-wallpaper'
 export const cacheUrl = (id: string) => `https://dotab.invalid/wallpaper/${encodeURIComponent(id)}`
 
 export const WALLPAPER_MESSAGE = 'dotab-wallpaper'
-export type WallpaperAction = 'opened' | 'next' | 'refresh'
+// opened：开了一页，给下一页准备新的；next：换一张；refresh：看看要不要换；
+// shown：没有要换的，只告诉后台这一页显示了哪张
+export type WallpaperAction = 'opened' | 'next' | 'refresh' | 'shown'
 
 // 聚焦要的网站权限：接口和图片所在的地址。打开聚焦时才要
 export const SPOTLIGHT_API = 'https://fd.api.iris.microsoft.com/v4/api/selection'
@@ -84,6 +86,25 @@ export const parseEntry = (raw: unknown): WallpaperEntry | null => {
     favorite: v.favorite === true,
   }
 }
+
+// --- 最近显示过的 ---
+// 真的在某一页上显示过的才算（后台给下一页准备的不算），新的在前。第一张是现在这张，后面是能往回翻的。
+// 这里只有地址和出处，图片在 Cache Storage 里，掉出这个列表的由后台清掉
+export const RECENT_BACK = 10
+const RECENT_MAX = RECENT_BACK + 1
+
+export const parseRecent = (raw: unknown): WallpaperEntry[] => {
+  if (!Array.isArray(raw)) return []
+  const seen = new Set<string>()
+  return raw
+    .map(parseEntry)
+    .filter((e): e is WallpaperEntry => !!e && !seen.has(e.id) && !!seen.add(e.id))
+    .slice(0, RECENT_MAX)
+}
+
+// 又显示了一次的挪到最前面，不重复占位置
+export const addRecent = (list: WallpaperEntry[], entry: WallpaperEntry): WallpaperEntry[] =>
+  [entry, ...list.filter((e) => e.id !== entry.id)].slice(0, RECENT_MAX)
 
 // --- 角落里显示的地点和出处 ---
 // 必应的 copyright 是“地点 (© 摄影师/图库)”，括号可能是全角的；聚焦的是“© 摄影师 / 图库”，地点单独给

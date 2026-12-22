@@ -1,11 +1,20 @@
 // 后台脚本：把接下来要显示的壁纸提前做成成品（柔化、提亮都做好），打开新标签页时直接铺上。
 // 做法（窗口多大、深浅色、滑块）是新标签页记下的，见 page.ts 的 rememberRecipe。
-import { WALLPAPER_CACHE, cacheUrl, favoriteEntry, parseEntry, parseFavorites, type WallpaperEntry } from '../model/wallpaper'
+import {
+  WALLPAPER_CACHE,
+  cacheUrl,
+  favoriteEntry,
+  parseEntry,
+  parseFavorites,
+  parseRecent,
+  type WallpaperEntry,
+} from '../model/wallpaper'
 import {
   BACKDROP_RECIPE_KEY,
   SETTINGS_KEY,
   WALLPAPER_FAVORITES_KEY,
   WALLPAPER_KEY,
+  WALLPAPER_RECENT_KEY,
   WALLPAPER_STATE_KEY,
 } from '../data/storageKeys'
 import { createBlobComposer, type BackdropRecipe } from './compose'
@@ -24,7 +33,8 @@ interface Upcoming {
   recipe: BackdropRecipe | null
   // 跟着系统换深浅色
   followsSystem: boolean
-  favoriteKeys: Set<string>
+  // 收藏的，和最近显示过、还能翻回去的：成品留着，翻到时直接铺上
+  keptKeys: Set<string>
 }
 
 // 现在这张（下一页要用的）、排着队的，按先后
@@ -34,6 +44,7 @@ const readUpcoming = async (): Promise<Upcoming> => {
     WALLPAPER_KEY,
     WALLPAPER_STATE_KEY,
     WALLPAPER_FAVORITES_KEY,
+    WALLPAPER_RECENT_KEY,
     BACKDROP_RECIPE_KEY,
   ])
   const settings = (stored[SETTINGS_KEY] ?? {}) as Record<string, unknown>
@@ -53,7 +64,7 @@ const readUpcoming = async (): Promise<Upcoming> => {
     // 没开柔化就不用做
     recipe: settings.backgroundOverlay === false ? null : parseRecipe(stored[BACKDROP_RECIPE_KEY]),
     followsSystem: settings.themeMode === undefined || settings.themeMode === 'system',
-    favoriteKeys: new Set(favorites.map((f) => wallpaperImageKey(f.id))),
+    keptKeys: new Set([...favorites, ...parseRecent(stored[WALLPAPER_RECENT_KEY])].map((e) => wallpaperImageKey(e.id))),
   }
 }
 
@@ -77,7 +88,7 @@ const prepareOne = async (entry: WallpaperEntry, recipes: BackdropRecipe[]) => {
 }
 
 const prepareAll = async () => {
-  const { entries, recipe, followsSystem, favoriteKeys } = await readUpcoming()
+  const { entries, recipe, followsSystem, keptKeys } = await readUpcoming()
   if (recipe && typeof OffscreenCanvas !== 'undefined' && typeof createImageBitmap === 'function') {
     for (const entry of entries) {
       // 必应一张用一整天，跟着系统换深浅色时两种都备好；别的每页一张，只备现在这种
@@ -85,10 +96,10 @@ const prepareAll = async () => {
       await prepareOne(entry, both ? [recipe, { ...recipe, dark: !recipe.dark }] : [recipe]).catch(() => undefined)
     }
   }
-  // 轮换过去、又没收藏的不会再出现，成品也不留
+  // 没收藏、也翻不回去了的不会再出现，成品也不留
   await pruneBackdrops(
     entries.map((e) => wallpaperImageKey(e.id)),
-    (key) => isWallpaperImageKey(key) && !favoriteKeys.has(key),
+    (key) => isWallpaperImageKey(key) && !keptKeys.has(key),
   )
 }
 

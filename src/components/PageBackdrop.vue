@@ -239,7 +239,8 @@ const update = () => {
 watch(
   () => image.value?.key ?? '',
   () => {
-    faded = ready.value ? new Promise((resolve) => setTimeout(resolve, FADE_MS)) : Promise.resolve()
+    // 连着翻几张时旧的可能还没淡完，接着等它
+    if (ready.value) faded = new Promise((resolve) => setTimeout(resolve, FADE_MS))
     ready.value = false
     backdropBroken.value = false
     shownKey = ''

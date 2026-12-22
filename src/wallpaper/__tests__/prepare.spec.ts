@@ -78,6 +78,20 @@ describe('后台提前做壁纸成品', () => {
     expect(finished().some((k) => k.includes(url('b')))).toBe(true)
   })
 
+  it('还能往回翻的留着，挤出去以后清掉；不重新做', async () => {
+    store['dotab-wallpaper'] = entry(url('a'))
+    await run()
+    composed.length = 0
+    store['dotab-wallpaper'] = entry(url('b'))
+    store['dotab-wallpaper-recent'] = [entry(url('b')), entry(url('a'))]
+    await run()
+    expect(finished().some((k) => k.includes(url('a')))).toBe(true)
+    expect(composed.map((c) => c.key)).toEqual([`wallpaper:${url('b')}`])
+    store['dotab-wallpaper-recent'] = [entry(url('b'))]
+    await run()
+    expect(finished().some((k) => k.includes(url('a')))).toBe(false)
+  })
+
   it('必应一张用一天：跟着系统换深浅色时两种都备好', async () => {
     store['dotab-wallpaper'] = entry(url('bing'), 'bing')
     await run()

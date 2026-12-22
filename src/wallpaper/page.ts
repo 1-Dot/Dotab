@@ -1,8 +1,17 @@
 // 新标签页这边的在线壁纸：启动时从缓存拿图（不等网络），然后告诉后台“开了一页”，
 // 必应看看要不要换今天的，聚焦准备好下一页用的那张。
-import { ref } from 'vue'
-import { WALLPAPER_CACHE, WALLPAPER_MESSAGE, cacheUrl, parseEntry, type WallpaperAction, type WallpaperEntry } from '../model/wallpaper'
-import { BACKDROP_RECIPE_KEY, SCREEN_KEY, WALLPAPER_KEY } from '../data/storageKeys'
+import { computed, ref, shallowRef } from 'vue'
+import {
+  WALLPAPER_CACHE,
+  WALLPAPER_MESSAGE,
+  addRecent,
+  cacheUrl,
+  parseEntry,
+  parseRecent,
+  type WallpaperAction,
+  type WallpaperEntry,
+} from '../model/wallpaper'
+import { BACKDROP_RECIPE_KEY, SCREEN_KEY, WALLPAPER_KEY, WALLPAPER_RECENT_KEY } from '../data/storageKeys'
 import { onExternalChange, readJson, readStored, writeStored } from '../utils/storage'
 import { isOnlineBackground, type BackgroundSetting, type SettingsState } from '../model/settings'
 import { isImageRef } from '../model/imageRef'
@@ -20,6 +29,8 @@ export interface ShownWallpaper {
 
 // 这一页正在显示的在线壁纸
 export const shownWallpaper = ref<ShownWallpaper | null>(null)
+// 轮换给这一页的那张。平时就是正在显示的；往回翻的时候它不变，翻回来就是它
+export const liveWallpaper = shallowRef<WallpaperEntry | null>(null)
 
 const extensionApi = () => (globalThis as { chrome?: typeof chrome }).chrome
 
@@ -35,8 +46,17 @@ const srcFor = async (entry: WallpaperEntry): Promise<string> => {
   return entry.remote
 }
 
+// 正要显示的那张。图要从缓存里读一下才换上，连着点“上一张”时按它算翻到哪了
+const target = shallowRef<WallpaperEntry | null>(null)
+
 const show = async (entry: WallpaperEntry | null) => {
+  target.value = entry
   const src = entry ? await srcFor(entry) : ''
+  if (target.value !== entry) {
+    // 读图的时候又点了别的
+    if (src.startsWith('blob:')) URL.revokeObjectURL(src)
+    return
+  }
   const previous = shownWallpaper.value
   shownWallpaper.value = entry && src ? { entry, src } : null
   if (previous?.src.startsWith('blob:') && previous.src !== src) {
@@ -45,10 +65,38 @@ const show = async (entry: WallpaperEntry | null) => {
   }
 }
 
+// 换成轮换来的一张（不是翻回去的）
+const showLive = (entry: WallpaperEntry | null) => {
+  liveWallpaper.value = entry
+  return show(entry)
+}
+
 // 页面挂载前调用：有缓存的图就先准备好，第一帧就能画上
 export const loadWallpaper = async (online: boolean): Promise<void> => {
   if (!online) return
   const entry = parseEntry(readJson(WALLPAPER_KEY))
+  if (entry) await showLive(entry)
+}
+
+// --- 往回翻 ---
+// 最近显示过的，新的在前（别的标签页显示过的也在里面）
+const recent = shallowRef<WallpaperEntry[]>([])
+export const recentWallpapers = computed(() => recent.value)
+
+// 往两边翻各是哪张，没有时是 null
+export const flipTargets = computed((): { older: WallpaperEntry | null; newer: WallpaperEntry | null } => {
+  const list = recent.value
+  const id = target.value?.id
+  if (!id) return { older: null, newer: null }
+  const at = list.findIndex((e) => e.id === id)
+  // 这一页开着没动，它显示的那张已经被后来的挤掉了：比留着的都早
+  if (at < 0) return { older: null, newer: list[list.length - 1] ?? null }
+  return { older: list[at + 1] ?? null, newer: list[at - 1] ?? null }
+})
+
+// 只换这一页的，不影响下一个新标签页，也不改最近显示过的顺序
+export const flipWallpaper = async (to: 'older' | 'newer') => {
+  const entry = flipTargets.value[to]
   if (entry) await show(entry)
 }
 
@@ -57,17 +105,20 @@ let watching = false
 
 // 后台换了图时要不要在这一页换：
 // 必应一天一张，换了就跟着换；聚焦和收藏轮换是给下一页准备的，这一页不跟着变，
-// 除非这一页还没图、来源换了、开关了“只在收藏里轮换”、现在显示的是聚焦拿不到时的替补，或者点了“换一张”
+// 除非这一页还没图、来源换了、开关了“只在收藏里轮换”、现在显示的是聚焦拿不到时的替补，或者点了“换一张”。
+// 正翻着以前的图时，后台自己换的（必应新的一天、替补换成聚焦）不打断
 const shouldTake = (entry: WallpaperEntry, online: boolean) => {
-  const current = shownWallpaper.value
+  const live = liveWallpaper.value
   if (!online) return false
-  if (!current) return true
-  const same = current.entry
-  if (same.id === entry.id && same.fallback === entry.fallback && same.favorite === entry.favorite) return false
-  if (wantNext) return true
-  if (same.favorite !== entry.favorite) return true
+  if (!live) return true
+  if (wantNext) return entry.id !== target.value?.id
+  if (live.id === entry.id && live.fallback === entry.fallback && live.favorite === entry.favorite) return false
+  if (live.favorite !== entry.favorite) return true
   if (entry.favorite) return false
-  return same.source !== entry.source || same.fallback || entry.source === 'bing'
+  const flipped = target.value?.id !== live.id
+  // 替补换成不是替补的必应：是在设置里改选了必应，照常换
+  if (live.fallback) return !flipped || (entry.source === 'bing' && !entry.fallback)
+  return live.source !== entry.source || (entry.source === 'bing' && !flipped)
 }
 
 // 能“换一张”的：聚焦（不是替补的必应）和收藏轮换
@@ -76,40 +127,48 @@ export const canRotate = (entry: WallpaperEntry) => entry.favorite || (entry.sou
 export const watchWallpaper = (isOnline: () => boolean) => {
   if (watching) return
   watching = true
+  recent.value = parseRecent(readJson(WALLPAPER_RECENT_KEY))
   onExternalChange((key, value) => {
+    if (key === WALLPAPER_RECENT_KEY) recent.value = parseRecent(value)
     if (key !== WALLPAPER_KEY) return
     const entry = parseEntry(value)
     if (!entry) {
-      if (!isOnline()) void show(null)
+      if (!isOnline()) void showLive(null)
       return
     }
     if (!shouldTake(entry, isOnline())) return
     wantNext = false
-    void show(entry)
+    void showLive(entry)
+    send('shown', entry)
   })
 }
 
-const send = (action: WallpaperAction) =>
+// shown 记进最近显示过的，排到最前；这一页自己先记上，不等后台写回来
+const send = (action: WallpaperAction, shown: WallpaperEntry | null) => {
+  if (shown) recent.value = addRecent(recent.value, shown)
   extensionApi()
-    ?.runtime?.sendMessage?.({ type: WALLPAPER_MESSAGE, action })
+    ?.runtime?.sendMessage?.({ type: WALLPAPER_MESSAGE, action, shown })
     ?.catch?.(() => undefined)
+}
 
-export const askWallpaper = (action: WallpaperAction) => {
+export const askWallpaper = (action: 'opened' | 'next') => {
   if (action !== 'next') {
-    send(action)
+    send(action, liveWallpaper.value)
     return
   }
   // 换一张：后台存着的“现在这张”其实是给下一页准备好的，已经在缓存里，直接拿来用，
   // 再让后台往后挪一张；还没准备好时等后台拿到再换
   const ready = parseEntry(readJson(WALLPAPER_KEY))
-  const current = shownWallpaper.value
-  if (ready && canRotate(ready) && ready.id !== current?.entry.id) {
-    void show(ready)
-    send('opened')
+  // 换掉的这张也重新记到最前，往回翻一张就是它（中间开过别的标签页也一样）
+  const replaced = target.value
+  if (ready && canRotate(ready) && ready.id !== liveWallpaper.value?.id && ready.id !== replaced?.id) {
+    send('shown', replaced)
+    void showLive(ready)
+    send('opened', ready)
     return
   }
   wantNext = true
-  send('next')
+  send('next', replaced)
 }
 
 // 告诉后台这台电脑屏幕的实际像素，图片按它缩

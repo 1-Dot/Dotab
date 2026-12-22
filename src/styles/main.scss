@@ -258,8 +258,8 @@ textarea {
   }
 }
 
-:is(li, button, .btn):not(:disabled):is(:hover, :active, .active, .is-pressed, [aria-current='page']) > .fluent-icon,
-:is(li, button, .btn):not(:disabled):is(:hover, :active, .active, .is-pressed, [aria-current='page']) > .mi > .fluent-icon,
+:is(li, button, .btn):not(:disabled, [aria-disabled='true']):is(:hover, :active, .active, .is-pressed, [aria-current='page']) > .fluent-icon,
+:is(li, button, .btn):not(:disabled, [aria-disabled='true']):is(:hover, :active, .active, .is-pressed, [aria-current='page']) > .mi > .fluent-icon,
 .input-field:focus ~ .input-icon {
   .fi-r {
     opacity: 0;
