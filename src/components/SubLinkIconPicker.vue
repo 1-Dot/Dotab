@@ -195,6 +195,7 @@ onUnmounted(cleanup)
 
 <style lang="scss" scoped>
 @use '../styles/variables' as *;
+@use '../styles/mixins' as *;
 
 // 名称输入框左边的小按钮，位置和其他输入框的图标一样
 .icon-trigger {
@@ -274,27 +275,17 @@ onUnmounted(cleanup)
   }
 }
 
-// 和其他输入框同一套颜色，小一号
+// 和其他输入框同一套样式，小一号
 .search-input {
-  width: 100%;
+  @include input-style;
   height: 36px;
   padding: 0 12px 0 36px;
-  border: 0.5px solid var(--search-border-color);
   border-radius: 13px;
-  corner-shape: superellipse(1.5);
-  background-color: var(--search-bg-color);
-  color: var(--text-primary-color);
   font: inherit;
   font-size: 14px;
-  outline: none;
 
   &::placeholder {
     color: var(--text-secondary-color);
-  }
-
-  &:focus-visible {
-    border-color: var(--accent-color);
-    box-shadow: 0 0 0 1px var(--accent-color);
   }
 }
 

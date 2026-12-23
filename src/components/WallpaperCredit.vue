@@ -234,8 +234,9 @@ $ease: cubic-bezier(0.2, 0, 0, 1);
     transform: scale(0.92);
   }
 
-  &:focus {
-    outline: none;
+  &:focus-visible {
+    outline: 2px solid var(--accent-color);
+    outline-offset: -2px;
   }
 
   &.is-on {

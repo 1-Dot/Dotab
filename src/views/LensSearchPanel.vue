@@ -377,9 +377,22 @@ const isImageUrl = (url: string): boolean => {
     font-family: var(--font-primary);
     font-size: 13px;
     font-weight: 600;
+    transition:
+        background-color 0.08s ease,
+        transform 0.08s ease;
 
     &:hover {
         background-color: var(--context-menu-hover-bg-color);
+    }
+
+    // 和右键菜单里的一项按下时一样
+    &:active {
+        transform: scale(0.94);
+    }
+
+    &:focus-visible {
+        outline: 2px solid var(--accent-color);
+        outline-offset: -2px;
     }
 }
 

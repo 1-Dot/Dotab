@@ -538,6 +538,12 @@ defineExpose({
     transition: background-color 0.12s ease, color 0.12s ease, transform 0.08s ease;
   }
 
+  .clip-open:focus-visible,
+  .clip-close:focus-visible {
+    outline: 2px solid var(--accent-color);
+    outline-offset: -2px;
+  }
+
   .clip-open {
     display: flex;
     align-items: center;

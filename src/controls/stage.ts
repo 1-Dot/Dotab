@@ -220,20 +220,21 @@ export const shootAll = async (book: Book) => {
       { rows, selected: 1, query: 'dotab', visible: true, listId: 'shot-suggest', popupStyle: {}, offer: { name: '示例' } },
       pinia,
     )
-    await see('.suggest-list .suggest-offer')
-    book.put('suggest', '第 2 行选中，第 4 行悬停，第 5 行按下', q('.suggest-list'), {
+    // 搜索框自己的推荐列表这时也可能刚冒出来，只认自己挂的这一份
+    await see('#shot-suggest .suggest-offer')
+    book.put('suggest', '第 2 行选中，第 4 行悬停，第 5 行按下', q('#shot-suggest'), {
       style: { ...LOOSE, width: '100%' },
       force: [
         { as: 'hover', at: '.suggest-row:nth-child(4)' },
         { as: 'press', at: '.suggest-row:nth-child(5)' },
       ],
     })
-    book.put('suggest', '底部“允许”悬停', q('.suggest-offer'), {
+    book.put('suggest', '底部“允许”悬停', q('#shot-suggest .suggest-offer'), {
       style: { width: '100%' },
       force: [{ as: 'hover', at: '.offer-accept' }],
     })
     unmount()
-    await gone('.suggest-list')
+    await gone('#shot-suggest')
   }
 
   const qr = async () => {
@@ -435,7 +436,8 @@ export const shootAll = async (book: Book) => {
         { as: 'focus', at: '[data-section="search"]' },
       ],
     })
-    book.states('btn-close', q('.pane-close'), { style: LOOSE })
+    // 不写 transform：按下时的缩小就靠它
+    book.states('btn-close', q('.pane-close'), { style: { position: 'relative', inset: 'auto' } })
     const small = { width: '176px' }
     book.put('field-small', '有字', q('.row-input'), { style: small })
     book.put('field-small', '有字，聚焦', q('.row-input'), { style: small, force: [{ as: 'focus' }] })

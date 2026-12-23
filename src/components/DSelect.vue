@@ -188,16 +188,21 @@ onBeforeUnmount(() => {
   text-align: left;
   cursor: default;
   transition:
-    background-color 0.1s ease,
-    transform 0.08s ease;
+    background-color 0.15s ease,
+    box-shadow 0.05s ease,
+    margin 0.05s ease,
+    height 0.05s ease;
 
   &:hover {
     background-color: var(--button-secondary-hover-bg-color);
   }
 
+  // 和次要按钮一样往下沉、变深
   &:active {
+    margin-top: 2px;
+    height: 34px;
+    background-color: var(--button-secondary-active-bg-color);
     box-shadow: none;
-    transform: scale(0.97);
   }
 
   &:focus-visible,

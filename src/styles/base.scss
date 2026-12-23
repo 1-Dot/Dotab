@@ -157,6 +157,14 @@ body {
   &:hover {
   }
 
+  // 键盘走到时外面一圈强调色，隔开 2px：主要按钮的底色就是强调色，贴着画看不出来。
+  // 选文件的按钮是 label，焦点在它里面藏着的 input 上
+  &:focus-visible,
+  &:has(:focus-visible) {
+    outline: 2px solid var(--accent-color);
+    outline-offset: 2px;
+  }
+
   &--primary {
     background-color: var(--button-primary-bg-color);
     color: var(--button-primary-text-color);

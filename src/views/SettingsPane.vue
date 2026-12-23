@@ -1340,16 +1340,24 @@ const importBackup = async (event: Event) => {
     color: var(--text-primary-color);
     text-align: left;
     cursor: default;
-    transition: background-color 0.1s ease;
+    transition:
+      background-color 0.1s ease,
+      margin 0.08s ease,
+      transform 0.08s ease;
 
     &:hover,
     &.active {
       background-color: var(--context-menu-hover-bg-color);
     }
 
-    &.active:hover,
-    &:active {
+    &.active:hover {
       background-color: var(--shortcut-item-hover-bg-color);
+    }
+
+    // 和右键菜单里的一项按下时一样
+    &:active {
+      margin: 0 -2px;
+      transform: scale(0.94);
     }
 
     &:focus-visible {
@@ -1398,14 +1406,16 @@ const importBackup = async (event: Event) => {
   background: none;
   color: var(--text-secondary-color);
   cursor: default;
-  transition: background-color 0.15s ease;
+  transition:
+    background-color 0.15s ease,
+    transform 0.08s ease;
 
   &:hover {
     background-color: var(--context-menu-hover-bg-color);
   }
 
   &:active {
-    background-color: var(--shortcut-item-hover-bg-color);
+    transform: scale(0.92);
   }
 
   &:focus-visible {
@@ -1555,10 +1565,12 @@ label.btn {
   gap: 8px;
   margin-top: 10px;
 
+  // 小一号的次要按钮：同样的底边，按下时同样往下沉
   .token-chip {
     height: 28px;
     padding: 0 12px;
     border: 1px solid var(--button-secondary-under);
+    border-bottom-width: 2px;
     border-radius: 14px;
     corner-shape: superellipse(1.5);
     background: var(--button-secondary-bg-color);
@@ -1566,7 +1578,11 @@ label.btn {
     font-family: inherit;
     font-size: 12.5px;
     cursor: default;
-    transition: background-color 0.12s ease, transform 0.08s ease;
+    transition:
+      background-color 0.15s ease,
+      margin 0.05s ease,
+      height 0.05s ease,
+      border-bottom-width 0.05s ease;
 
     &::before {
       content: '+ ';
@@ -1578,7 +1594,15 @@ label.btn {
     }
 
     &:active {
-      transform: scale(0.96);
+      margin-top: 2px;
+      height: 26px;
+      border-bottom-width: 1px;
+      background: var(--button-secondary-active-bg-color);
+    }
+
+    &:focus-visible {
+      outline: 2px solid var(--accent-color);
+      outline-offset: 2px;
     }
   }
 
@@ -1666,6 +1690,12 @@ label.btn {
   &::-webkit-color-swatch {
     border: none;
     border-radius: 6px;
+  }
+
+  // 和强调色的色块一样
+  &:focus-visible {
+    outline: 2px solid var(--accent-color);
+    outline-offset: 1px;
   }
 }
 
@@ -1867,8 +1897,9 @@ label.btn {
     transform: scale(0.9);
   }
 
-  &:focus {
-    outline: none;
+  &:focus-visible {
+    outline: 2px solid var(--accent-color);
+    outline-offset: -2px;
   }
 }
 

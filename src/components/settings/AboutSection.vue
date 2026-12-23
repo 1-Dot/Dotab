@@ -107,6 +107,11 @@ const openIndex = ref(0)
     background: var(--settings-card-press-bg);
   }
 
+  &:focus-visible {
+    outline: 2px solid var(--accent-color);
+    outline-offset: -2px;
+  }
+
   // 两条链接挨着，间隔和下面的更新记录一样
   &:has(+ .about-link) {
     margin-bottom: 4px;
@@ -155,11 +160,34 @@ const openIndex = ref(0)
   width: 100%;
   padding: 12px 14px;
   border: none;
+  border-radius: 14px;
+  corner-shape: superellipse(1.5);
   background: transparent;
   font-family: inherit;
   color: var(--text-primary-color);
   cursor: default;
   text-align: left;
+  transition: background-color 0.12s ease;
+
+  // 展开时下面接着内容，底下两个角是直的
+  &[aria-expanded='true'] {
+    border-bottom-left-radius: 0;
+    border-bottom-right-radius: 0;
+  }
+
+  // 悬停、按下、键盘聚焦和上面的链接一样
+  &:hover {
+    background-color: var(--settings-card-hover-bg);
+  }
+
+  &:active {
+    background-color: var(--settings-card-press-bg);
+  }
+
+  &:focus-visible {
+    outline: 2px solid var(--accent-color);
+    outline-offset: -2px;
+  }
 
   .change-version {
     font-size: 14px;
