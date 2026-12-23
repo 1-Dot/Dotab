@@ -12,7 +12,8 @@
             'is-landing-slot': landingIds.has(shortcut.id),
             'is-match': uiStore.matchedShortcutId === shortcut.id,
             'is-taking-in': drag.takeInId === shortcut.id || imageOverId === shortcut.id,
-          }" :mod-hint="modHint" :drop-hint="imageOverId === shortcut.id ? IMAGE_HINT : dropHintFor(shortcut.id)" link-drag @pointerdown="onPointerDown" @dragstart="(event: DragEvent) => onDragStart(event, shortcut)"
+          }" :mod-hint="modHint" :drop-hint="imageOverId === shortcut.id ? IMAGE_HINT : dropHintFor(shortcut.id)" link-drag
+          :renaming="renamingId === shortcut.id" @rename="finishRename" @pointerdown="onPointerDown" @dragstart="(event: DragEvent) => onDragStart(event, shortcut)"
           @contextmenu="(event: MouseEvent) => openContextMenu(event, shortcut)" />
         <AddShortcutButton key="add" :label="linkOver ? '松开添加' : 'Add'" @click="uiStore.openAddShortcutModal()" />
       </TransitionGroup>
@@ -100,6 +101,8 @@ import { useModifierHint } from './composables/useModifierHint'
 import { usePageBackground } from './composables/usePageBackground'
 import { useExternalData } from './composables/useExternalData'
 import { useGridKeyboard } from './composables/useGridKeyboard'
+import { useRename } from './composables/useRename'
+import { useReadLaterDropped } from './composables/useReadLaterDropped'
 import { usePageDrop } from './composables/usePageDrop'
 
 // 子页面编辑框用到时再加载
@@ -143,6 +146,9 @@ useSync()
 
 // 别的新标签页改了数据，这里跟着更新
 useExternalData()
+
+// 在网页或标签栏上放进稍后读时挤掉了旧的，在这里说一声
+useReadLaterDropped()
 
 const isModalOpen = () => uiStore.isAnyModalOpen
 
@@ -271,6 +277,11 @@ const { focusGridItem, onGridKeydown } = useGridKeyboard(gridElement, {
   deleteShortcut: handleDeleteShortcut,
 })
 
+// 271 F2 原地改名
+const { renamingId, finishRename } = useRename(gridElement, {
+  blocked: () => isModalOpen() || contextMenu.visible || drag.active,
+})
+
 const isTextField = (el: Element | null) =>
   !!el && (el instanceof HTMLInputElement || el instanceof HTMLTextAreaElement || (el as HTMLElement).isContentEditable)
 
@@ -280,6 +291,7 @@ const { hint: modHint } = useModifierHint(
     isModalOpen() ||
     contextMenu.visible ||
     drag.active ||
+    !!renamingId.value ||
     (isTextField(document.activeElement) && !document.querySelector('.shortcut-item-wrapper:hover')),
 )
 

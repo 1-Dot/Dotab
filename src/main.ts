@@ -10,7 +10,7 @@ import { STORAGE_KEY as READ_LATER_KEY } from './stores/readLater'
 import { PICKS_KEY } from './utils/suggest/picks'
 import { applyThemeHint } from './composables/useTheme'
 import { takeFocusFromOmnibox } from './utils/focusTakeover'
-import { WALLPAPER_FAVORITES_KEY, WALLPAPER_KEY, WALLPAPER_RECENT_KEY } from './data/storageKeys'
+import { READ_LATER_DROPPED_KEY, WALLPAPER_FAVORITES_KEY, WALLPAPER_KEY, WALLPAPER_RECENT_KEY } from './data/storageKeys'
 import { loadFirstFrame, loadWallpaper } from './wallpaper/page'
 import { moveImagesOut } from './utils/imageStore'
 import { isOnlineBackground } from './model/settings'
@@ -31,6 +31,7 @@ initStorage([
   SETTINGS_KEY,
   SHORTCUTS_KEY,
   READ_LATER_KEY,
+  READ_LATER_DROPPED_KEY,
   PICKS_KEY,
   WALLPAPER_KEY,
   WALLPAPER_FAVORITES_KEY,

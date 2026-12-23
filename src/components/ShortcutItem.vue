@@ -1,7 +1,7 @@
 <template>
-  <a :href="shortcut.url" class="shortcut-item-wrapper context-menu-trigger" :class="{ 'persist-active': isClicked }"
+  <a :href="shortcut.url" class="shortcut-item-wrapper context-menu-trigger" :class="{ 'persist-active': isClicked, 'is-renaming': renaming }"
     @mousedown="handleMouseDown" @click="handleClick" @contextmenu.prevent="$emit('contextmenu', $event)"
-    :draggable="linkDrag ? 'true' : 'false'">
+    :draggable="linkDrag && !renaming ? 'true' : 'false'">
     <div class="shortcut-icon-container">
       <img v-if="displayFaviconUrl" :src="displayFaviconUrl" :alt="shortcut.name" @error="onFaviconError" @load="onFaviconLoad"
         class="favicon-img" draggable="false" />
@@ -10,6 +10,7 @@
       </div>
     </div>
     <span class="shortcut-name">{{ shortcut.name }}</span>
+    <InlineEdit v-if="renaming" class="name-edit" :value="shortcut.name" label="名称" select-all @done="$emit('rename', $event)" />
     <!-- 250 开着几页就分成几段。五段一直在，用不到的收成零宽，增减时一起平滑伸缩 -->
     <span v-if="siteTabs.length" class="open-indicator" aria-hidden="true" :style="{ '--segment': `${tabSegmentWidth(siteTabs.length)}px` }">
       <i v-for="n in MAX_TAB_SEGMENTS" :key="n" :class="{ 'is-on': n <= siteTabs.length }" />
@@ -35,6 +36,7 @@ import { useSettingsStore } from '../stores/settings'
 import { playOpenAnimation } from '../utils/openAnimation'
 import { rememberForReturn } from '../utils/openReturn'
 import FluentIcon from './FluentIcon.vue'
+import InlineEdit from './InlineEdit.vue'
 import { useOpenTabs } from '../composables/useOpenTabs'
 import { MAX_TAB_SEGMENTS, openTabsOf, tabSegmentWidth } from '../utils/openTabMatch'
 import { switchToTab } from '../utils/suggest/browser'
@@ -51,9 +53,11 @@ const props = defineProps<{
   modHint?: ModifierHint | null
   // 拖着的东西正停在这个图标上：图标描边放大，上面写着松手会怎样（254 收成子页面、262 换图标）
   dropHint?: DropHint | null
+  // 271 正在原地改名
+  renaming?: boolean
 }>()
 
-defineEmits(['contextmenu'])
+defineEmits<{ contextmenu: [event: MouseEvent]; rename: [name: string | null] }>()
 
 const uiStore = useUiStore()
 const settingsStore = useSettingsStore()
@@ -411,6 +415,53 @@ const onFaviconLoad = (event: Event) => {
     .shortcut-icon-container {
       border: 2px solid var(--accent-color); // 使用 CSS 变量
     }
+  }
+
+  // 271 原地改名：整格保持悬停的底色、不缩放，只有输入框接鼠标。
+  // 输入框和对话框里正在用的文本框一样：露出面板的颜色，一圈强调色。盖在名字上，字的大小和位置不变，
+  // 名字长时往两边撑开，压在旁边的格子上面
+  &.is-renaming {
+    z-index: 3;
+    pointer-events: none;
+    background-color: var(--shortcut-item-hover-bg-color);
+
+    &,
+    &:hover,
+    &:active {
+      transform: none;
+      filter: none;
+    }
+
+    .shortcut-icon-container {
+      border: 0.5px var(--search-border-color) solid;
+    }
+
+    .shortcut-name {
+      visibility: hidden;
+    }
+  }
+
+  .name-edit {
+    position: absolute;
+    z-index: 1;
+    left: 50%;
+    bottom: 14px - 4px;
+    transform: translateX(-50%);
+    field-sizing: content;
+    min-width: 100%;
+    max-width: 184px;
+    height: calc(1lh + 8px);
+    padding: 0 8px;
+    border-radius: 10px;
+    corner-shape: superellipse(1.5);
+    background-color: var(--modal-bg-color);
+    outline: 2px solid var(--accent-color);
+    outline-offset: -2px;
+    font-size: 12.5px;
+    font-weight: 500;
+    text-align: center;
+    color: var(--shortcut-name-text-color);
+    pointer-events: auto;
   }
 }
 

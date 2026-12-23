@@ -5,6 +5,8 @@
 export const SHORTCUTS_KEY = 'dotab-shortcuts'
 export const SETTINGS_KEY = 'dotab-settings'
 export const READ_LATER_KEY = 'dotab-read-later'
+// 在网页或标签栏上右键放进稍后读时被挤掉的，等新标签页说一声；说过就清空，不同步
+export const READ_LATER_DROPPED_KEY = 'dotab-read-later-dropped'
 export const PICKS_KEY = 'dotab-picks'
 // 后台记下的默认搜索引擎（只记引擎名字）
 export const SEARCH_ENGINE_KEY = 'dotab-search-engine'

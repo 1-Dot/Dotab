@@ -50,6 +50,12 @@
     <ul v-else>
       <li @click="emit('add')"><span class="mi"><FluentIcon name="add" :size="20" />添加快捷方式</span></li>
       <hr>
+      <!-- 274 正用着在线壁纸时才有 -->
+      <template v-if="canChange || canFavorite">
+        <li v-if="canChange" @click="onWallpaper(changeWallpaper)"><span class="mi"><FluentIcon name="arrow_shuffle" :size="20" />换一张壁纸</span></li>
+        <li v-if="canFavorite" @click="onWallpaper(favoriteWallpaper)"><span class="mi"><FluentIcon name="heart" :size="20" :filled="isFavorite" />{{ isFavorite ? '取消收藏' : '收藏这张壁纸' }}</span></li>
+        <hr>
+      </template>
       <li @click="emit('settings')"><span class="mi"><FluentIcon name="settings" :size="20" />设置</span></li>
     </ul>
   </div>
@@ -66,6 +72,7 @@ import { subLinkIcon } from '../data/subLinkIcons'
 import { useUnreadBadges } from '../composables/useUnreadBadges'
 import { useOpenTabs } from '../composables/useOpenTabs'
 import { useListSort } from '../composables/useListSort'
+import { useWallpaperMenu } from '../composables/useWallpaperMenu'
 import { useSettingsStore } from '../stores/settings'
 import { openTabsOf, type OpenTab } from '../utils/openTabMatch'
 import { closeTab } from '../utils/suggest/browser'
@@ -113,6 +120,13 @@ const sort = useListSort({
   onSort: (from, to) => props.shortcut && emit('sortLink', props.shortcut, subLinks.value[from], to),
   onLeave: (event, index) => emit('dragLink', event, subLinks.value[index]),
 })
+
+// 先收起菜单再动手
+const { canChange, canFavorite, isFavorite, changeWallpaper, favoriteWallpaper } = useWallpaperMenu()
+const onWallpaper = (act: () => unknown) => {
+  emit('close')
+  void act()
+}
 
 const isSearchable = computed(() => !!props.shortcut && !!siteSearchOf(props.shortcut))
 

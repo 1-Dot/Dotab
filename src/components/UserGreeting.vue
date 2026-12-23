@@ -5,14 +5,19 @@
       <img :src="imageUrl(settingsStore.avatarUrl)" alt="" class="avatar-img" draggable="false" />
       <span class="avatar-badge" aria-hidden="true"><FluentIcon name="settings" :size="16" /></span>
     </button>
-    <h1>{{ greeting }}<span v-if="showDot" class="greeting-dot" aria-hidden="true"></span></h1>
+    <!-- 271 双击原地改。改的是存着的那句，占位符照原样显示 -->
+    <h1 :class="{ 'is-editing': editing }" @dblclick="editing = true">
+      <span class="greeting-text">{{ greeting }}<span v-if="showDot" class="greeting-dot" aria-hidden="true"></span></span>
+      <InlineEdit v-if="editing" class="greeting-edit" :value="settingsStore.greetingMessage" label="欢迎消息" @done="onEdited" />
+    </h1>
   </div>
 </template>
 
 <script setup lang="ts">
 import FluentIcon from './FluentIcon.vue'
+import InlineEdit from './InlineEdit.vue'
 import { computed, onMounted, onUnmounted, ref } from 'vue'
-import { useSettingsStore } from '../stores/settings'
+import { DEFAULT_GREETING, useSettingsStore } from '../stores/settings'
 import { useUiStore } from '../stores/ui'
 import { imageUrl } from '../utils/imageStore'
 import { nextPeriodChange, renderGreeting } from '../utils/greeting'
@@ -47,6 +52,13 @@ onUnmounted(() => {
 })
 
 const greeting = computed(() => renderGreeting(settingsStore.greetingMessage, now.value))
+
+// 清空了就回到默认的那句，和在设置里清空一样
+const editing = ref(false)
+const onEdited = (text: string | null) => {
+  editing.value = false
+  if (text !== null) void settingsStore.updateGreetingMessage(text || DEFAULT_GREETING)
+}
 
 // 问候语末尾的强调色小点，就是 Dotab 的“点”。本身以标点或表情结尾时不加
 const showDot = computed(() => {
@@ -161,6 +173,32 @@ const showDot = computed(() => {
     font-weight: 800; // 设计稿字重
     color: var(--text-primary-color); // Reverted to CSS variable
     margin: 0;
+
+    // 原来的文字还占着位置，输入框盖在上面，搜索框和图标不跟着动。
+    // 底色和快捷方式悬停时一样，往外放一圈，字还在原来的地方
+    &.is-editing {
+      position: relative;
+      flex: 1;
+      min-width: 0;
+
+      .greeting-text {
+        visibility: hidden;
+      }
+    }
+  }
+
+  .greeting-edit {
+    position: absolute;
+    left: -12px;
+    top: 2px;
+    field-sizing: content;
+    min-width: 160px;
+    max-width: calc(100% + 12px);
+    height: 1lh;
+    padding: 0 12px;
+    border-radius: 18px;
+    corner-shape: superellipse(1.5);
+    background-color: var(--shortcut-item-hover-bg-color);
   }
 
   // 小一号、稍透明的强调色点，不做动画
