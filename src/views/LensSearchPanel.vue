@@ -68,6 +68,7 @@
 import FluentIcon from '../components/FluentIcon.vue'
 import { ref, onMounted, onUnmounted } from 'vue'
 import { useUiStore } from '../stores/ui'
+import { openPage } from '../open/openPage'
 
 const GOOGLE_LENS_UPLOAD_URL = 'https://lens.google.com/uploadbyurl?url='
 const GOOGLE_LENS_SEARCH_URL = 'https://lens.google.com/v3/upload'
@@ -212,7 +213,7 @@ const submit = () => {
 const searchByUrl = () => {
     const url = imageUrl.value.trim()
     if (!url) return
-    window.location.href = GOOGLE_LENS_UPLOAD_URL + encodeURIComponent(url)
+    openPage({ url: GOOGLE_LENS_UPLOAD_URL + encodeURIComponent(url) })
 }
 
 const performLensSearch = () => {

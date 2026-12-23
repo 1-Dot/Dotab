@@ -33,13 +33,12 @@ import { computed, ref, watch } from 'vue'
 import type { Shortcut } from '../stores/shortcuts'
 import { useUiStore } from '../stores/ui'
 import { useSettingsStore } from '../stores/settings'
-import { playOpenAnimation } from '../utils/openAnimation'
-import { rememberForReturn } from '../utils/openReturn'
+import { openApart, openPage } from '../open/openPage'
+import { tileSpot } from '../open/spot'
 import FluentIcon from './FluentIcon.vue'
 import InlineEdit from './InlineEdit.vue'
 import { useOpenTabs } from '../composables/useOpenTabs'
 import { MAX_TAB_SEGMENTS, openTabsOf, tabSegmentWidth } from '../utils/openTabMatch'
-import { switchToTab } from '../utils/suggest/browser'
 import type { ModifierHint } from '../composables/useModifierHint'
 import type { DropHint } from '../composables/useShortcutReorder'
 import { chromeFavicon, googleFavicon, isDefaultChromeFavicon } from '../utils/favicon'
@@ -69,7 +68,6 @@ const { openTabs, ownWindowId } = useOpenTabs()
 const siteTabs = computed(() =>
   settingsStore.switchToOpenTab ? openTabsOf(props.shortcut.url, openTabs.value, ownWindowId.value) : [],
 )
-const openTab = computed(() => siteTabs.value[0] ?? null)
 
 // B站、YouTube、GitHub 的未读数（设置 → 外观里打开）
 const { badgeFor } = useUnreadBadges()
@@ -84,8 +82,9 @@ const openMessages = (event: MouseEvent) => {
   event.preventDefault()
   event.stopPropagation()
   // 中键或按着 Ctrl/⌘ 时在新标签页打开，和普通链接一样
-  if (event.button === 1 || event.ctrlKey || event.metaKey) window.open(target.url, '_blank')
-  else window.location.href = target.url
+  if (event.button === 1 || event.ctrlKey || event.metaKey) return openApart(target.url)
+  const from = tileSpot((event.currentTarget as HTMLElement).closest('.shortcut-item-wrapper'))
+  openPage({ url: target.url, from, home: props.shortcut.id, switchTo: 'page' })
 }
 
 const BADGES: Record<ModifierHint, { icon: string; label: string }> = {
@@ -109,41 +108,17 @@ const handleMouseDown = () => {
 const handleClick = (event: MouseEvent) => {
   uiStore.setActiveShortcut(props.shortcut.id)
   if (event.defaultPrevented || event.button !== 0) return
-  const plain = !event.ctrlKey && !event.metaKey && !event.shiftKey && !event.altKey
-  // Alt 点击：浏览器默认会下载链接，这里改成在当前页打开（已开着也不切过去）
-  if (event.altKey && !event.ctrlKey && !event.metaKey && !event.shiftKey) {
-    event.preventDefault()
-    window.location.href = props.shortcut.url
-    return
-  }
-  const tab = openTab.value
-  if (plain && tab) {
-    event.preventDefault()
-    const url = props.shortcut.url
-    void switchToTab({ url: tab.url, title: '', tabId: tab.id, windowId: tab.windowId }).then((ok) => {
-      // 标签页刚好关了：照常在这里打开
-      if (!ok) window.location.href = url
-      else uiStore.setActiveShortcut(null)
-    })
-    return
-  }
-  // 实验功能：打开动画。关闭时、按着修饰键或不是普通点击时，保持原来的打开方式
-  if (
-    settingsStore.openAnimation !== 'off' &&
-    !event.defaultPrevented &&
-    event.button === 0 &&
-    !event.ctrlKey && !event.metaKey && !event.shiftKey && !event.altKey &&
-    event.currentTarget instanceof HTMLElement
-  ) {
-    const url = props.shortcut.url
-    const link = event.currentTarget
-    if (playOpenAnimation(settingsStore.openAnimation, link, () => { window.location.href = url })) {
-      event.preventDefault()
-      // 243 记下是从哪个图标打开的，后退回来时页面收回到它
-      const icon = link.querySelector<HTMLElement>('.shortcut-icon-container')
-      if (icon) rememberForReturn(settingsStore.openAnimation, props.shortcut.id, icon)
-    }
-  }
+  // 按着 Ctrl、Shift 的在别处打开，交给浏览器
+  if (event.ctrlKey || event.metaKey || event.shiftKey) return
+  event.preventDefault()
+  openPage({
+    url: props.shortcut.url,
+    from: tileSpot(event.currentTarget as HTMLElement),
+    home: props.shortcut.id,
+    // Alt 点击：一定在当前页打开，已开着也不切过去（浏览器默认是下载链接）
+    switchTo: event.altKey ? undefined : 'site',
+    onSwitched: () => uiStore.setActiveShortcut(null),
+  })
 }
 
 // 图标依次试：自己设的图标、Google 的图标服务、Chrome 缓存的图标，都拿不到就显示首字母

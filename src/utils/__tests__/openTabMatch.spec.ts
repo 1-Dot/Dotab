@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { MAX_TAB_SEGMENTS, openTabsOf, pickOpenTab, tabMatchesShortcut, tabSegmentWidth } from '../openTabMatch'
+import { MAX_TAB_SEGMENTS, isSamePage, openTabOfPage, openTabsOf, pickOpenTab, tabMatchesShortcut, tabSegmentWidth } from '../openTabMatch'
 
 describe('tabMatchesShortcut', () => {
   it('matches any page of a site when the shortcut is the home page', () => {
@@ -59,5 +59,37 @@ describe('tabSegmentWidth', () => {
     expect([1, 2, 3, 4, 5].map(total)).toEqual([8, 14, 16, 22, 28])
     expect(total(12)).toBe(28)
     for (const n of [1, 2, 3, 4, 5]) expect(total(n) % 2).toBe(0)
+  })
+})
+
+describe('267 正好是那一页', () => {
+  const page = 'https://github.com/notifications'
+  it('结尾的 /、www.、http 和 https、页内位置、跟踪参数、参数先后都不算', () => {
+    for (const same of [page + '/', 'http://www.github.com/notifications', page + '#top', page + '?utm_source=x']) {
+      expect(isSamePage(page, same), same).toBe(true)
+    }
+    expect(isSamePage('https://a.com/?b=1&a=2', 'https://a.com?a=2&b=1')).toBe(true)
+  })
+
+  it('路径、参数、端口、单页应用的路由不一样就不是', () => {
+    for (const other of ['https://github.com/', page + '/beta', page + '?query=is:unread', 'https://gist.github.com/notifications']) {
+      expect(isSamePage(page, other), other).toBe(false)
+    }
+    expect(isSamePage('http://localhost:5173/', 'http://localhost:3000/')).toBe(false)
+    expect(isSamePage('https://message.bilibili.com/#/reply', 'https://message.bilibili.com/#/at')).toBe(false)
+    expect(isSamePage('https://message.bilibili.com/#/reply', 'https://message.bilibili.com/#/reply/')).toBe(true)
+    expect(isSamePage('chrome://settings', 'chrome://settings')).toBe(false)
+  })
+
+  it('开着好几个时，同一个窗口里的优先，再挑最近看过的', () => {
+    const tabs = [
+      { id: 1, windowId: 2, url: page, lastAccessed: 300 },
+      { id: 2, windowId: 1, url: page, lastAccessed: 100 },
+      { id: 3, windowId: 1, url: page, lastAccessed: 200 },
+      { id: 4, windowId: 1, url: 'https://github.com/', lastAccessed: 999 },
+    ]
+    expect(openTabOfPage(page, tabs, 1)?.id).toBe(3)
+    expect(openTabOfPage(page, tabs, 2)?.id).toBe(1)
+    expect(openTabOfPage('https://github.com/issues', tabs, 1)).toBeNull()
   })
 })

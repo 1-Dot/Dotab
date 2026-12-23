@@ -1,5 +1,6 @@
 /// <reference lib="dom" />
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { tileSpot } from '../../open/spot'
 import { playOpenAnimation } from '../openAnimation'
 
 // jsdom 没有 Element.animate，用一个只记录参数的假实现
@@ -35,7 +36,7 @@ describe('playOpenAnimation', () => {
 
   it('不复制按下状态的蓝色描边', () => {
     const link = setup()
-    expect(playOpenAnimation('grow', link, () => {})).toBe(true)
+    expect(playOpenAnimation('grow', tileSpot(link)!, () => {})).toBe(true)
     const fly = document.querySelector<HTMLElement>('.dotab-open-fly.shortcut-icon-container')!
     expect(fly.style.border).not.toContain('rgb(0, 120, 212)')
     expect(fly.style.border).toContain('0.5px')
@@ -52,7 +53,7 @@ describe('playOpenAnimation', () => {
   it('展开模式等窗口快铺满才跳转，而且只跳一次', () => {
     const link = setup()
     const navigate = vi.fn()
-    playOpenAnimation('grow', link, navigate)
+    playOpenAnimation('grow', tileSpot(link)!, navigate)
     vi.advanceTimersByTime(250)
     expect(navigate).not.toHaveBeenCalled()
     vi.advanceTimersByTime(60)
@@ -64,7 +65,7 @@ describe('playOpenAnimation', () => {
   it('淡出模式动画开始时就跳转，而且只跳一次', () => {
     const link = setup()
     const navigate = vi.fn()
-    playOpenAnimation('fade', link, navigate)
+    playOpenAnimation('fade', tileSpot(link)!, navigate)
     expect(navigate).not.toHaveBeenCalled()
     vi.advanceTimersByTime(60)
     expect(navigate).toHaveBeenCalledTimes(1)
@@ -74,7 +75,7 @@ describe('playOpenAnimation', () => {
 
   it('没离开这一页时，用户一动就把底板清掉', () => {
     const link = setup()
-    playOpenAnimation('grow', link, () => {})
+    playOpenAnimation('grow', tileSpot(link)!, () => {})
     vi.advanceTimersByTime(500)
     expect(document.querySelector('.dotab-open-fly')).not.toBeNull()
     window.dispatchEvent(new Event('pointerdown'))

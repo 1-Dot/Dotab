@@ -75,6 +75,9 @@ const OTHER_SCHEME = /^(mailto|tel|sms|magnet|ftp):/i
 // 单个词的主机名：字母数字和连字符，不能全是数字
 const SINGLE_LABEL = /^(?!\d+$)[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/i
 
+// 浏览器自己的地址（chrome://、about:、file:// 这类），网页里跳不过去，要用标签页接口
+export const isBrowserUrl = (url: string): boolean => BROWSER_SCHEME.test(url)
+
 // http/https 以外的地址只能用标签页接口打开
 export const isWebUrl = (url: string): boolean => /^(https?|mailto|tel|sms|magnet):/i.test(url)
 

@@ -35,6 +35,8 @@ import {
 } from '../search/boxState'
 import { keyCommand, submitCommand, type BoxView, type Command, type KeyPress, type SiteTag } from '../search/boxKeys'
 import type { SmartAction } from '../search/smartHint'
+import { openPage, type OpenRequest } from '../open/openPage'
+import { gridSpot, type Spot } from '../open/spot'
 import { useSettingsStore } from '../stores/settings'
 import { useShortcutsStore } from '../stores/shortcuts'
 import { useToastStore } from '../stores/toast'
@@ -44,9 +46,9 @@ import { findCompletion } from '../utils/completion'
 import { findCodec, parseJsonInput } from '../utils/devTools'
 import { findDirectJump } from '../utils/directJump'
 import { searchWeb } from '../utils/search'
-import { deleteHistoryUrl, openInNewTab, openInThisTab, openSearchTabs, switchToTab } from '../utils/suggest/browser'
+import { deleteHistoryUrl, openInNewTab, openSearchTabs } from '../utils/suggest/browser'
 import type { SuggestionRow, UrlRow } from '../utils/suggest/rank'
-import { isWebUrl, resolveInput } from '../utils/url'
+import { resolveInput } from '../utils/url'
 import { useSmartHint } from './useSmartHint'
 import { useSuggestions } from './useSuggestions'
 
@@ -62,11 +64,13 @@ export interface SearchBoxOptions {
   port: InputPort
   clip: { link: Ref<string | null>; dismiss(): void } // 刚复制的链接
   focusGrid(): void // 把焦点交给快捷方式
+  // 点的（或选中的）那一块在页面上哪里，页面从那里展开；没画出来时是 null
+  spots?: { row(index: number): Spot | null; clip(): Spot | null }
 }
 
 const rowText = (row: SuggestionRow) => (row.kind === 'search' ? row.text : row.kind === 'jump' ? row.target : row.url)
 
-export function useSearchBox({ port, clip, focusGrid }: SearchBoxOptions) {
+export function useSearchBox({ port, clip, focusGrid, spots }: SearchBoxOptions) {
   const ui = useUiStore()
   const shortcuts = useShortcutsStore()
   const toast = useToastStore()
@@ -249,60 +253,59 @@ export function useSearchBox({ port, clip, focusGrid }: SearchBoxOptions) {
   // --- 打开和搜索 ---
   const clean = (url: string) => (settings.suggest.stripTracking ? stripTracking(url) : url)
   const clear = () => apply(setText(current(), ''))
-  const leave = (url: string) => {
+  // 在这个标签页打开，框里的字和标签清掉。直接回车打开网址或搜索时没有 from，直接跳
+  const leave = (request: OpenRequest) => {
+    openPage(request)
     clear()
     ui.clearSiteSearch()
-    window.location.href = url
   }
 
-  // chrome://、about:、file:// 这类网页里跳不过去，改用标签页接口
   const go = (raw: string, newTab: boolean) => {
     const url = clean(raw)
-    if (newTab) return openInNewTab(url, true)
-    if (isWebUrl(url)) return leave(url)
-    clear()
-    void openInThisTab(url).then((ok) => {
-      if (!ok) toast.show('这个地址只能在地址栏里打开')
-    })
+    if (newTab) openInNewTab(url, true)
+    else leave({ url })
   }
 
   // 在标签的站里搜：几个标签就各开一个标签页
-  const searchSites = (query: string, newTab: boolean, foreground: boolean) => {
+  const searchSites = (query: string, newTab: boolean, foreground: boolean, from?: Spot | null) => {
     const urls = sites.value.map((site) => fillTemplate(site.urlTemplate, query))
-    if (urls.length === 1) return newTab ? openInNewTab(urls[0], foreground) : leave(urls[0])
-    if (!newTab) {
-      clear()
-      ui.clearSiteSearch()
-    }
-    void openSearchTabs(urls, { inPlace: !newTab, foreground })
+    if (newTab) return urls.length === 1 ? openInNewTab(urls[0], foreground) : void openSearchTabs(urls, { inPlace: false, foreground })
+    leave({ url: urls[0], from, ...(urls.length > 1 && { leave: () => void openSearchTabs(urls, { inPlace: true }) }) })
   }
 
-  const web = (query: string, newTab: boolean) => {
-    if (!newTab) clear()
-    searchWeb(query, newTab)
+  const web = (query: string, newTab: boolean, from?: Spot | null) => {
+    if (newTab) return searchWeb(query, true)
+    openPage({ url: '', from, leave: () => searchWeb(query) })
+    clear()
   }
 
   const openRow = (row: SuggestionRow, newTab: boolean, foreground = false) => {
-    if (row.kind === 'search') return inSite.value ? searchSites(row.text, newTab, foreground) : web(row.text, newTab)
+    // 直接回车的编号直达没有选中哪一行（key 是空的），也就没有 from
+    const from = newTab ? null : spots?.row(rows.value.findIndex((r) => r.key === row.key))
+    if (row.kind === 'search') {
+      return inSite.value ? searchSites(row.text, newTab, foreground, from) : web(row.text, newTab, from)
+    }
     // 记下这次打的字选了这个网页
     suggestions.remember(typed.value, row.url, row.kind === 'url' ? row.title : '')
     if (newTab) return openInNewTab(clean(row.url), foreground)
     if (row.kind === 'url' && row.source === 'tab' && row.tabId !== undefined && row.windowId !== undefined) {
-      void switchToTab({ url: row.url, title: row.title, tabId: row.tabId, windowId: row.windowId }).then((ok) => {
-        if (ok) clear()
-        else window.location.href = row.url
-      })
-      return
+      return openPage({ url: row.url, from, switchTo: { id: row.tabId, windowId: row.windowId }, onSwitched: clear })
     }
-    leave(clean(row.url))
+    leave({ url: clean(row.url), from })
+  }
+
+  // 补全到的快捷方式：和点它的图标一样，也从图标展开
+  const openShortcut = ({ id, url }: { id: string; url: string }) => {
+    ui.setActiveShortcut(id)
+    leave({ url, from: gridSpot(id), home: id, switchTo: 'site', onSwitched: () => ui.setActiveShortcut(null) })
   }
 
   const openClip = (newTab = false) => {
     const href = clip.link.value
     if (!href) return
-    clip.dismiss()
     if (newTab) openInNewTab(clean(href), true)
-    else window.location.href = clean(href)
+    else openPage({ url: clean(href), from: spots?.clip() })
+    clip.dismiss()
   }
 
   // 从浏览记录里删掉这一条
@@ -395,9 +398,7 @@ export function useSearchBox({ port, clip, focusGrid }: SearchBoxOptions) {
       case 'row':
         return openRow(c.row, c.newTab, c.foreground)
       case 'shortcut':
-        if (c.newTab) return openInNewTab(c.shortcut.url, true)
-        ui.setActiveShortcut(c.shortcut.id)
-        return leave(c.shortcut.url)
+        return c.newTab ? openInNewTab(c.shortcut.url, true) : openShortcut(c.shortcut)
       case 'clip':
         return openClip(c.newTab)
       case 'sites':

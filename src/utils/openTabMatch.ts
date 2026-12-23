@@ -4,6 +4,9 @@
 // - 主机名相同（不计 www.），http 和 https 都算
 // - 快捷方式只是网站首页（路径为空或 /）时，这个网站的任何页面都算开着
 // - 快捷方式带路径（比如 github.com/1-Dot/Dotab）时，只有这个路径和它下面的页面才算
+// - 子页面、稍后读这种指着某一页的，得正好是那一页（见 isSamePage）
+import { stripTracking } from './cleanUrl'
+
 export interface OpenTab {
   id: number
   windowId: number
@@ -33,15 +36,38 @@ export function tabMatchesShortcut(shortcutUrl: string, tabUrl: string): boolean
   return tabPath === path || tabPath.startsWith(path + '/')
 }
 
-// 250 这个网站开着的所有标签页。同一个窗口里的排前面，再按最近看过的排
+// 同一个窗口里的排前面，再按最近看过的排
+const nearestFirst = (ownWindowId: number | null) => (a: OpenTab, b: OpenTab) => {
+  const wa = a.windowId === ownWindowId ? 1 : 0
+  const wb = b.windowId === ownWindowId ? 1 : 0
+  return wb - wa || b.lastAccessed - a.lastAccessed
+}
+
+// 250 这个网站开着的所有标签页
 export function openTabsOf(shortcutUrl: string, tabs: readonly OpenTab[], ownWindowId: number | null): OpenTab[] {
-  return tabs
-    .filter((tab) => tabMatchesShortcut(shortcutUrl, tab.url))
-    .sort((a, b) => {
-      const wa = a.windowId === ownWindowId ? 1 : 0
-      const wb = b.windowId === ownWindowId ? 1 : 0
-      return wb - wa || b.lastAccessed - a.lastAccessed
-    })
+  return tabs.filter((tab) => tabMatchesShortcut(shortcutUrl, tab.url)).sort(nearestFirst(ownWindowId))
+}
+
+// 267 是不是同一页：主机（不计 www.）、端口、路径、参数都一样，跟踪参数、参数的先后、结尾的 / 不算。
+// # 后面是页内的位置时不算，是单页应用的路由（#/reply、#!/x）时算
+const pageKey = (url: string): string | null => {
+  const u = parse(stripTracking(url))
+  if (!u) return null
+  const params = [...u.searchParams].map(([name, value]) => JSON.stringify([name, value])).sort()
+  const route = /^#!?\//.test(u.hash) ? u.hash.replace(/\/+$/, '') : ''
+  return [host(u.hostname), u.port, u.pathname.replace(/\/+$/, ''), params.join('&'), route].join('\n')
+}
+
+export function isSamePage(a: string, b: string): boolean {
+  const key = pageKey(a)
+  return key !== null && key === pageKey(b)
+}
+
+// 正开着这一页的标签页，最该切过去的那个
+export function openTabOfPage(url: string, tabs: readonly OpenTab[], ownWindowId: number | null): OpenTab | null {
+  const key = pageKey(url)
+  if (key === null) return null
+  return tabs.filter((tab) => pageKey(tab.url) === key).sort(nearestFirst(ownWindowId))[0] ?? null
 }
 
 // 直接点图标时切到哪一个：排在最前的那个

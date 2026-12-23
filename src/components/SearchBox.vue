@@ -99,6 +99,7 @@ import { ref, watch, nextTick, computed, onMounted, onUnmounted, defineAsyncComp
 import { useUiStore } from '../stores/ui'
 import { useSettingsStore } from '../stores/settings'
 import { shortLink } from '../utils/linkText'
+import { boxSpot } from '../open/spot'
 import { useClipboardLink } from '../composables/useClipboardLink'
 import { useSearchBox } from '../composables/useSearchBox'
 import { useHintFit } from '../composables/useHintFit'
@@ -142,6 +143,10 @@ const box = useSearchBox({
   },
   clip,
   focusGrid: () => emit('focus-grid'),
+  spots: {
+    row: (index) => boxSpot(document.getElementById(`${LIST_ID}-${index}`), { glyph: '.row-icon > *' }),
+    clip: () => boxSpot(wrapperRef.value?.querySelector('.clip-open'), { glyph: '.fluent-icon' }),
+  },
 })
 const {
   state, text, typed, focused, ghost, completion, keywordHint, extraSiteHint, tabsHint, opensHint, hintVisible, smart, qrTarget,

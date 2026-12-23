@@ -1,15 +1,19 @@
 import type { OpenAnimation } from '../stores/settings'
+import type { BoxSpot, Spot } from '../open/spot'
 
-// 实验功能：点快捷方式时播一段短动画，跳转在动画开始时就发出。
+// 实验功能：打开网页时从点的地方播一段短动画，跳转在动画开始时就发出。
 // 浏览器在新网页拿到内容之前会一直显示当前页面、继续播动画，所以加载和动画是同时进行的，
 // 网站很快时新网页会在动画中途直接出来。
 // fade：图标原地放大并淡出，页面内容同时轻轻淡掉。
 // grow：图标的底板长成整个窗口，像手机桌面点开 App。
+// 从哪里展开见 open/spot.ts；要打开网页请用 open/openPage.ts，它会决定播不播、跳去哪。
 
 const EASE = 'cubic-bezier(.2,.8,.2,1)'
 export const FLY_CLASS = 'dotab-open-fly'
 
 let leftoverGuard: (() => void) | null = null
+// 还没发出去的那次跳转
+let dropNavigation: (() => void) | null = null
 
 export const cleanup = () => {
   leftoverGuard?.()
@@ -22,6 +26,15 @@ export const cleanup = () => {
   document.getAnimations().forEach((a) => {
     if ((a as Animation & { id: string }).id === 'dotab-open') a.cancel()
   })
+}
+
+/** 窗口正盖着页面（在长大，或者长好了等网站回应） */
+export const isOpening = () => leftoverGuard !== null
+
+/** 又要打开别的了：上一次还没来得及跳的不跳了 */
+export const cancelOpening = () => {
+  dropNavigation?.()
+  if (isOpening()) cleanup()
 }
 
 // 按返回键时浏览器可能直接恢复离开前的页面，这时把动画留下的东西清掉
@@ -58,11 +71,18 @@ const isDark = (color: string) => {
   return 0.2126 * r + 0.7152 * g + 0.0722 * b < 128
 }
 
-const growLikeLauncher = (
-  fly: HTMLElement,
-  rect: DOMRect,
-  computed: { backgroundColor: string; borderRadius: string; borderColor: string; boxShadow: string },
-) => {
+// 铺在页面上、准备动起来的窗口
+interface Stage {
+  fly: HTMLElement
+  rect: Pick<DOMRect, 'left' | 'top' | 'width' | 'height'>
+  computed: { borderRadius: string; borderColor: string; boxShadow: string }
+  // 里面的图标从哪到哪
+  glyph: { from: string; to: string }
+  // 原来没有底板（菜单、推荐里的一行）：描边和阴影在刚离开原位时才出来
+  lifts: boolean
+}
+
+const growLikeLauncher = ({ fly, rect, computed, glyph, lifts }: Stage) => {
   const W = window.innerWidth
   const H = window.innerHeight
   const radius = parseFloat(computed.borderRadius) || 0
@@ -106,20 +126,18 @@ const growLikeLauncher = (
     }),
   )
   // 描边和阴影：窗口长大的过程中一直在，最后 40% 才淡掉；底色保持图标底板的颜色
+  const edge = { borderColor: computed.borderColor, boxShadow: computed.boxShadow }
+  const noEdge = { borderColor: 'transparent', boxShadow: 'none' }
   tag(
     fly.animate(
-      [
-        { borderColor: computed.borderColor, boxShadow: computed.boxShadow },
-        { borderColor: computed.borderColor, boxShadow: computed.boxShadow, offset: 0.6 },
-        { borderColor: 'transparent', boxShadow: 'none' },
-      ],
+      [...(lifts ? [noEdge, { ...edge, offset: 0.12 }] : [edge]), { ...edge, offset: 0.6 }, noEdge],
       { duration: GROW_DURATION, easing: 'linear', fill: 'forwards' },
     ),
   )
   // 图标：留在正中，跟着窗口放大到 2.4 倍，不淡出，像启动画面
   ;(Array.from(fly.children) as HTMLElement[]).forEach((el) =>
     tag(
-      el.animate([{ transform: 'scale(1)' }, { transform: 'scale(2.4)' }], {
+      el.animate([{ transform: glyph.from }, { transform: glyph.to }], {
         duration: GROW_DURATION,
         easing: EMPHASIZED,
         fill: 'forwards',
@@ -147,34 +165,36 @@ const growLikeLauncher = (
 // 用户一动鼠标、键盘或滚轮就说明还在这一页，把它清掉；10 秒后也清掉。
 const guardLeftovers = () => {
   const events = ['pointerdown', 'keydown', 'wheel'] as const
-  const clear = () => cleanup()
-  const timer = window.setTimeout(clear, 10000)
-  events.forEach((type) => window.addEventListener(type, clear, { capture: true, once: true }))
+  // 用键盘打开时键还按着，自动重复的不算
+  const clear = (event?: Event) => {
+    if (!(event as KeyboardEvent | undefined)?.repeat) cleanup()
+  }
+  const timer = window.setTimeout(() => clear(), 10000)
+  events.forEach((type) => window.addEventListener(type, clear, { capture: true }))
   leftoverGuard = () => {
     window.clearTimeout(timer)
     events.forEach((type) => window.removeEventListener(type, clear, { capture: true }))
   }
 }
 
-/**
- * 播放打开动画，并在动画开始时调用 navigate（只调用一次）。返回 false 表示没有播（交给原来的方式打开）。
- * navigate 只应该是当前页里的跳转；在新标签页打开或切到已开着的标签页时不要用这个动画。
- */
-export const playOpenAnimation = (
-  mode: OpenAnimation,
-  link: HTMLElement,
-  navigate: () => void,
-): boolean => {
-  if (mode === 'off') return false
-  if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return false
-  const icon = link.querySelector<HTMLElement>('.shortcut-icon-container')
-  if (!icon || typeof icon.animate !== 'function') return false
+// 窗口脱离页面、铺在最上层，图标居中
+const PLATE = {
+  position: 'fixed',
+  margin: '0',
+  zIndex: '3000',
+  pointerEvents: 'none',
+  display: 'flex',
+  alignItems: 'center',
+  justifyContent: 'center',
+  overflow: 'hidden',
+  transition: 'none',
+}
 
-  cleanup()
+// 从图标展开：复制图标当前的样子，放到最上层，脱离网格单独动
+const stageTile = (icon: HTMLElement): Stage => {
   const rect = icon.getBoundingClientRect()
   const fly = icon.cloneNode(true) as HTMLElement
   fly.classList.add(FLY_CLASS)
-  // 复制图标当前的样子，放到最上层，脱离网格单独动
   // 点下去的那一刻图标带着按下状态的蓝色描边（:active 和 persist-active），不能照抄。
   // 复制件挂在 body 上，不在快捷方式里面，样式表给它的就是图标平时的样子，从它身上读描边和底色。
   document.body.append(fly)
@@ -189,38 +209,104 @@ export const playOpenAnimation = (
     cornerShape: resting.getPropertyValue('corner-shape'),
   }
   Object.assign(fly.style, {
-    position: 'fixed',
+    ...PLATE,
     left: `${rect.left}px`,
     top: `${rect.top}px`,
     width: `${rect.width}px`,
     height: `${rect.height}px`,
-    margin: '0',
-    zIndex: '3000',
-    pointerEvents: 'none',
     background: computed.backgroundColor,
     border: computed.border,
     borderRadius: computed.borderRadius,
     boxShadow: computed.boxShadow,
-    display: 'flex',
-    alignItems: 'center',
-    justifyContent: 'center',
-    overflow: 'hidden',
-    transition: 'none',
   })
   fly.style.setProperty('corner-shape', computed.cornerShape || 'superellipse(1.5)')
   icon.style.visibility = 'hidden'
   icon.dataset.openHidden = '1'
+  return { fly, rect, computed, glyph: { from: 'scale(1)', to: 'scale(2.4)' }, lifts: false }
+}
+
+// 快捷方式图标放大到 2.4 倍时多大（35.7px 的图标），小图标也走到这么大
+const SPLASH_SIZE = 35.7 * 2.4
+
+// 从别的一块展开：照那一块的位置和圆角铺一块图标底板颜色的窗口，小图标从原位走到正中。
+// 窗口从头到尾都盖得住原来那一块，所以原来的不用藏。
+const stageBox = ({ box, radius, glyph }: BoxSpot): Stage => {
+  const fly = document.createElement('div')
+  fly.className = FLY_CLASS
+  Object.assign(fly.style, {
+    ...PLATE,
+    boxSizing: 'border-box',
+    left: `${box.left}px`,
+    top: `${box.top}px`,
+    width: `${box.width}px`,
+    height: `${box.height}px`,
+    background: 'var(--shortcut-icon-bg-color)',
+    border: '0.5px solid var(--search-border-color)',
+    borderRadius: radius,
+    boxShadow: 'var(--shadow-raised)',
+  })
+  fly.style.setProperty('corner-shape', 'superellipse(1.5)')
+  let from = 'none'
+  let to = 'none'
+  if (glyph) {
+    fly.append(glyph.el)
+    const dx = glyph.box.left + glyph.box.width / 2 - (box.left + box.width / 2)
+    const dy = glyph.box.top + glyph.box.height / 2 - (box.top + box.height / 2)
+    const size = Math.max(glyph.box.width, glyph.box.height)
+    from = `translate(${dx}px, ${dy}px) scale(1)`
+    to = `translate(0px, 0px) scale(${Math.min(SPLASH_SIZE, glyph.limit) / size})`
+  }
+  document.body.append(fly)
+  const { borderColor, boxShadow } = getComputedStyle(fly)
+  return { fly, rect: box, computed: { borderRadius: radius, borderColor, boxShadow }, glyph: { from, to }, lifts: true }
+}
+
+// 淡出模式没有窗口，只有图标自己：从别的一块打开时，动的是那一块里的小图标
+const stageGlyph = ({ glyph }: BoxSpot): HTMLElement | null => {
+  if (!glyph) return null
+  const fly = document.createElement('div')
+  fly.className = FLY_CLASS
+  Object.assign(fly.style, {
+    ...PLATE,
+    left: `${glyph.box.left}px`,
+    top: `${glyph.box.top}px`,
+    width: `${glyph.box.width}px`,
+    height: `${glyph.box.height}px`,
+  })
+  fly.append(glyph.el)
+  document.body.append(fly)
+  return fly
+}
+
+/**
+ * 从 spot 播放打开动画，并在动画开始时调用 navigate（只调用一次）。返回 false 表示没有播（直接打开）。
+ * navigate 只应该是当前页里的跳转；在新标签页打开或切到已开着的标签页时不要用这个动画。
+ */
+export const playOpenAnimation = (
+  mode: OpenAnimation,
+  spot: Spot,
+  navigate: () => void,
+): boolean => {
+  if (mode === 'off') return false
+  if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return false
+  if (typeof document.body.animate !== 'function') return false
+
+  dropNavigation?.()
+  cleanup()
 
   if (mode === 'fade') {
-    tag(
-      fly.animate(
-        [
-          { transform: 'scale(1)', opacity: 1 },
-          { transform: 'scale(2.4)', opacity: 0 },
-        ],
-        { duration: 240, easing: EASE, fill: 'forwards' },
-      ),
-    )
+    const fly = spot.kind === 'tile' ? stageTile(spot.icon).fly : stageGlyph(spot)
+    if (fly) {
+      tag(
+        fly.animate(
+          [
+            { transform: 'scale(1)', opacity: 1 },
+            { transform: 'scale(2.4)', opacity: 0 },
+          ],
+          { duration: 240, easing: EASE, fill: 'forwards' },
+        ),
+      )
+    }
     const content = document.querySelector<HTMLElement>('.content-container')
     content?.animate(
       [
@@ -230,7 +316,7 @@ export const playOpenAnimation = (
       { duration: 240, easing: EASE, fill: 'forwards', id: 'dotab-open' },
     )
   } else {
-    growLikeLauncher(fly, rect, computed)
+    growLikeLauncher(spot.kind === 'tile' ? stageTile(spot.icon) : stageBox(spot))
   }
   guardLeftovers()
 
@@ -241,7 +327,12 @@ export const playOpenAnimation = (
   const go = () => {
     if (navigated) return
     navigated = true
+    dropNavigation = null
     navigate()
+  }
+  dropNavigation = () => {
+    navigated = true
+    dropNavigation = null
   }
   if (mode === 'fade') {
     requestAnimationFrame(() => requestAnimationFrame(go))

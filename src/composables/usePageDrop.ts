@@ -1,5 +1,7 @@
 import { onMounted, onUnmounted, ref } from 'vue'
 import type { Shortcut } from '../model/shortcuts'
+import { openPage } from '../open/openPage'
+import { boxSpot } from '../open/spot'
 import { useShortcutsStore } from '../stores/shortcuts'
 import { useToastStore } from '../stores/toast'
 import { useUiStore } from '../stores/ui'
@@ -44,9 +46,7 @@ export function usePageDrop({ isModalOpen, isTextField, cleanLink }: PageDropOpt
       const shown = link.host + (link.pathname === '/' ? '' : link.pathname) + link.search
       toastStore.show(`二维码：${link.protocol === 'http:' ? 'http://' : ''}${clipText(shown, 56)}`, {
         actionLabel: '打开链接',
-        action: () => {
-          window.location.href = cleanLink(link.href)
-        },
+        action: (button) => openPage({ url: cleanLink(link.href), from: boxSpot(button) }),
         secondaryLabel: '识图',
         secondaryAction: lens,
         duration: 12000,

@@ -83,6 +83,8 @@ import { stripTracking } from './utils/cleanUrl'
 import { pinForLeave } from './utils/pinLeave'
 import { cleanImages } from './utils/imageStore'
 import { isReturning, playReturnAnimation } from './utils/openReturn'
+import { openApart, openPage } from './open/openPage'
+import { boxSpot, gridSpot } from './open/spot'
 
 import { useUiStore } from './stores/ui'
 import { useSettingsStore } from './stores/settings'
@@ -91,7 +93,7 @@ import { useToastStore } from './stores/toast'
 import { siteSearchOf } from './data/siteSearch'
 import type { SubLink } from './data/subLinks'
 import type { OpenTab } from './utils/openTabMatch'
-import { reopenTab, switchToTab } from './utils/suggest/browser'
+import { reopenTab } from './utils/suggest/browser'
 import { clipTitle } from './model/readLater'
 import { useContextMenu } from './composables/useContextMenu'
 import { useShortcutReorder, type DropHint } from './composables/useShortcutReorder'
@@ -219,12 +221,13 @@ const handleTabClosed = (tab: OpenTab, label: string) => {
   toastStore.show(`已关掉“${clipTitle(label)}”`, { actionLabel: '撤销', action: () => void reopenTab(tab.url) })
 }
 
+// 267 从右键菜单打开时页面从点的那一行展开，后退时收回到这个快捷方式的图标。菜单收掉之前先记下位置
+const menuSpot = (row: HTMLElement) => boxSpot(row, { plate: '.mi', glyph: '.sub-link-icon, .tab-icon > *' })
+
 // 250 切到右键菜单里点的那个标签页；它刚好关了就在这里打开那一页
-const handleSwitchTab = (tab: OpenTab) => {
+const handleSwitchTab = (tab: OpenTab, row: HTMLElement) => {
+  openPage({ url: tab.url, from: menuSpot(row), home: contextMenu.shortcut?.id, switchTo: tab })
   closeContextMenu()
-  void switchToTab({ url: tab.url, title: tab.title ?? '', tabId: tab.id, windowId: tab.windowId }).then((ok) => {
-    if (!ok) window.location.href = tab.url
-  })
 }
 
 const handleEditShortcut = (shortcut: Shortcut) => {
@@ -248,10 +251,10 @@ const handleSubLinks = (shortcut: Shortcut) => {
   uiStore.openSubLinksModal(shortcut.id)
 }
 
-const handleOpenSubLink = (url: string, newTab: boolean) => {
+const handleOpenSubLink = (url: string, newTab: boolean, row: HTMLElement) => {
+  if (newTab) openApart(url)
+  else openPage({ url, from: menuSpot(row), home: contextMenu.shortcut?.id, switchTo: 'page' })
   closeContextMenu()
-  if (newTab) window.open(url, '_blank', 'noopener')
-  else window.location.href = url
 }
 
 const handleSearchShortcut = (shortcut: Shortcut) => {
@@ -305,7 +308,13 @@ const onWindowKeydown = (event: KeyboardEvent) => {
     if (shortcut) {
       event.preventDefault()
       uiStore.setActiveShortcut(shortcut.id)
-      window.location.href = shortcut.url
+      openPage({
+        url: shortcut.url,
+        from: gridSpot(shortcut.id),
+        home: shortcut.id,
+        switchTo: 'site',
+        onSwitched: () => uiStore.setActiveShortcut(null),
+      })
     }
     return
   }

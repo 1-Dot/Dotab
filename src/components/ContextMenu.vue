@@ -15,8 +15,8 @@
           <TransitionGroup name="sub-row">
             <li v-for="(link, n) in subLinkItems" :key="link.url" class="sub-link" :class="sort.rowClass(n)" :style="sort.rowStyle(n)"
               :title="link.url" @pointerdown="(e: PointerEvent) => sort.start(e, n)"
-              @click="(e: MouseEvent) => emit('open', link.url, e.ctrlKey || e.metaKey || e.shiftKey)"
-              @auxclick="(e: MouseEvent) => e.button === 1 && emit('open', link.url, true)"><span class="mi"><SubLinkIcon :name="subLinkIcon(link)" /><span class="sub-link-name">{{ link.name }}</span><span
+              @click="(e: MouseEvent) => emit('open', link.url, e.ctrlKey || e.metaKey || e.shiftKey, e.currentTarget as HTMLElement)"
+              @auxclick="(e: MouseEvent) => e.button === 1 && emit('open', link.url, true, e.currentTarget as HTMLElement)"><span class="mi"><SubLinkIcon :name="subLinkIcon(link)" /><span class="sub-link-name">{{ link.name }}</span><span
                   v-if="link.count" class="sub-link-count" :class="{ accent: link.count.accent, 'is-dot': !link.count.text }"
                   :title="link.count.title">{{ link.count.text }}</span></span></li>
           </TransitionGroup>
@@ -27,7 +27,7 @@
           :class="{ 'is-long': tabs.length > TABS_BEFORE_SCROLL }">
           <li v-for="tab in tabs" :key="tab.id" class="open-tab" :class="{ 'is-dragged-out': draggedTabId === tab.id }"
             :title="`${tab.title || tab.label}\n${tab.url}`" @pointerdown="(e: PointerEvent) => emit('dragTab', e, tab)"
-            @mousedown.middle.prevent @click="emit('switchTab', tab)"
+            @mousedown.middle.prevent @click="(e: MouseEvent) => emit('switchTab', tab, e.currentTarget as HTMLElement)"
             @auxclick="(e: MouseEvent) => e.button === 1 && onCloseTab(tab)"><span class="mi"><span class="tab-icon"><img v-if="!noIcon.has(tab.id)"
                   :src="localFirstFavicon(tab.url, 32)" alt="" draggable="false" @error="noIcon.add(tab.id)"
                   @load="onTabIconLoad($event, tab.id)" /><FluentIcon v-else name="tab_desktop" :size="16" /></span><span
@@ -96,8 +96,9 @@ const emit = defineEmits<{
   delete: [shortcut: Shortcut]
   search: [shortcut: Shortcut]
   subLinks: [shortcut: Shortcut]
-  open: [url: string, newTab: boolean]
-  switchTab: [tab: OpenTab]
+  // row：点的那一行，页面从这里展开
+  open: [url: string, newTab: boolean, row: HTMLElement]
+  switchTab: [tab: OpenTab, row: HTMLElement]
   tabClosed: [tab: OpenTab, label: string]
   sortLink: [shortcut: Shortcut, link: SubLink, to: number]
   dragLink: [event: PointerEvent, link: SubLink]

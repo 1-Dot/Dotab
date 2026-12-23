@@ -4,7 +4,7 @@ export interface Toast {
   id: number
   message: string
   actionLabel?: string
-  action?: () => void
+  action?: (button?: HTMLElement) => void // button：点的那个按钮，要打开网页时从这里展开
   // 第二个按钮，放在主按钮前面
   secondaryLabel?: string
   secondaryAction?: () => void
@@ -27,7 +27,7 @@ export const useToastStore = defineStore('toast', {
       message: string,
       options: {
         actionLabel?: string
-        action?: () => void
+        action?: (button?: HTMLElement) => void
         secondaryLabel?: string
         secondaryAction?: () => void
         duration?: number

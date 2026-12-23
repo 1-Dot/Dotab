@@ -34,6 +34,8 @@ import { computed, nextTick, reactive, ref, watch, watchEffect, onUnmounted, typ
 import { clipTitle, displayTitle, useReadLaterStore, type ReadLaterItem } from '../stores/readLater'
 import { useToastStore } from '../stores/toast'
 import { pinForLeave } from '../utils/pinLeave'
+import { openPage } from '../open/openPage'
+import { boxSpot } from '../open/spot'
 
 const props = defineProps<{
   // 页面上正拖着一个链接，或者从右键菜单里拖出来的一个标签页
@@ -49,9 +51,10 @@ const failedIcons = reactive(new Set<string>())
 
 const visible = computed(() => store.items.length > 0 || props.linkDragging)
 
-// 架子出现时把通知条和页面底部往上让一让
+// 架子出现时把通知条和页面底部往上让一让。打开的是最后一项时先不收，免得页面在展开的窗口后面跳一下
+const opening = ref(false)
 watchEffect(() => {
-  document.documentElement.style.setProperty('--shelf-space', store.items.length > 0 ? '66px' : '0px')
+  document.documentElement.style.setProperty('--shelf-space', store.items.length > 0 || opening.value ? '66px' : '0px')
 })
 onUnmounted(() => document.documentElement.style.removeProperty('--shelf-space'))
 
@@ -84,19 +87,21 @@ watch(
 )
 
 // 拿掉一项，通知里可以撤销
-const remove = async (item: ReadLaterItem, message?: string) => {
-  const removed = await store.remove(item.id)
-  if (!removed) return
-  toastStore.show(message ?? `已从稍后读里拿掉“${shortTitle(item)}”`, {
+const offerUndo = (removed: { item: ReadLaterItem; index: number }, message: string) => {
+  toastStore.show(message, {
     actionLabel: '撤销',
     action: () => void store.restore(removed.item, removed.index),
   })
 }
+const remove = async (item: ReadLaterItem, message = `已从稍后读里拿掉“${shortTitle(item)}”`) => {
+  const removed = await store.remove(item.id)
+  if (removed) offerUndo(removed, message)
+}
 
 const hasModifier = (event: MouseEvent) => event.ctrlKey || event.metaKey || event.shiftKey || event.altKey
 
-// 打开过就从架子上拿掉。普通点击在当前标签页打开：先拿掉再跳转，免得跳走时还没存好
-const onOpen = async (event: MouseEvent, item: ReadLaterItem) => {
+// 打开过就从架子上拿掉。普通点击在当前标签页打开，正开着这一页就切过去：都等拿掉存好了再走
+const onOpen = (event: MouseEvent, item: ReadLaterItem) => {
   if (event.button !== 0) return
   if (hasModifier(event)) {
     // 在新标签页或新窗口打开，这一页还在，给个可以撤销的通知
@@ -104,8 +109,17 @@ const onOpen = async (event: MouseEvent, item: ReadLaterItem) => {
     return
   }
   event.preventDefault()
-  await store.remove(item.id)
-  window.location.href = item.url
+  const from = boxSpot(event.currentTarget as HTMLElement, { plate: '.rl-icon', glyph: 'img, .rl-letter' })
+  opening.value = true
+  setTimeout(() => (opening.value = false), 1000)
+  const removed = store.remove(item.id)
+  openPage({
+    url: item.url,
+    from,
+    switchTo: 'page',
+    after: removed,
+    onSwitched: () => void removed.then((done) => done && offerUndo(done, '这一页开着，已切过去，从稍后读里拿掉了')),
+  })
 }
 
 // 中键在新标签页打开

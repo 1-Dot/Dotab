@@ -103,7 +103,7 @@
                     <div class="sgroup-body">
                       <SettingRow v-model:on="form.entranceAnimation" toggle icon="sparkle" title="入场动画" />
                       <SettingRow icon="window_arrow_up" title="打开动画" experimental
-                        :desc="form.openAnimation !== 'off' ? '点快捷方式时播放，在同一标签页后退回来时页面收回到图标。按住 Ctrl、中键打开或切到已开着的标签页时不播。' : undefined">
+                        :desc="form.openAnimation !== 'off' ? '页面从点的地方展开，后退时收回到这个网站的图标。图标、子页面、推荐、稍后读都一样；直接回车搜索、在别处打开或切到已开着的标签页时不播。' : undefined">
                         <template #control>
                           <DSelect v-model="form.openAnimation" :options="OPEN_ANIMATIONS" aria-label="打开动画" />
                         </template>
@@ -117,7 +117,7 @@
                     <h4 class="sgroup-title">快捷方式</h4>
                     <div class="sgroup-body">
                       <SettingRow v-model:on="form.switchToOpenTab" toggle icon="tab_desktop_arrow_clockwise"
-                        title="网站已经开着时，点快捷方式切过去" desc="开着的网站图标下面有一道短横，开着几页就分成几段，右键能看到是哪几页。按住 Alt 点击仍在当前页打开。" />
+                        title="已经开着时切过去" desc="快捷方式看网站，子页面和稍后读要正好是那一页。开着的网站图标下面有一道短横，开着几页就分成几段，右键能看到是哪几页。按住 Alt 点击仍在当前页打开。" />
                       <SettingRow v-model:open="unreadOpen" expander icon="alert_badge" title="快捷方式上显示未读数"
                         desc="用你在 Chrome 里已经登录的账号查，不用另外登录。">
                         <template #control>

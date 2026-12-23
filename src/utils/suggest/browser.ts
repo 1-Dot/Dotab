@@ -1,6 +1,7 @@
 // 读浏览器里的东西：浏览记录、收藏夹、打开的标签页。不在扩展里（开发模式）时都返回空。
 import { isSearchResultsUrl, isEngineId, engineOfResultsUrl, type EngineId } from '../../data/searchEngines'
 import { SEARCH_ENGINE_KEY } from '../../data/storageKeys'
+import { setLocation } from '../../open/location'
 
 export interface HistoryEntry {
   url: string
@@ -315,7 +316,7 @@ export async function openSearchTabs(urls: string[], options: { inPlace: boolean
   } else {
     for (const url of rest) window.open(url, '_blank', 'noopener')
   }
-  if (options.inPlace) window.location.href = urls[0]
+  if (options.inPlace) setLocation(urls[0])
 }
 
 // chrome://、about:、file:// 这类地址网页里不能直接跳，要用标签页接口在这个标签页打开

@@ -7,7 +7,7 @@
         <button v-if="toast.secondaryLabel" type="button" class="toast-action" @click="runAction(true)">
           {{ toast.secondaryLabel }}
         </button>
-        <button v-if="toast.actionLabel" type="button" class="toast-action" @click="runAction()">
+        <button v-if="toast.actionLabel" type="button" class="toast-action" @click="runAction(false, $event.currentTarget as HTMLElement)">
           <FluentIcon v-if="toast.actionLabel === '撤销'" name="arrow_undo" :size="16" />{{ toast.actionLabel }}
         </button>
       </div>
@@ -66,12 +66,12 @@ watch(
   },
 )
 
-const runAction = (secondary = false) => {
+const runAction = (secondary: boolean, button?: HTMLElement) => {
   const current = toast.value
   if (!current) return
   toastStore.dismiss(current.id)
   if (secondary) current.secondaryAction?.()
-  else current.action?.()
+  else current.action?.(button)
 }
 
 onUnmounted(clearTimer)

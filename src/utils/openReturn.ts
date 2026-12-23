@@ -2,8 +2,9 @@ import type { OpenAnimation } from '../stores/settings'
 import { SESSION_KEYS } from '../data/storageKeys'
 import { FLY_CLASS, cleanup } from './openAnimation'
 
-// 243 后退时收回到图标：从快捷方式打开网站后，在同一个标签页里按后退回到新标签页，
-// 页面从整个窗口收回到原来那个图标，是打开动画倒过来。
+// 243 后退时收回到图标：从新标签页打开网站后，在同一个标签页里按后退回到新标签页，
+// 页面从整个窗口收回到这个网站的图标，是打开动画倒过来。
+// 从子页面、推荐、稍后读打开的也收回到图标（收到哪个由 open/openPage.ts 定），那里早就没有原来那一行了。
 // 打开时记下是哪个图标（这个标签页自己的 sessionStorage，再在历史记录这一项上做个记号），
 // 后退回来时新标签页是重新打开的，页面一开始就先铺一层和打开动画最后一帧一样的底板，
 // 等图标排好再把底板收回到它的位置。
@@ -70,6 +71,19 @@ export const rememberForReturn = (mode: OpenAnimation, id: string, icon: HTMLEle
     sessionStorage.setItem(SESSION_KEY, JSON.stringify(record))
   } catch {
     // 存不了就不播
+  }
+}
+
+/** 直接跳走、没有展开时调用：把上一次没用掉的记录丢掉，后退时不会收回到不相干的图标 */
+export const forgetReturn = () => {
+  try {
+    sessionStorage.removeItem(SESSION_KEY)
+    const state = stateObject()
+    if (!(STATE_KEY in state)) return
+    delete state[STATE_KEY]
+    history.replaceState(Object.keys(state).length ? state : null, '')
+  } catch {
+    // 清不掉就算了
   }
 }
 

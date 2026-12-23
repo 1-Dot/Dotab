@@ -1,5 +1,7 @@
 // 用浏览器的默认搜索引擎搜索（chrome.search，需要 "search" 权限）。
 // 不在扩展里（开发模式）或调用失败时退回 Google。
+import { setLocation } from '../open/location'
+
 const GOOGLE_SEARCH_URL = 'https://www.google.com/search?q='
 
 interface ChromeSearchApi {
@@ -9,7 +11,7 @@ interface ChromeSearchApi {
 const fallback = (query: string, newTab = false) => {
   const url = GOOGLE_SEARCH_URL + encodeURIComponent(query)
   if (newTab) window.open(url, '_blank', 'noopener')
-  else window.location.href = url
+  else setLocation(url)
 }
 
 interface ChromeRuntimeApi {
