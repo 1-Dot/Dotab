@@ -11,7 +11,12 @@
     <a class="about-link" :href="REPO_URL" target="_blank" rel="noopener">
       <FluentIcon name="link" :size="20" />
       <span>源代码</span>
-      <span class="about-link-url no-autospace">github.com/1-Dot/Dotab</span>
+      <span class="about-link-note no-autospace">github.com/1-Dot/Dotab</span>
+    </a>
+    <a class="about-link" href="controls.html" target="_blank" rel="noopener">
+      <FluentIcon name="textbox" :size="20" />
+      <span>控件样张</span>
+      <span class="about-link-note">每种控件的每种状态，深浅色并排</span>
     </a>
 
     <span class="about-label">更新记录</span>
@@ -102,7 +107,12 @@ const openIndex = ref(0)
     background: var(--settings-card-press-bg);
   }
 
-  .about-link-url {
+  // 两条链接挨着，间隔和下面的更新记录一样
+  &:has(+ .about-link) {
+    margin-bottom: 4px;
+  }
+
+  .about-link-note {
     margin-left: auto;
     font-size: 12.5px;
     color: var(--text-secondary-color);

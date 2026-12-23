@@ -1,0 +1,15 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <!-- 样张里跑的是真组件，用的是示例数据：图片只许用扩展里自带的，不联网，不提交表单 -->
+    <meta http-equiv="Content-Security-Policy" content="img-src 'self' data: blob:; connect-src 'self'; form-action 'none'" />
+    <title>控件样张</title>
+    <link rel="icon" type="image/png" href="/images/favicon.png" media="(prefers-color-scheme: light)" />
+    <link rel="icon" type="image/png" href="/images/favicon-dark.png" media="(prefers-color-scheme: dark)" />
+  </head>
+  <body>
+    <script type="module" src="/src/controls/main.ts"></script>
+  </body>
+</html>

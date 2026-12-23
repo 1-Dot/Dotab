@@ -1,14 +1,50 @@
 import { fileURLToPath, URL } from 'node:url'
 
-import { defineConfig } from 'vite'
+import { build, defineConfig, type Plugin } from 'vite'
 import vue from '@vitejs/plugin-vue'
 import vueDevTools from 'vite-plugin-vue-devtools'
+
+const alias = { '@': fileURLToPath(new URL('./src', import.meta.url)) }
+
+// 控件样张页（controls.html，从设置的关于页打开）用的是新标签页的全部组件。和新标签页一起打包的话，
+// 共用的代码会被拆成单独的小文件，打开新标签页就要多读几个。所以等正式的打完，再单独打一遍放进同一个目录
+const controlsPage = (): Plugin => {
+  let outDir = 'dist'
+  let failed = false
+  return {
+    name: 'dotab-controls-page',
+    apply: 'build',
+    configResolved(config) {
+      outDir = config.build.outDir
+    },
+    buildEnd(error) {
+      failed = !!error
+    },
+    async closeBundle() {
+      if (failed) return
+      await build({
+        configFile: false,
+        logLevel: 'warn',
+        plugins: [vue()],
+        base: './',
+        build: {
+          outDir,
+          emptyOutDir: false,
+          copyPublicDir: false,
+          rollupOptions: { input: { controls: fileURLToPath(new URL('./controls.html', import.meta.url)) } },
+        },
+        resolve: { alias },
+      })
+    },
+  }
+}
 
 // https://vite.dev/config/
 export default defineConfig({
   plugins: [
     vue(),
     vueDevTools(),
+    controlsPage(),
   ],
   base: './',
   build: {
@@ -33,9 +69,5 @@ export default defineConfig({
       },
     },
   },
-  resolve: {
-    alias: {
-      '@': fileURLToPath(new URL('./src', import.meta.url))
-    },
-  },
+  resolve: { alias },
 })

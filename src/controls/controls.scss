@@ -1,0 +1,227 @@
+// 样张页自己的排版：编号、名字、状态说明和格子。控件的样子一条都不在这里写。
+
+// 浏览器给没写聚焦样式的控件画的默认焦点框。强制聚焦用的是类，浏览器不会自己画，照它的规则补一条；
+// :where 优先级是 0，组件自己写过的都压得过它，和浏览器默认样式的地位一样
+:where(.sg-focus-visible) {
+  outline: auto 1px -webkit-focus-ring-color;
+}
+
+// 两种页面（外壳和框）都从上往下排，不用新标签页的整页居中
+body:has(> .sheet, > .shell-head) {
+  display: block;
+  min-height: 0;
+}
+
+// --- 外壳 ---
+.shell-head {
+  padding: 24px 24px 16px;
+
+  h1 {
+    margin-bottom: 4px;
+    font-size: 22px;
+    font-weight: 600;
+    line-height: 1.4;
+  }
+
+  p {
+    font-size: 13px;
+    line-height: 1.6;
+    color: var(--text-secondary-color);
+  }
+}
+
+.shell-version {
+  margin-left: 8px;
+  font-size: 13px;
+  font-weight: 400;
+  color: var(--text-secondary-color);
+}
+
+// 三块之间切换：和设置侧栏一样，悬停浅底，选中的留着浅底、字加粗
+.shell-parts {
+  display: flex;
+  gap: 4px;
+  padding: 0 14px 12px;
+
+  button {
+    height: 34px;
+    padding: 0 14px;
+    border: none;
+    border-radius: 12px;
+    corner-shape: superellipse(1.5);
+    background: none;
+    font-size: 14px;
+    font-weight: 500;
+    color: var(--text-primary-color);
+    cursor: default;
+    transition: background-color 0.1s ease;
+
+    &:hover,
+    &[aria-current] {
+      background-color: var(--context-menu-hover-bg-color);
+    }
+
+    &[aria-current] {
+      font-weight: 600;
+    }
+
+    &:active {
+      background-color: var(--shortcut-item-hover-bg-color);
+    }
+
+    &:focus-visible {
+      outline: 2px solid var(--accent-color);
+      outline-offset: -2px;
+    }
+  }
+}
+
+// 每半边至少留够设置面板和对话框的宽度，窗口再窄就横着滚
+.shell-panes {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(700px, 1fr));
+  align-items: start;
+}
+
+.shell-pane {
+  position: relative;
+  min-height: 160px;
+
+  iframe {
+    display: block;
+    width: 100%;
+    height: 900px;
+    border: 0;
+    opacity: 0;
+    pointer-events: none;
+  }
+
+  &.is-ready iframe {
+    opacity: 1;
+    pointer-events: auto;
+  }
+
+  &:not(.is-ready)::before {
+    content: attr(data-wait);
+    position: absolute;
+    top: 24px;
+    left: 24px;
+    font-size: 13px;
+    color: var(--text-secondary-color);
+  }
+}
+
+// --- 样张 ---
+// 外壳选了哪一块，就只显示哪一块
+@each $part in controls, flyouts, panels {
+  html[data-part='#{$part}'] .sheet-group:not([data-part='#{$part}']) {
+    display: none;
+  }
+}
+
+.sheet {
+  width: 100%;
+  padding: 16px 16px 32px;
+  background-color: var(--bg-color);
+}
+
+.sheet-title {
+  font-size: 18px;
+  font-weight: 600;
+  line-height: 1.5;
+}
+
+.sheet-problems {
+  margin-top: 8px;
+  font-size: 12px;
+  color: var(--danger-color);
+}
+
+.sheet-section {
+  margin: 20px 0 8px;
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.sheet-row {
+  display: grid;
+  grid-template-columns: 84px minmax(0, 1fr);
+  gap: 4px 12px;
+  margin-bottom: 6px;
+
+  &.is-wide {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+.sheet-name {
+  display: flex;
+  flex-direction: column;
+  padding-top: 10px;
+  font-size: 12px;
+  line-height: 1.45;
+
+  b {
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
+    color: var(--text-secondary-color);
+  }
+
+  i {
+    font-style: normal;
+    color: var(--text-secondary-color);
+  }
+
+  .is-wide > & {
+    flex-direction: row;
+    gap: 6px;
+  }
+}
+
+.sheet-cells {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 10px 14px;
+  min-width: 0;
+  padding: 12px;
+  border-radius: 14px;
+  corner-shape: superellipse(1.5);
+}
+
+.sheet-cell {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+  max-width: 100%;
+
+  .is-wide & {
+    flex: 1 1 100%;
+  }
+}
+
+.sheet-holder {
+  position: relative;
+  isolation: isolate;
+  display: flex;
+  align-items: center;
+  min-width: 0;
+
+  &.has-ground {
+    padding: 10px;
+    border-radius: 12px;
+    corner-shape: superellipse(1.5);
+  }
+}
+
+.sheet-state {
+  font-size: 11px;
+  line-height: 1.4;
+  color: var(--text-secondary-color);
+}
+
+.sheet-missing {
+  font-size: 12px;
+  color: var(--danger-color);
+}
