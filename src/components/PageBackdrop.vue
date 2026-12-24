@@ -1,5 +1,5 @@
 <template>
-  <!-- 背景图上的柔化层：画好的成品（渐进模糊 + 保色提亮）铺在 canvas 上 -->
+  <!-- 背景图上的柔化层：画好的成品（渐进模糊 + 上浓下淡的底色）铺在 canvas 上 -->
   <Teleport to="body">
     <div v-if="active && !backdropBroken" class="page-backdrop" :class="{ 'is-ready': ready }"
       :style="{ '--overlay': gradient }" aria-hidden="true">
@@ -49,7 +49,7 @@ const recipe = computed(() => {
 })
 
 // 别的网站的图、又没有那个网站的权限（比如没给图片地址权限的聚焦壁纸）：读不了像素，
-// 只能模糊，不能提亮，用原稿的盖白渐变
+// 只能在页面里模糊，底色用 CSS 渐变盖上
 const gradient = ref('none')
 
 // 头像的内描边：看头像周围有多亮。浅色模式黑色 8%，周围很亮时加到 11%，
@@ -270,7 +270,7 @@ onUnmounted(() => {
   // 成品铺上之前先是页面底色，铺上后淡入，不会先闪一下清楚的图
   background-color: var(--bg-color);
 
-  // 渐变底色：平时没有（提亮已经做进成品里了）。读不了像素的图用原设计稿的渐变，
+  // 渐变底色：平时没有（底色已经画进成品里了）。读不了像素的图用原设计稿的渐变，
   // 从上到下 #F7F7F7 85% → #FFFFFF 50%（深色模式是 #25262A → #202124）
   &::after {
     content: '';

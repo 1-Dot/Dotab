@@ -5,6 +5,7 @@ import { askWallpaper, effectiveBackground, rememberScreen, watchWallpaper } fro
 import { backdropBroken } from '../wallpaper/backdrop'
 import { imageUrl } from '../utils/imageStore'
 import { useTheme } from './useTheme'
+import { peekArmed } from './useWallpaperPeek'
 
 // 深浅色、强调色和自定义背景都画在 body 上
 const applyBackground = (bg: BackgroundSetting) => {
@@ -44,8 +45,10 @@ export function usePageBackground() {
   watchEffect(() => {
     const bg = effectiveBackground(isDark.value ? settingsStore.backgroundDark : settingsStore.backgroundLight)
     if (bg.type !== 'image') return applyBackground(bg)
-    // 柔化层把整页盖住，底下的原图看不见，不让浏览器白白解码、画一遍；柔化层画不出来时才露出原图
-    if (settingsStore.backgroundOverlay && !backdropBroken.value) return applyBackground({ type: 'default', value: '' })
+    // 柔化层把整页盖住，底下的原图看不见，不让浏览器白白解码、画一遍；柔化层画不出来时才露出原图。
+    // 在空白处按住看原图时也放上去
+    if (settingsStore.backgroundOverlay && !backdropBroken.value && !peekArmed.value)
+      return applyBackground({ type: 'default', value: '' })
     const url = imageUrl(bg.value)
     applyBackground(url ? { type: 'image', value: url } : { type: 'default', value: '' })
   })

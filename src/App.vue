@@ -68,7 +68,7 @@
 </template>
 
 <script setup lang="ts">
-import { ref, onMounted, onUnmounted, defineAsyncComponent } from 'vue'
+import { ref, computed, onMounted, onUnmounted, defineAsyncComponent } from 'vue'
 import UserGreeting from './components/UserGreeting.vue'
 import SearchBox from './components/SearchBox.vue'
 import ShortcutItem from './components/ShortcutItem.vue'
@@ -101,6 +101,9 @@ import { useSubLinkMoves } from './composables/useSubLinkMoves'
 import { useSync } from './composables/useSync'
 import { useModifierHint } from './composables/useModifierHint'
 import { usePageBackground } from './composables/usePageBackground'
+import { useWallpaperPeek } from './composables/useWallpaperPeek'
+import { useIsDark } from './composables/useTheme'
+import { effectiveBackground } from './wallpaper/page'
 import { useExternalData } from './composables/useExternalData'
 import { useGridKeyboard } from './composables/useGridKeyboard'
 import { useRename } from './composables/useRename'
@@ -135,6 +138,15 @@ const toastStore = useToastStore()
 
 // --- 深浅色、强调色和自定义背景 ---
 usePageBackground()
+
+// 背景是图片时，在空白处按住可以看没有模糊、没有底色的原图（开着对话框或设置时不管）
+const isDark = useIsDark()
+useWallpaperPeek(
+  computed(() => {
+    const bg = effectiveBackground(isDark.value ? settingsStore.backgroundDark : settingsStore.backgroundLight)
+    return bg.type === 'image' && !!bg.value && !uiStore.isAnyModalOpen
+  }),
+)
 
 // 第一次用（没有快捷方式）时放几个默认的。默认图标是内嵌图片，比较大，只在这时才加载
 if (shortcutsStore.shortcuts.length === 0) {

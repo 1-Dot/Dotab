@@ -231,3 +231,23 @@ a {
   color: var(--text-primary-color);
   text-decoration: none;
 }
+
+// 看原图（在空白处按住）：柔化层和页面上的东西一起淡出，露出 body 上的原图；松开时淡回来。
+// 只改不透明度，东西都还在原位，按的那一下也不会点到什么
+.page-backdrop,
+.new-tab-page .content-container,
+.wp-credit,
+.read-later {
+  transition: opacity 0.2s cubic-bezier(0.3, 0, 0, 1);
+}
+
+.is-wallpaper-peek {
+  .page-backdrop,
+  .new-tab-page .content-container,
+  .wp-credit,
+  .read-later {
+    opacity: 0;
+    pointer-events: none;
+    transition-duration: 0.28s;
+  }
+}

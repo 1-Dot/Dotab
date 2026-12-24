@@ -1,4 +1,4 @@
-// 壁纸成品：把一张原图做成新标签页上直接能铺的样子（渐进模糊 + 保色提亮）。
+// 壁纸成品：把一张原图做成新标签页上直接能铺的样子（渐进模糊 + 原设计稿那层上浓下淡的底色）。
 //
 // 这里是整条流程，只认“原图 + 做法”，不碰页面、设置和存储，所以同一份代码：
 // - 后台脚本用它把下一页要用的壁纸提前做好（prepare.ts）；
@@ -7,8 +7,7 @@
 // 成品存在缓存里（backdropStore.ts），打开新标签页时只要拿出来铺上。
 import { FIGMA_BLUR_TO_SIGMA, sigmaAt, softBlur } from './blurPath'
 import { canBlur, context, makeCanvas, renderProgressiveBlur } from './progressiveBlur'
-import { LIFT_EXTRA, alphaAt, planOverlay, relativeLuminance, type OverlayStop } from './adaptiveOverlay'
-import { contrastBoost, liftColors, meanLuminance } from './colorLift'
+import { overlayAt, planOverlay, relativeLuminance, type OverlayStop } from './adaptiveOverlay'
 import { coverRect } from './cover'
 import { RING_PAD, SAMPLE_WIDTH } from './ring'
 import { deriveAccent, pickSeed, type AccentPair } from '../utils/autoAccent'
@@ -89,7 +88,7 @@ const fitImage = (source: ComposeSource, w: number, h: number, ratio: number) =>
 // 模糊到这个程度（σ，CSS 像素）以上的地方，按 CSS 像素画再放大，和按全部像素画看不出差别
 const DETAIL_SIGMA = 1.5
 
-// 模糊好、还没提亮的图。base 是整页，按 CSS 像素算；高分屏上下半部分要清楚时，
+// 模糊好、还没盖底色的图。base 是整页，按 CSS 像素算；高分屏上下半部分要清楚时，
 // detail 是清楚的那几行，按屏幕的全部像素算（rows 是设备像素）
 interface Blurred {
   base: OffscreenCanvas
@@ -117,13 +116,16 @@ const blurImage = (source: ComposeSource, recipe: BackdropRecipe): Blurred => {
   return { base, detail, sample: sampleOf(base) }
 }
 
-const lift = (canvas: OffscreenCanvas, dark: boolean, mean: number | undefined, alphaOfRow: (y: number) => number) => {
-  const ctx = canvas.getContext('2d', { willReadFrequently: true })!
-  const data = ctx.getImageData(0, 0, canvas.width, canvas.height)
-  const average = mean ?? meanLuminance(data.data)
-  liftColors(data.data, canvas.width, canvas.height, { dark, mean: average, alphaOfRow })
-  ctx.putImageData(data, 0, 0)
-  return average
+// 盖上原设计稿那层底色：一行一行按渐变的颜色和浓度涂（rows 是整页一共多少行，top 是这张从第几行开始），
+// 和页面上用 CSS 渐变盖的一样
+const paintOverlay = (canvas: OffscreenCanvas, stops: OverlayStop[], top: number, rows: number) => {
+  const ctx = context(canvas, true)
+  for (let y = 0; y < canvas.height; y++) {
+    const { color, alpha } = overlayAt(stops, rows > 1 ? (y + top) / (rows - 1) : 0)
+    if (alpha <= 0) continue
+    ctx.fillStyle = `rgba(${color[0]}, ${color[1]}, ${color[2]}, ${alpha})`
+    ctx.fillRect(0, y, canvas.width, 1)
+  }
 }
 
 const copyOf = (source: OffscreenCanvas) => {
@@ -160,7 +162,7 @@ const accentOf = (source: ComposeSource): AccentPair | null => {
   return seed ? deriveAccent(seed) : null
 }
 
-// 记住上一次算到哪一步：拖“底色浓度”只重新提亮，换深浅色不重新模糊，只有换图、改模糊、改窗口大小才从头来
+// 记住上一次算到哪一步：拖“底色浓度”、换深浅色都不重新模糊，只有换图、改模糊、改窗口大小才从头来
 export const createComposer = () => {
   const memo = <T>() => {
     let last: { key: string; value: T } | null = null
@@ -171,34 +173,25 @@ export const createComposer = () => {
   }
   const accents = memo<AccentPair | null>()
   const blurs = memo<Blurred>()
-  const plans = memo<{ stops: OverlayStop[]; boost: number }>()
 
   return (source: ComposeSource, recipe: BackdropRecipe): Composed => {
     const { w, h, ratio, dark, adaptive } = recipe
     const blurKey = [source.key, w, h, ratio, recipe.blur].join('|')
     const blurred = blurs(blurKey, () => blurImage(source, recipe))
 
-    // 提亮的浓度（某一高度，0 = 最上面）：自动浓淡算出的渐变再加一成；自动浓淡打开时，
-    // 内容那几段的文字对比度不够 4.5:1 就整体加浓（contrastBoost）；最后乘上设置里的底色浓度，最多 95%。
-    // 看的是模糊以后、提亮之前的图：模糊调小了图更花，自动浓淡会跟着多提一点
-    const plan = plans([blurKey, dark, adaptive].join('|'), () => {
-      const s = blurred.sample
-      const stops = planOverlay(s.pixels, s.w, s.h, { dark, adaptive, strength: 1 })
-      const boost = adaptive ? contrastBoost(s.pixels, s.w, s.h, (t) => alphaAt(stops, t) * LIFT_EXTRA, dark) : 1
-      return { stops, boost }
-    })
-    const k = LIFT_EXTRA * plan.boost * (recipe.strength / 100)
-    const alpha = (t: number) => Math.min(0.95, alphaAt(plan.stops, t) * k)
+    // 底色的浓淡：自动浓淡打开时按模糊以后的图算（模糊调小了图更花，会跟着多盖一点），
+    // 关掉时按原稿的 85% → 50%；再乘上设置里的底色浓度
+    const s = blurred.sample
+    const stops = planOverlay(s.pixels, s.w, s.h, { dark, adaptive, strength: recipe.strength / 100 })
 
     const base = copyOf(blurred.base)
-    const mean = lift(base, dark, undefined, (y) => alpha(base.height > 1 ? y / (base.height - 1) : 0))
+    paintOverlay(base, stops, 0, base.height)
 
     let canvas = base
     if (blurred.detail) {
       const { top } = blurred.detail
       const detail = copyOf(blurred.detail.canvas)
-      const rows = top + detail.height
-      lift(detail, dark, mean, (y) => alpha((y + top) / (rows - 1)))
+      paintOverlay(detail, stops, top, top + detail.height)
       canvas = makeCanvas(w * ratio, h * ratio)
       const ctx = context(canvas, true)
       ctx.drawImage(base, 0, 0, canvas.width, canvas.height)

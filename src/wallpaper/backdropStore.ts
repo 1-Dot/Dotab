@@ -8,7 +8,7 @@ const ORIGIN = 'https://dotab.invalid/backdrop/'
 const META_HEADER = 'x-dotab-backdrop'
 
 // 改了算法（同样的做法画出来不一样了）就加一，旧的成品自动不用
-const VERSION = 1
+const VERSION = 2
 // 渐进模糊的路径：改了 SOFT_PATH 或 SOFT_BOTTOM_SHARE，旧的成品也自动不用
 const PATH_KEY = [SOFT_PATH.from, SOFT_PATH.to, SOFT_PATH.curve, SOFT_PATH.saturate, SOFT_BOTTOM_SHARE].join(',')
 
@@ -87,11 +87,10 @@ export const findSimilarBackdrop = async (imageKey: string, recipe: BackdropReci
   }
 }
 
-// 存之前编码。质量 1 的 WebP 是无损的，拿出来和做好时逐个像素一样；模糊过的图很平滑，1080p 只有几百 KB。
-// 很大的图（4K 以上）无损编码要好几秒，用质量 1 的 JPEG，最多差几级，眼睛看不出
-const LOSSLESS_PIXELS = 5_000_000
+// 存之前编码：一律用质量 1 的 JPEG。和逐个像素都一样的无损 WebP 比，最多差 4 级，眼睛看不出；
+// 1080p 编码从 330 ms 降到 40 ms（4K 本来就用它），文件差不多大，打开时解码也略快
 export const encodeBackdrop = (canvas: OffscreenCanvas) =>
-  canvas.convertToBlob({ type: canvas.width * canvas.height > LOSSLESS_PIXELS ? 'image/jpeg' : 'image/webp', quality: 1 })
+  canvas.convertToBlob({ type: 'image/jpeg', quality: 1 })
 
 export const saveBackdrop = async (imageKey: string, recipe: BackdropRecipe, blob: Blob, meta: BackdropMeta) => {
   try {

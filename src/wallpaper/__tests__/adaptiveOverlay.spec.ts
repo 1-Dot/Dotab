@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { backdropLuminance, designAlpha, overlayGradient, planOverlay } from '../adaptiveOverlay'
+import { backdropLuminance, overlayAt, designAlpha, overlayGradient, planOverlay } from '../adaptiveOverlay'
 import { parseSettings } from '../../model/settings'
 
 // 一张纯色的小图（RGBA）
@@ -84,6 +84,13 @@ describe('adaptive overlay', () => {
     half.forEach((v, i) => expect(v).toBeCloseTo(base[i]! / 2, 2))
     const max = planOverlay(null, 0, 0, { dark: false, adaptive: false, strength: 1.5 })
     expect(max[0]!.alpha).toBe(0.95)
+  })
+
+  it('reads the colour and strength at any height, like the CSS gradient', () => {
+    const stops = planOverlay(null, 0, 0, { dark: false, adaptive: false, strength: 1 })
+    expect(overlayAt(stops, 0)).toEqual({ color: [247, 247, 247], alpha: 0.85 })
+    expect(overlayAt(stops, 1)).toEqual({ color: [255, 255, 255], alpha: 0.5 })
+    expect(overlayAt(stops, 0.5).alpha).toBeCloseTo(0.675, 2)
   })
 
   it('writes a CSS gradient with every stop', () => {

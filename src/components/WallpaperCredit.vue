@@ -350,7 +350,7 @@ $ease: cubic-bezier(0.2, 0, 0, 1);
   transition: color 0.15s $ease;
 }
 
-// 柔化背景图关掉时，图上没有提亮的那层，靠一圈很淡的底色光晕把字托出来
+// 柔化背景图关掉时，图上没有底色那层，靠一圈很淡的底色光晕把字托出来
 .is-raw .wp-credit-place {
   text-shadow: 0 0 12px color-mix(in srgb, var(--bg-color) 60%, transparent);
 }

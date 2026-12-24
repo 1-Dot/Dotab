@@ -30,11 +30,11 @@ export const DESIGN_PATH = { from: 0.379, to: 0.664 }
 // 原设计稿：Start 64，End 0
 export const DESIGN_BLUR: ProgressiveBlurOptions = { top: 64 * FIGMA_BLUR_TO_SIGMA, bottom: 0, ...DESIGN_PATH }
 
-// 现在用的路径（v0.6.56 起，你在多张壁纸的对比里选的“微调二”）：起点和最糊的程度不变，
-// 过渡拉长到画面 85% 高、按看起来均匀的方式走，最下面留 Figma 8 的轻微模糊（最糊的八分之一），
-// 不再有“上半糊、下半一条线以下突然清楚”的移轴感；模糊的地方补一点饱和度，颜色不发灰
-export const SOFT_PATH = { from: 0.379, to: 0.85, curve: 'even' as const, saturate: 0.3 }
-export const SOFT_BOTTOM_SHARE = 8 / 64
+// 现在用的路径（v0.6.82 起）：起点和最糊的程度和原稿一样，过渡按看起来均匀的方式走到画面 72% 高，
+// 再往下完全清楚（你的话：“壁纸必须至少有清晰的部分”，清晰区从 72% 开始）。
+// 过渡比原稿的 66.4% 长一点，不会“一条线以下突然清楚”像移轴照片；模糊的地方补一点饱和度，颜色不发灰
+export const SOFT_PATH = { from: 0.379, to: 0.72, curve: 'even' as const, saturate: 0.3 }
+export const SOFT_BOTTOM_SHARE = 0
 export const softBlur = (top: number): ProgressiveBlurOptions => ({ top, bottom: top * SOFT_BOTTOM_SHARE, ...SOFT_PATH })
 
 // 模糊程度随 σ 怎么走

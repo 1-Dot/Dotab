@@ -15,12 +15,12 @@ describe('progressive blur', () => {
     expect(DESIGN_BLUR.to).toBeCloseTo(0.664, 3)
   })
 
-  it('softens the path: same start and strength, eased to 85% and a light blur (Figma 8) at the bottom', () => {
+  it('softens the path: same start and strength, eased to 72%, fully clear below', () => {
     const o = softBlur(DESIGN_BLUR.top)
     expect(o.top).toBeCloseTo(36.35, 1)
-    expect(o.bottom).toBeCloseTo(8 * 0.568, 2)
+    expect(o.bottom).toBe(0)
     expect(o.from).toBeCloseTo(0.379, 3)
-    expect(o.to).toBeCloseTo(0.85, 3)
+    expect(o.to).toBeCloseTo(0.72, 3)
     expect(SOFT_PATH.curve).toBe('even')
     expect(softBlur(0).bottom).toBe(0)
   })

@@ -224,16 +224,15 @@ export const backdropLuminance = (
   return n ? sum / n : null
 }
 
-// 渐变在某一高度（0 = 最上面，1 = 最下面）的浓度：在相邻两个色标之间线性插值
-export const alphaAt = (stops: OverlayStop[], t: number) => {
-  if (!stops.length) return 0
-  if (stops.length === 1) return stops[0]!.alpha
-  const k = Math.min(stops.length - 2, Math.max(0, Math.floor(t * (stops.length - 1))))
-  const a = stops[k]!
-  const b = stops[k + 1]!
-  const f = b.offset === a.offset ? 0 : Math.min(1, Math.max(0, (t - a.offset) / (b.offset - a.offset)))
-  return a.alpha + (b.alpha - a.alpha) * f
-}
 
-// 保色提亮的浓度按渐变的浓度再加一成：提亮不像盖白那样冲淡颜色，要稍浓一点才同样好认字
-export const LIFT_EXTRA = 1.1
+
+// 渐变在某一高度（0 = 最上面，1 = 最下面）的颜色和浓度：在相邻两个色标之间线性插值
+export const overlayAt = (stops: OverlayStop[], t: number): { color: [number, number, number]; alpha: number } => {
+  if (!stops.length) return { color: [0, 0, 0], alpha: 0 }
+  const k = Math.min(stops.length - 2, Math.max(0, Math.floor(t * (stops.length - 1))))
+  const a = stops[Math.max(0, k)]!
+  const b = stops[Math.min(stops.length - 1, k + 1)]!
+  const f = b.offset === a.offset ? 0 : Math.min(1, Math.max(0, (t - a.offset) / (b.offset - a.offset)))
+  const mix = (i: number) => Math.round(a.color[i]! + (b.color[i]! - a.color[i]!) * f)
+  return { color: [mix(0), mix(1), mix(2)], alpha: Math.round((a.alpha + (b.alpha - a.alpha) * f) * 1000) / 1000 }
+}

@@ -24,7 +24,7 @@ export const blurLevels = (from: number, to: number): number[] => {
 export const makeCanvas = (w: number, h: number) =>
   new OffscreenCanvas(Math.max(1, Math.ceil(w)), Math.max(1, Math.ceil(h)))
 
-// software：整条流程最后要把像素读回来（提亮）时，从头就在内存里画。
+// software：整条流程最后要把像素读回来（取样、存成图片）时，从头就在内存里画。
 // 画在显卡上再整张读回来，光等显卡就要几百毫秒，还会和页面的动画抢显卡
 export const context = (canvas: OffscreenCanvas, software = false) => {
   const ctx = canvas.getContext('2d', software ? { willReadFrequently: true } : undefined)
