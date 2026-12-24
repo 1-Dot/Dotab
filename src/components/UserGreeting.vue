@@ -175,7 +175,7 @@ const showDot = computed(() => {
     margin: 0;
 
     // 原来的文字还占着位置，输入框盖在上面，搜索框和图标不跟着动。
-    // 底色和快捷方式悬停时一样，往外放一圈，字还在原来的地方
+    // 底色和快捷方式悬停时一样，往外放一圈，字还在原来的地方；外圈和快捷方式改名时一样是强调色
     &.is-editing {
       position: relative;
       flex: 1;
@@ -199,6 +199,8 @@ const showDot = computed(() => {
     border-radius: 18px;
     corner-shape: superellipse(1.5);
     background-color: var(--shortcut-item-hover-bg-color);
+    outline: 2px solid var(--accent-color);
+    outline-offset: -2px;
   }
 
   // 小一号、稍透明的强调色点，不做动画

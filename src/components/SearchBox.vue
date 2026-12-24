@@ -571,7 +571,7 @@ defineExpose({
     }
 
     &:hover {
-      background-color: var(--search-suggestion-hover-bg-color);
+      background-color: var(--context-menu-hover-bg-color);
       color: var(--text-primary-color);
     }
 
@@ -592,7 +592,7 @@ defineExpose({
 
     &:hover {
       opacity: 1;
-      background-color: var(--search-suggestion-hover-bg-color);
+      background-color: var(--context-menu-hover-bg-color);
     }
   }
 }
@@ -693,7 +693,7 @@ defineExpose({
 
   &:hover,
   &:active {
-    background-color: var(--search-suggestion-hover-bg-color);
+    background-color: var(--context-menu-hover-bg-color);
   }
 
   &:active {

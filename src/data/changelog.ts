@@ -7,6 +7,14 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: '0.6.79',
+    date: '2026-12-25',
+    items: [
+      '双击问候语改字时，外面也有一圈强调色了，和快捷方式改名一样',
+      '搜索框里的按钮（识图、搜索、刚复制的链接）悬停的底色和右键菜单用同一种，深色下以前会亮一点',
+    ],
+  },
+  {
     version: '0.6.78',
     date: '2026-12-24',
     items: [
