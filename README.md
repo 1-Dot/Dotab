@@ -1,16 +1,18 @@
 # Micatab
 
-一个将 Fluent Design 融入我个人设计思考的、带有强烈个人口味的 Chrome 新标签页扩展，希望提供克制但足够有独创性、清爽精致的视觉和交互体验，仍在初期开发中
+English | [简体中文](README.zh-CN.md)
 
-使用 [Manrope](https://github.com/googlefonts/manrope) 字体（OFL）和 [Fluent UI System Icons](https://github.com/microsoft/fluentui-system-icons) 图标（MIT）
+A Chrome new tab extension that weaves Fluent Design into my own design thinking, with a strong personal taste. It aims for a clean, refined look and feel that is restrained yet genuinely original. Still in early development.
 
-## 安装
+Uses the [Manrope](https://github.com/googlefonts/manrope) typeface (OFL) and [Fluent UI System Icons](https://github.com/microsoft/fluentui-system-icons) (MIT).
 
-需要 [Node.js](https://nodejs.org) 22 以上
+## Install
+
+Requires [Node.js](https://nodejs.org) 22 or later.
 
 ```
 npm install
 npm run build
 ```
 
-然后打开 `chrome://extensions`，开启右上角的“开发者模式”，点“加载已解压的扩展程序”，选择生成的 `dist` 文件夹
+Then open `chrome://extensions`, turn on **Developer mode** in the top right, click **Load unpacked** and select the generated `dist` folder.
