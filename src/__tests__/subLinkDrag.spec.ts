@@ -1,5 +1,5 @@
 /// <reference lib="dom.iterable" />
-// 250 开着几页看得见、254 子页面拖出拖进、261 开着的页拖出来和中键关掉、262 图片拖到图标上换图标：
+// 开着几页看得见、子页面拖出拖进、开着的页拖出来和中键关掉、图片拖到图标上换图标：
 // 整页挂起来，用假的布局和指针事件走一遍手势
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createApp, defineComponent, h, nextTick, type App as VueApp } from 'vue'
@@ -156,7 +156,7 @@ afterEach(() => {
   vi.unstubAllGlobals()
 })
 
-describe('254 把快捷方式拖到同一个网站的图标上', () => {
+describe('把快捷方式拖到同一个网站的图标上', () => {
   // 从第 2 格（Dotab）拿起，拖到 to
   const pickUp = async (to: { x: number; y: number }) => {
     fire(el('repo'), 'pointerdown', iconCenter(2))
@@ -253,7 +253,7 @@ describe('254 把快捷方式拖到同一个网站的图标上', () => {
   })
 })
 
-describe('254 把子页面从右键菜单里拖出来', () => {
+describe('把子页面从右键菜单里拖出来', () => {
   const grab = async (name = '议题') => {
     await openMenu('gh')
     fire(menuItem(name), 'pointerdown', { x: 650, y: 100 })
@@ -458,7 +458,7 @@ describe('子页面在右键菜单里上下拖着换顺序', () => {
   })
 })
 
-describe('250 开着几页看得见', () => {
+describe('开着几页看得见', () => {
   const segments = (id: string) => el(id).querySelectorAll('.open-indicator > i.is-on').length
   it('短横按标签页数分段，菜单列出这几页，点哪个切哪个', async () => {
     tabs.list = [
@@ -500,7 +500,7 @@ const openWith = async (list: ReturnType<typeof tab>[], id = 'gh') => {
 const rows = () =>
   Array.from(document.querySelectorAll<HTMLElement>('.open-tab:not(.tab-row-leave-active)')).map((r) => r.textContent?.trim())
 
-describe('261 把开着的标签页从右键菜单里拖出来', () => {
+describe('把开着的标签页从右键菜单里拖出来', () => {
   const ISSUE = tab(1, 'https://github.com/vuejs/core/issues/1?utm_source=x', 'Slots are slow · Issue #1 · vuejs/core · GitHub', 3)
   const HOME = tab(2, 'https://github.com/', 'GitHub', 2)
   const grab = async (list = [ISSUE], name = 'Slots are slow') => {
@@ -630,7 +630,7 @@ describe('261 把开着的标签页从右键菜单里拖出来', () => {
   })
 })
 
-describe('261 在右键菜单里用中键关掉标签页', () => {
+describe('在右键菜单里用中键关掉标签页', () => {
   const LIST = [tab(1, 'https://github.com/a', 'Alpha', 3), tab(2, 'https://github.com/b', 'Beta', 2), tab(3, 'https://github.com/c', 'Gamma', 1)]
   const middle = async (name: string) => {
     const row = Array.from(document.querySelectorAll<HTMLElement>('.open-tab')).find((r) => r.textContent?.trim() === name)!
@@ -694,7 +694,7 @@ describe('261 在右键菜单里用中键关掉标签页', () => {
   })
 })
 
-describe('262 图片拖到图标上换图标', () => {
+describe('图片拖到图标上换图标', () => {
   const image = (name: string, type = 'image/png') => {
     const file = new File(['x'], name, { type })
     return { types: ['Files'], items: [{ kind: 'file', type }], files: [file] }

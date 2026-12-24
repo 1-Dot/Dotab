@@ -1,4 +1,4 @@
-// 工具栏图标的小菜单（238）：网页的网站已经在 Micatab 里时，点图标打开这里
+// 工具栏图标的小菜单：网页的网站已经在 Micatab 里时，点图标打开这里
 import '../styles/main.scss'
 import './popup.scss'
 

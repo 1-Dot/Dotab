@@ -1,4 +1,4 @@
-// 274 空白处右键的换一张、收藏；以及稍后读挤掉旧的以后那条提示
+// 空白处右键的换一张、收藏；以及稍后读挤掉旧的以后那条提示
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createApp, defineComponent, h, nextTick, ref, type App } from 'vue'
 import { createPinia, setActivePinia } from 'pinia'

@@ -11,7 +11,7 @@
           <li v-if="isSearchable" @click="emit('search', shortcut)"><span class="mi"><FluentIcon name="search" :size="20" />搜索</span></li>
           <hr v-if="subLinks.length && isSearchable">
           <!-- 副链接：直接去这个网站的子页面。Ctrl 或中键点击在新标签页打开 -->
-          <!-- 按住上下拖着换顺序；254 拖出菜单放到网格上就变成快捷方式 -->
+          <!-- 按住上下拖着换顺序；拖出菜单放到网格上就变成快捷方式 -->
           <TransitionGroup name="sub-row">
             <li v-for="(link, n) in subLinkItems" :key="link.url" class="sub-link" :class="sort.rowClass(n)" :style="sort.rowStyle(n)"
               :title="link.url" @pointerdown="(e: PointerEvent) => sort.start(e, n)"
@@ -21,8 +21,8 @@
                   :title="link.count.title">{{ link.count.text }}</span></span></li>
           </TransitionGroup>
         </ul>
-        <!-- 250 这个网站开着的标签页，点哪个切到哪个。直接点图标时去的是第一个 -->
-        <!-- 261 按住往外拖，变成快捷方式或放进稍后读；中键关掉这一页（按下时拦住，免得列表能滚动时变成自动滚屏） -->
+        <!-- 这个网站开着的标签页，点哪个切到哪个。直接点图标时去的是第一个 -->
+        <!-- 按住往外拖，变成快捷方式或放进稍后读；中键关掉这一页（按下时拦住，免得列表能滚动时变成自动滚屏） -->
         <TransitionGroup v-else-if="part === 'tabs'" :key="shortcut.id" tag="ul" name="tab-row" class="tab-list"
           :class="{ 'is-long': tabs.length > TABS_BEFORE_SCROLL }">
           <li v-for="tab in tabs" :key="tab.id" class="open-tab" :class="{ 'is-dragged-out': draggedTabId === tab.id }"
@@ -50,7 +50,7 @@
     <ul v-else>
       <li @click="emit('add')"><span class="mi"><FluentIcon name="add" :size="20" />添加快捷方式</span></li>
       <hr>
-      <!-- 274 正用着在线壁纸时才有 -->
+      <!-- 正用着在线壁纸时才有 -->
       <template v-if="canChange || canFavorite">
         <li v-if="canChange" @click="onWallpaper(changeWallpaper)"><span class="mi"><FluentIcon name="arrow_shuffle" :size="20" />换一张壁纸</span></li>
         <li v-if="canFavorite" @click="onWallpaper(favoriteWallpaper)"><span class="mi"><FluentIcon name="heart" :size="20" :filled="isFavorite" />{{ isFavorite ? '取消收藏' : '收藏这张壁纸' }}</span></li>

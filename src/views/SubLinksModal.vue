@@ -63,7 +63,7 @@
           </button>
         </div>
 
-        <!-- 239 这个网站常去的几页（本机的浏览记录和开着的标签页），一点就加到上面 -->
+        <!-- 这个网站常去的几页（本机的浏览记录和开着的标签页），一点就加到上面 -->
         <Transition name="suggest">
           <div v-if="shownSuggestions.length" class="suggest">
             <p class="suggest-title" title="来自这台电脑上的浏览记录和开着的标签页">常去的页面</p>

@@ -14,7 +14,7 @@ import { useSubLinkMoves } from './useSubLinkMoves'
 const DRAG_THRESHOLD = 4
 // 从右键菜单里拖标签页时放宽一点，免得点菜单时手一抖就成了拖
 const TAB_DRAG_THRESHOLD = 8
-// 254 停在同一个网站的图标上这么久，图标亮起来，松手就收进去；没亮就松手照旧是排到那个位置
+// 停在同一个网站的图标上这么久，图标亮起来，松手就收进去；没亮就松手照旧是排到那个位置
 const TAKE_IN_AFTER = 300
 // 停在这种图标旁边（两个图标之间）这么久没动，才照常让位；手还在动就先不让，免得图标在瞄准的时候跑掉
 const SETTLE_AFTER = 160
@@ -197,7 +197,7 @@ export function useShortcutReorder(gridRef: Ref<HTMLElement | null>, menu?: Menu
     return drag.order.includes(drag.id) ? drag.order.length - 1 : drag.order.length
   }
 
-  // --- 254 收进图标：只有同一个网站的图标才接，别的图标照旧一碰就让位 ---
+  // --- 收进图标：只有同一个网站的图标才接，别的图标照旧一碰就让位 ---
   let takers = new Set<string>()
   let hover: { id: string; zone: 'icon' | 'gap'; x: number; y: number; timer: ReturnType<typeof setTimeout> } | null = null
 

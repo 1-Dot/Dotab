@@ -1,4 +1,4 @@
-// 271 原地改：整页挂起来，按 F2 改快捷方式的名字，双击改问候语
+// 原地改：整页挂起来，按 F2 改快捷方式的名字，双击改问候语
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createApp, defineComponent, h, nextTick, type App as VueApp } from 'vue'
 import { createPinia, setActivePinia } from 'pinia'

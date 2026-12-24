@@ -64,7 +64,7 @@ export const LOCAL_KEYS = {
 // sessionStorage：只对这一个标签页
 export const SESSION_KEYS = {
   focusTaken: 'dotab-focus-taken',
-  // 243 从快捷方式打开网站时记下是哪个图标，后退回来时页面收回到它
+  // 从快捷方式打开网站时记下是哪个图标，后退回来时页面收回到它
   openReturn: 'dotab-open-return',
 } as const
 

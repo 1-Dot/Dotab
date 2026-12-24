@@ -2,7 +2,7 @@ import type { OpenAnimation } from '../stores/settings'
 import { SESSION_KEYS } from '../data/storageKeys'
 import { FLY_CLASS, cleanup } from './openAnimation'
 
-// 243 后退时收回到图标：从新标签页打开网站后，在同一个标签页里按后退回到新标签页，
+// 后退时收回到图标：从新标签页打开网站后，在同一个标签页里按后退回到新标签页，
 // 页面从整个窗口收回到这个网站的图标，是打开动画倒过来。
 // 从子页面、推荐、稍后读打开的也收回到图标（收到哪个由 open/openPage.ts 定），那里早就没有原来那一行了。
 // 打开时记下是哪个图标（这个标签页自己的 sessionStorage，再在历史记录这一项上做个记号），

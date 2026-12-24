@@ -5,7 +5,7 @@
       <img :src="imageUrl(settingsStore.avatarUrl)" alt="" class="avatar-img" draggable="false" />
       <span class="avatar-badge" aria-hidden="true"><FluentIcon name="settings" :size="16" /></span>
     </button>
-    <!-- 271 双击原地改。改的是存着的那句，占位符照原样显示 -->
+    <!-- 双击原地改。改的是存着的那句，占位符照原样显示 -->
     <h1 :class="{ 'is-editing': editing }" @dblclick="editing = true">
       <span class="greeting-text">{{ greeting }}<span v-if="showDot" class="greeting-dot" aria-hidden="true"></span></span>
       <InlineEdit v-if="editing" class="greeting-edit" :value="settingsStore.greetingMessage" label="欢迎消息" @done="onEdited" />

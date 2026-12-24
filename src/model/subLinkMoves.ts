@@ -1,5 +1,5 @@
-// 254 子页面和快捷方式互相变：拖出去、收进来、挪到另一个图标里，还有撤销。
-// 261 开着的标签页变成快捷方式或子页面。
+// 子页面和快捷方式互相变：拖出去、收进来、挪到另一个图标里，还有撤销。
+// 开着的标签页变成快捷方式或子页面。
 // 都是“旧列表 → 新列表”的纯函数，一次改动只存一次，不会停在一半（图标没了、子页面也没加上）。
 import { subLinksOf, subLinksToStore, type SubLink } from '../data/subLinks'
 import { shortcutUrlKey } from '../utils/newShortcut'

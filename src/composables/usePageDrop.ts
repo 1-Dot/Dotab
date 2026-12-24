@@ -91,7 +91,7 @@ export function usePageDrop({ isModalOpen, isTextField, cleanLink }: PageDropOpt
   // 拖着链接时底部出现稍后读架，停在架子上就放进稍后读
   const linkDragging = ref(false)
   const shelfOver = ref(false)
-  // 262 拖着图片时正停在哪个快捷方式的图标上，松手就换成它的图标
+  // 拖着图片时正停在哪个快捷方式的图标上，松手就换成它的图标
   const imageOverId = ref<string | null>(null)
   let dragDepth = 0
 

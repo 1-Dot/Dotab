@@ -1,4 +1,4 @@
-// 268 标签栏右键
+// 标签栏右键
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { READ_LATER_DROPPED_KEY, READ_LATER_KEY, SHORTCUTS_KEY } from '../../data/storageKeys'
 import { MAX_ITEMS } from '../../model/readLater'

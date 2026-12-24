@@ -128,7 +128,7 @@ const preloadPanels = () => {
 
 const uiStore = useUiStore()
 const settingsStore = useSettingsStore()
-// 243 从网站后退回来时页面收回到图标，这时不播入场动画
+// 从网站后退回来时页面收回到图标，这时不播入场动画
 const returning = isReturning()
 onMounted(() => playReturnAnimation(settingsStore.openAnimation))
 // 打开或添加链接前去掉跟踪参数（设置里能关）
@@ -207,7 +207,7 @@ const {
   onGhostTransitionEnd,
 } = useShortcutReorder(gridRef, { visible: () => contextMenu.visible, close: closeContextMenu })
 
-// 254 子页面被拖出了右键菜单
+// 子页面被拖出了右键菜单
 const handleDragSubLink = (event: PointerEvent, link: SubLink) => {
   if (contextMenu.shortcut) takeSubLinkOut(event, contextMenu.shortcut, link)
 }
@@ -222,21 +222,21 @@ const handleSortSubLink = (shortcut: Shortcut, link: SubLink, to: number) => {
   refreshMenu()
 }
 
-// 261 从右键菜单里往外拖开着的标签页
+// 从右键菜单里往外拖开着的标签页
 const handleDragTab = (event: PointerEvent, tab: OpenTab) => {
   if (!contextMenu.shortcut) return
   onOpenPagePointerDown(event, contextMenu.shortcut, { id: tab.id, url: cleanLink(tab.url), title: tab.title ?? '' })
 }
 
-// 261 在右键菜单里用中键关掉了一页，菜单还开着，能接着关
+// 在右键菜单里用中键关掉了一页，菜单还开着，能接着关
 const handleTabClosed = (tab: OpenTab, label: string) => {
   toastStore.show(`已关掉“${clipTitle(label)}”`, { actionLabel: '撤销', action: () => void reopenTab(tab.url) })
 }
 
-// 267 从右键菜单打开时页面从点的那一行展开，后退时收回到这个快捷方式的图标。菜单收掉之前先记下位置
+// 从右键菜单打开时页面从点的那一行展开，后退时收回到这个快捷方式的图标。菜单收掉之前先记下位置
 const menuSpot = (row: HTMLElement) => boxSpot(row, { plate: '.mi', glyph: '.sub-link-icon, .tab-icon > *' })
 
-// 250 切到右键菜单里点的那个标签页；它刚好关了就在这里打开那一页
+// 切到右键菜单里点的那个标签页；它刚好关了就在这里打开那一页
 const handleSwitchTab = (tab: OpenTab, row: HTMLElement) => {
   openPage({ url: tab.url, from: menuSpot(row), home: contextMenu.shortcut?.id, switchTo: tab })
   closeContextMenu()
@@ -292,7 +292,7 @@ const { focusGridItem, onGridKeydown } = useGridKeyboard(gridElement, {
   deleteShortcut: handleDeleteShortcut,
 })
 
-// 271 F2 原地改名
+// F2 原地改名
 const { renamingId, finishRename } = useRename(gridElement, {
   blocked: () => isModalOpen() || contextMenu.visible || drag.active,
 })
@@ -300,7 +300,7 @@ const { renamingId, finishRename } = useRename(gridElement, {
 const isTextField = (el: Element | null) =>
   !!el && (el instanceof HTMLInputElement || el instanceof HTMLTextAreaElement || (el as HTMLElement).isContentEditable)
 
-// 190 修饰键预览：弹窗、右键菜单、拖动时不出现；光标在输入框里时，只有鼠标停在快捷方式上才出现（免得打大写字母时闪）
+// 修饰键预览：弹窗、右键菜单、拖动时不出现；光标在输入框里时，只有鼠标停在快捷方式上才出现（免得打大写字母时闪）
 const { hint: modHint } = useModifierHint(
   () =>
     isModalOpen() ||
@@ -510,7 +510,7 @@ onUnmounted(() => {
     opacity: 0;
   }
 
-  // 254 停在能收它的图标上、261 停在稍后读架子上：缩小一圈，露出下面亮起来的地方，名字先隐去。
+  // 停在能收它的图标上、停在稍后读架子上：缩小一圈，露出下面亮起来的地方，名字先隐去。
   // 上移 5px 是让它绕图标方块的中心缩小，而不是绕整格（图标加名字）的中心
   :deep(.shortcut-name) {
     transition: opacity 0.15s ease-out;

@@ -1,4 +1,4 @@
-// 268 标签栏右键：在浏览器顶上的标签上右键，直接放进稍后读或加成快捷方式；选中了几个就一起放。
+// 标签栏右键：在浏览器顶上的标签上右键，直接放进稍后读或加成快捷方式；选中了几个就一起放。
 // Chrome 150 起标签的右键菜单才收扩展的项。更早的版本给 'tab' 会直接报错，认不出来就不加，网页上的右键照旧。
 import { READ_LATER_KEY, SHORTCUTS_KEY } from '../data/storageKeys'
 import { addPagesToReadLater, type PageLike } from '../model/readLater'

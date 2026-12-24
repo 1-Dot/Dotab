@@ -62,7 +62,7 @@ describe('tabSegmentWidth', () => {
   })
 })
 
-describe('267 正好是那一页', () => {
+describe('正好是那一页', () => {
   const page = 'https://github.com/notifications'
   it('结尾的 /、www.、http 和 https、页内位置、跟踪参数、参数先后都不算', () => {
     for (const same of [page + '/', 'http://www.github.com/notifications', page + '#top', page + '?utm_source=x']) {

@@ -1,4 +1,4 @@
-// 238 工具栏图标认得这页、239 子页面从历史推荐 共用的规则：
+// 工具栏图标认得这页、子页面从历史推荐 共用的规则：
 // 一个网页算不算某个快捷方式的网站、它是不是已经是子页面了、加成子页面时叫什么名字。
 // 不依赖 Vue 和 Pinia，后台脚本、工具栏弹出框、子页面对话框都用它。
 import { subLinkName, subLinksOf, type SubLink } from '../data/subLinks'
@@ -103,7 +103,7 @@ export function pageRelation(shortcut: ShortcutLike, pageUrl: string): PageRelat
   return subLinksOf(shortcut).some((link) => shortcutUrlKey(link.url) === key) ? 'subLink' : 'none'
 }
 
-// 254 拖到图标上能不能收成它的子页面：得是同一个网站的页面（子域名也算），而且不是同一个网址。
+// 拖到图标上能不能收成它的子页面：得是同一个网站的页面（子域名也算），而且不是同一个网址。
 // 反过来装不进去：GitHub 首页拖到某个仓库上不算，仓库拖到 GitHub 上才算
 export function canTakeIn(target: ShortcutLike, page: { id?: string; url: string }): boolean {
   if (target.id === page.id || shortcutUrlKey(target.url) === shortcutUrlKey(page.url)) return false
@@ -155,7 +155,7 @@ export function pageLinkName(url: string, title: string, siteNames: readonly str
   return name ? [...name].slice(0, MAX_NAME - 1).join('') + '…' : fromUrl
 }
 
-// 250 右键菜单里一个标签页显示的名字：网页标题，去掉前面的未读数和首尾的网站名
+// 右键菜单里一个标签页显示的名字：网页标题，去掉前面的未读数和首尾的网站名
 // （「(3) 视频标题 - YouTube」→「视频标题」）。只认完全相同的网站名，标题里提到网站的不动。
 // 还没有标题（正在打开）时显示网址
 const LOCAL_NAMES: Record<string, string> = { 'bilibili.com': '哔哩哔哩' }

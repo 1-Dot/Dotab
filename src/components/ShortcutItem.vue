@@ -11,7 +11,7 @@
     </div>
     <span class="shortcut-name">{{ shortcut.name }}</span>
     <InlineEdit v-if="renaming" class="name-edit" :value="shortcut.name" label="名称" select-all @done="$emit('rename', $event)" />
-    <!-- 250 开着几页就分成几段。五段一直在，用不到的收成零宽，增减时一起平滑伸缩 -->
+    <!-- 开着几页就分成几段。五段一直在，用不到的收成零宽，增减时一起平滑伸缩 -->
     <span v-if="siteTabs.length" class="open-indicator" aria-hidden="true" :style="{ '--segment': `${tabSegmentWidth(siteTabs.length)}px` }">
       <i v-for="n in MAX_TAB_SEGMENTS" :key="n" :class="{ 'is-on': n <= siteTabs.length }" />
     </span>
@@ -48,11 +48,11 @@ const props = defineProps<{
   shortcut: Shortcut
   // 可以拖出页面：拖到书签栏、别的窗口或应用里就是一个真链接
   linkDrag?: boolean
-  // 190 修饰键预览：按住修饰键时，点下去会怎样
+  // 修饰键预览：按住修饰键时，点下去会怎样
   modHint?: ModifierHint | null
-  // 拖着的东西正停在这个图标上：图标描边放大，上面写着松手会怎样（254 收成子页面、262 换图标）
+  // 拖着的东西正停在这个图标上：图标描边放大，上面写着松手会怎样（收成子页面、换图标）
   dropHint?: DropHint | null
-  // 271 正在原地改名
+  // 正在原地改名
   renaming?: boolean
 }>()
 
@@ -63,7 +63,7 @@ const settingsStore = useSettingsStore()
 
 const isClicked = computed(() => uiStore.activeShortcutId === props.shortcut.id)
 
-// 189 已打开就切过去：这个网站已经开在别的标签页里时，图标下有一道短横，点击切过去（开着几页就分成几段）
+// 已打开就切过去：这个网站已经开在别的标签页里时，图标下有一道短横，点击切过去（开着几页就分成几段）
 const { openTabs, ownWindowId } = useOpenTabs()
 const siteTabs = computed(() =>
   settingsStore.switchToOpenTab ? openTabsOf(props.shortcut.url, openTabs.value, ownWindowId.value) : [],
@@ -392,7 +392,7 @@ const onFaviconLoad = (event: Event) => {
     }
   }
 
-  // 271 原地改名：整格保持悬停的底色、不缩放，只有输入框接鼠标。
+  // 原地改名：整格保持悬停的底色、不缩放，只有输入框接鼠标。
   // 输入框和对话框里正在用的文本框一样：露出面板的颜色，一圈强调色。盖在名字上，字的大小和位置不变，
   // 名字长时往两边撑开，压在旁边的格子上面
   &.is-renaming {

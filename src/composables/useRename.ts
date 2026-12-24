@@ -6,7 +6,7 @@ interface RenameOptions {
   blocked: () => boolean
 }
 
-// 271 原地改名：鼠标停在图标上（或者用键盘移到图标上）按 F2，名字就地变成输入框
+// 原地改名：鼠标停在图标上（或者用键盘移到图标上）按 F2，名字就地变成输入框
 export function useRename(gridElement: () => HTMLElement | null, { blocked }: RenameOptions) {
   const shortcutsStore = useShortcutsStore()
   const renamingId = ref<string | null>(null)

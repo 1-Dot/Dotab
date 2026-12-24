@@ -1,4 +1,4 @@
-// 274 空白处右键：换一张壁纸、收藏正在显示的这张。
+// 空白处右键：换一张壁纸、收藏正在显示的这张。
 // 只在做得到时才有这两项：换一张要正用着会轮换的在线壁纸（聚焦、收藏轮换），收藏要正显示着在线壁纸
 import { computed, watch } from 'vue'
 import { isOnlineBackground } from '../model/settings'

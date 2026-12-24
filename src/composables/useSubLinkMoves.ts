@@ -6,7 +6,7 @@ import { moveItem, useShortcutsStore } from '../stores/shortcuts'
 import { useToastStore } from '../stores/toast'
 import { findSameUrl } from '../utils/newShortcut'
 
-// 254 子页面和快捷方式互相变、261 开着的标签页变成快捷方式或子页面：改列表、存一次、给一条能撤销的提示
+// 子页面和快捷方式互相变、开着的标签页变成快捷方式或子页面：改列表、存一次、给一条能撤销的提示
 export function useSubLinkMoves() {
   const shortcutsStore = useShortcutsStore()
   const toastStore = useToastStore()

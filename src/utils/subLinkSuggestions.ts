@@ -1,4 +1,4 @@
-// 239 子页面从历史推荐：编辑子页面时，从浏览记录和开着的标签页里找出这个网站你最常去的几页。
+// 子页面从历史推荐：编辑子页面时，从浏览记录和开着的标签页里找出这个网站你最常去的几页。
 // 只在本机读，不往外发；搜索结果页、登录页不推荐。
 import { isSearchResultsUrl } from '../data/searchEngines'
 import { pageLinkName, siteDomain, siteHost, siteMatchLevel } from '../model/siteMatch'

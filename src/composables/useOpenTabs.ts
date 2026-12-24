@@ -1,4 +1,4 @@
-// 189 已打开就切过去：记着现在开着哪些网页标签页，标签页一变就重新读
+// 已打开就切过去：记着现在开着哪些网页标签页，标签页一变就重新读
 import { ref } from 'vue'
 import type { OpenTab } from '@/utils/openTabMatch'
 

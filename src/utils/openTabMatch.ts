@@ -1,4 +1,4 @@
-// 189 已打开就切过去：判断某个快捷方式的网站是不是已经在别的标签页里开着
+// 已打开就切过去：判断某个快捷方式的网站是不是已经在别的标签页里开着
 //
 // 规则：
 // - 主机名相同（不计 www.），http 和 https 都算
@@ -43,12 +43,12 @@ const nearestFirst = (ownWindowId: number | null) => (a: OpenTab, b: OpenTab) =>
   return wb - wa || b.lastAccessed - a.lastAccessed
 }
 
-// 250 这个网站开着的所有标签页
+// 这个网站开着的所有标签页
 export function openTabsOf(shortcutUrl: string, tabs: readonly OpenTab[], ownWindowId: number | null): OpenTab[] {
   return tabs.filter((tab) => tabMatchesShortcut(shortcutUrl, tab.url)).sort(nearestFirst(ownWindowId))
 }
 
-// 267 是不是同一页：主机（不计 www.）、端口、路径、参数都一样，跟踪参数、参数的先后、结尾的 / 不算。
+// 是不是同一页：主机（不计 www.）、端口、路径、参数都一样，跟踪参数、参数的先后、结尾的 / 不算。
 // # 后面是页内的位置时不算，是单页应用的路由（#/reply、#!/x）时算
 const pageKey = (url: string): string | null => {
   const u = parse(stripTracking(url))

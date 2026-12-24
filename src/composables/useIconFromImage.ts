@@ -2,7 +2,7 @@ import { useShortcutsStore } from '../stores/shortcuts'
 import { useToastStore } from '../stores/toast'
 import { canDisplay, shrinkIcon } from '../utils/imageResize'
 
-// 262 把图片换成某个快捷方式的图标：和编辑对话框里上传的一样，先缩到图标用得上的大小再存，能撤销
+// 把图片换成某个快捷方式的图标：和编辑对话框里上传的一样，先缩到图标用得上的大小再存，能撤销
 export function useIconFromImage() {
   const shortcutsStore = useShortcutsStore()
   const toastStore = useToastStore()

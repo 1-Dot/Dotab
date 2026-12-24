@@ -31,7 +31,7 @@ export const DESIGN_PATH = { from: 0.379, to: 0.664 }
 export const DESIGN_BLUR: ProgressiveBlurOptions = { top: 64 * FIGMA_BLUR_TO_SIGMA, bottom: 0, ...DESIGN_PATH }
 
 // 现在用的路径（v0.6.82 起）：起点和最糊的程度和原稿一样，过渡按看起来均匀的方式走到画面 72% 高，
-// 再往下完全清楚（你的话：“壁纸必须至少有清晰的部分”，清晰区从 72% 开始）。
+// 再往下完全清楚：壁纸总要留一块清晰的地方，从 72% 开始。
 // 过渡比原稿的 66.4% 长一点，不会“一条线以下突然清楚”像移轴照片；模糊的地方补一点饱和度，颜色不发灰
 export const SOFT_PATH = { from: 0.379, to: 0.72, curve: 'even' as const, saturate: 0.3 }
 export const SOFT_BOTTOM_SHARE = 0

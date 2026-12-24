@@ -1,4 +1,4 @@
-// 190 修饰键预览：按住 Ctrl、Shift、Alt（Mac 上是 ⌘、⇧、⌥）一小会儿，
+// 修饰键预览：按住 Ctrl、Shift、Alt（Mac 上是 ⌘、⇧、⌥）一小会儿，
 // 每个快捷方式图标角上浮出一个小标签，说明这时点下去会怎样。
 // 只按修饰键时才出现；按了别的键（比如 Ctrl+L、Shift 打大写）就不出现，免得一用快捷键就闪。
 import { onMounted, onUnmounted, ref } from 'vue'
