@@ -7,6 +7,11 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: '0.6.81',
+    date: '2026-12-25',
+    items: ['关于页的源代码链接跟着仓库改成 github.com/1-Dot/Micatab，旧地址会自动跳到新的'],
+  },
+  {
     version: '0.6.80',
     date: '2026-12-25',
     items: [

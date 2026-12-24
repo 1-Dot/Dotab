@@ -11,7 +11,7 @@
     <a class="about-link" :href="REPO_URL" target="_blank" rel="noopener">
       <FluentIcon name="link" :size="20" />
       <span>源代码</span>
-      <span class="about-link-note no-autospace">github.com/1-Dot/Dotab</span>
+      <span class="about-link-note no-autospace">github.com/1-Dot/Micatab</span>
     </a>
     <a class="about-link" href="controls.html" target="_blank" rel="noopener">
       <FluentIcon name="textbox" :size="20" />
@@ -41,7 +41,7 @@ import FluentIcon from '../FluentIcon.vue'
 import { ref } from 'vue'
 import { CHANGELOG } from '../../data/changelog'
 
-const REPO_URL = 'https://github.com/1-Dot/Dotab'
+const REPO_URL = 'https://github.com/1-Dot/Micatab'
 
 const manifestVersion = (): string | null => {
   try {

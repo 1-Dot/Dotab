@@ -209,7 +209,7 @@ export const shootAll = async (book: Book) => {
       ...over,
     })
     const rows: SuggestionRow[] = [
-      { kind: 'jump', key: 'jump', url: 'https://github.com/1-Dot/Dotab', label: ' GitHub 仓库', target: '1-Dot/Dotab' },
+      { kind: 'jump', key: 'jump', url: 'https://github.com/1-Dot/Micatab', label: ' GitHub 仓库', target: '1-Dot/Micatab' },
       { kind: 'search', key: 's1', text: 'micatab 新标签页' },
       url('guide', { title: 'Micatab 使用指南', source: 'tab', tabId: 11, windowId: 1, bookmarked: true }),
       url('changelog', { title: 'Micatab 更新日志' }),
