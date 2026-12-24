@@ -30,7 +30,7 @@ const controlsPage = (): Plugin => {
           outDir,
           emptyOutDir: false,
           copyPublicDir: false,
-          rollupOptions: { input: { controls: fileURLToPath(new URL('./controls.html', import.meta.url)) } },
+          rolldownOptions: { input: { controls: fileURLToPath(new URL('./controls.html', import.meta.url)) } },
         },
         resolve: { alias },
       })
@@ -47,7 +47,7 @@ export default defineConfig({
   base: './',
   build: {
     outDir: 'dist',
-    rollupOptions: {
+    rolldownOptions: {
       // 新标签页之外还有一个后台脚本（工具栏和右键菜单的“添加到 Micatab”），manifest 里按固定名字引用
       input: {
         home: fileURLToPath(new URL('./home.html', import.meta.url)),
@@ -57,13 +57,7 @@ export default defineConfig({
       },
       output: {
         entryFileNames: (chunk) => (chunk.name === 'background' ? 'background.js' : 'assets/[name]-[hash].js'),
-      },
-    },
-    minify: 'terser',
-    terserOptions: {
-      compress: {
-        drop_console: true,
-        drop_debugger: true,
+        minify: { compress: { dropConsole: true, dropDebugger: true }, mangle: true, codegen: true },
       },
     },
   },

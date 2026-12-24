@@ -41,7 +41,7 @@ export const mountApp = async ({ id }: { id: string }): Promise<Mounted> => {
   })
   // jsdom 的 img 不会解码
   HTMLImageElement.prototype.decode ??= () => Promise.reject(new Error('jsdom'))
-  URL.createObjectURL ??= () => 'blob:made'
+  URL.createObjectURL = () => 'blob:made'
   URL.revokeObjectURL ??= () => undefined
   vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockImplementation(
     () =>
