@@ -251,3 +251,21 @@ a {
     transition-duration: 0.28s;
   }
 }
+
+// 换壁纸时“跟随背景”的强调色渐变过去（useTheme 在换图时短暂加上 is-accent-shift）。
+// 注册成颜色才能渐变；按钮的底色、悬停、按下都是从它算的，会一起变
+@property --accent-color {
+  syntax: '<color>';
+  inherits: true;
+  initial-value: #0067c0;
+}
+
+:root.is-accent-shift {
+  transition: --accent-color 0.4s ease;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root.is-accent-shift {
+    transition: none;
+  }
+}

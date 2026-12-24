@@ -43,10 +43,31 @@ export function useTheme() {
     computed(() => effectiveBackground(isDark.value ? settingsStore.backgroundDark : settingsStore.backgroundLight)),
   )
 
+  // 换壁纸时“跟随背景”的强调色跟着图一起渐变过去，不直接跳（样式在 base.scss）。
+  // 只管换图带来的变化：第一次取到色、换深浅色、在设置里换强调色都照旧直接换
+  let last: { auto: string; dark: boolean; accent: string } | null = null
+  let shiftTimer: ReturnType<typeof setTimeout> | undefined
+  const ACCENT_SHIFT_MS = 600
+
   watchEffect(() => {
     const root = document.documentElement
     if (themeMode.value === 'system') delete root.dataset.theme
     else root.dataset.theme = themeMode.value
+
+    const now = { auto: autoAccent.value ? `${autoAccent.value.light}|${autoAccent.value.dark}` : '', dark: isDark.value, accent: accent.value }
+    if (
+      accent.value === AUTO_ACCENT &&
+      last?.auto &&
+      now.auto &&
+      last.auto !== now.auto &&
+      last.dark === now.dark &&
+      last.accent === now.accent
+    ) {
+      root.classList.add('is-accent-shift')
+      clearTimeout(shiftTimer)
+      shiftTimer = setTimeout(() => root.classList.remove('is-accent-shift'), ACCENT_SHIFT_MS)
+    }
+    last = now
 
     for (const name of ACCENT_VARIABLE_NAMES) root.style.removeProperty(name)
     for (const [name, value] of Object.entries(accentVariables(accent.value, isDark.value, autoAccent.value))) {

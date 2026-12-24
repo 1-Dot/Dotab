@@ -148,6 +148,15 @@ const box = useSearchBox({
     clip: () => boxSpot(wrapperRef.value?.querySelector('.clip-open'), { glyph: '.fluent-icon' }),
   },
 })
+
+// 在搜索框里打字时（光标在里面、已经打了字），背景下面清楚的那段也蒙上一层轻模糊，候选列表更好读；
+// 只是光标停在空的搜索框里不算，壁纸平时总有清楚的部分（样式在 PageBackdrop）
+watch(
+  () => box.focused.value && !!box.text.value,
+  (on) => document.documentElement.classList.toggle('is-search-focus', on),
+  { immediate: true },
+)
+onUnmounted(() => document.documentElement.classList.remove('is-search-focus'))
 const {
   state, text, typed, focused, ghost, completion, keywordHint, extraSiteHint, tabsHint, opensHint, hintVisible, smart, qrTarget,
   qrOpen, rows, selected, listVisible, jsonVisible, clipVisible, siteOffer,

@@ -159,6 +159,28 @@ const growLikeLauncher = ({ fly, rect, computed, glyph, lifts }: Stage) => {
       ),
     )
   }
+  recedeWallpaper(rect.left + rect.width / 2, rect.top + rect.height / 2, GROW_DURATION, EMPHASIZED)
+}
+
+// 壁纸跟着往后退：稍微变糊、压暗，以点开的地方为中心轻轻放大一点，像手机打开应用时后面的桌面被推开。
+// 只动柔化背景图的那层（没开柔化背景图时没有它，就不动）；和别的动画一样，清理时一起撤掉
+const recedeWallpaper = (x: number, y: number, duration: number, easing: string) => {
+  const wallpaper = document.querySelector<HTMLElement>('.page-backdrop')
+  if (!wallpaper) return
+  const dark = isDark(pageBackground())
+  tag(
+    wallpaper.animate(
+      [
+        { transform: 'scale(1)', filter: 'blur(0px) brightness(1)', transformOrigin: `${x}px ${y}px` },
+        {
+          transform: 'scale(1.03)',
+          filter: `blur(10px) brightness(${dark ? 0.8 : 0.93})`,
+          transformOrigin: `${x}px ${y}px`,
+        },
+      ],
+      { duration, easing, fill: 'forwards' },
+    ),
+  )
 }
 
 // 跳转没有离开这一页（比如链接是下载、或服务器不返回网页）时，动画留下的底板会一直盖着页面。
@@ -315,6 +337,8 @@ export const playOpenAnimation = (
       ],
       { duration: 240, easing: EASE, fill: 'forwards', id: 'dotab-open' },
     )
+    const at = spot.kind === 'tile' ? spot.icon.getBoundingClientRect() : spot.box
+    recedeWallpaper(at.left + at.width / 2, at.top + at.height / 2, 240, EASE)
   } else {
     growLikeLauncher(spot.kind === 'tile' ? stageTile(spot.icon) : stageBox(spot))
   }

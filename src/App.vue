@@ -68,7 +68,7 @@
 </template>
 
 <script setup lang="ts">
-import { ref, computed, onMounted, onUnmounted, defineAsyncComponent } from 'vue'
+import { ref, computed, watch, onMounted, onUnmounted, defineAsyncComponent } from 'vue'
 import UserGreeting from './components/UserGreeting.vue'
 import SearchBox from './components/SearchBox.vue'
 import ShortcutItem from './components/ShortcutItem.vue'
@@ -206,6 +206,13 @@ const {
   onDragStart,
   onGhostTransitionEnd,
 } = useShortcutReorder(gridRef, { visible: () => contextMenu.visible, close: closeContextMenu })
+
+// 拖着快捷方式排序时背景暗一点、糊一点，被拖的那个更浮起来（样式在 PageBackdrop）
+watch(
+  () => drag.active,
+  (on) => document.documentElement.classList.toggle('is-shortcut-drag', on),
+)
+onUnmounted(() => document.documentElement.classList.remove('is-shortcut-drag'))
 
 // 子页面被拖出了右键菜单
 const handleDragSubLink = (event: PointerEvent, link: SubLink) => {

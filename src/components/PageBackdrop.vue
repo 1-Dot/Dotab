@@ -1,9 +1,11 @@
 <template>
   <!-- 背景图上的柔化层：画好的成品（渐进模糊 + 上浓下淡的底色）铺在 canvas 上 -->
   <Teleport to="body">
-    <div v-if="active && !backdropBroken" class="page-backdrop" :class="{ 'is-ready': ready }"
+    <div v-if="active && !backdropBroken" class="page-backdrop" :class="{ 'is-ready': ready, 'is-dark': isDark }"
       :style="{ '--overlay': gradient }" aria-hidden="true">
       <canvas ref="canvasRef" class="page-backdrop__blur" />
+      <!-- 搜索时盖在下面清楚的那段上的轻模糊 -->
+      <div class="page-backdrop__hush" />
     </div>
   </Teleport>
 </template>
@@ -286,10 +288,49 @@ onUnmounted(() => {
   width: 100%;
   height: 100%;
   opacity: 0;
-  transition: opacity 0.2s ease;
+  transition:
+    opacity 0.2s ease,
+    filter 0.3s cubic-bezier(0.3, 0, 0, 1);
 
   .is-ready & {
     opacity: 1;
+  }
+}
+
+// 拖着快捷方式排序时：背景暗一点、糊一点
+:root.is-shortcut-drag .is-ready .page-backdrop__blur {
+  filter: blur(4px) brightness(0.94);
+}
+
+:root.is-shortcut-drag .is-ready.is-dark .page-backdrop__blur {
+  filter: blur(4px) brightness(0.82);
+}
+
+// 光标在搜索框里时：上面本来就糊，只在下面清楚的那段（画面 45%–72% 高往下渐渐加满）蒙一层轻模糊，
+// 再略加一点底色，候选列表和提示更好读。离开搜索框就退回去
+.page-backdrop__hush {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  opacity: 0;
+  background-color: rgb(255 255 255 / 0.16);
+  backdrop-filter: blur(14px);
+  mask-image: linear-gradient(to bottom, transparent 45%, #000 72%);
+  transition: opacity 0.3s cubic-bezier(0.3, 0, 0, 1);
+
+  .is-dark & {
+    background-color: rgb(32 33 36 / 0.22);
+  }
+}
+
+:root.is-search-focus .is-ready .page-backdrop__hush {
+  opacity: 1;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .page-backdrop__blur,
+  .page-backdrop__hush {
+    transition: none;
   }
 }
 </style>
