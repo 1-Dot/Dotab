@@ -8,7 +8,7 @@ Uses the [Manrope](https://github.com/googlefonts/manrope) typeface (OFL) and [F
 
 ## Install
 
-Requires [Node.js](https://nodejs.org) 22 or later.
+Requires [Node.js](https://nodejs.org) 22.13 or later.
 
 ```
 npm install

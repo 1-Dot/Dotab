@@ -8,7 +8,7 @@
 
 ## 安装
 
-需要 [Node.js](https://nodejs.org) 22 以上
+需要 [Node.js](https://nodejs.org) 22.13 以上
 
 ```
 npm install
