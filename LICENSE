@@ -1,0 +1,20 @@
+Copyright © 2025-2026 1Dot，保留所有权利。
+All rights reserved.
+
+未经许可，不得使用、修改或分发。
+No use, modification or distribution without permission.
+
+
+以下第三方内容不在此列，照它们自己的许可：
+The following third-party materials are excluded and remain under their own licenses:
+
+- Manrope 字体（font）：SIL Open Font License 1.1
+  public/fonts/Manrope-LICENSE.txt
+- Unicode 字符名称（character names）：Unicode License V3
+  public/data/unicode-names-LICENSE.txt
+- Fluent UI System Icons：MIT License
+  src/assets/fluent-icons/LICENSE
+  src/assets/fluent-icons-color/LICENSE
+
+默认快捷方式里的网站名称和图标归各自的所有者。
+Site names and logos in the default shortcuts belong to their respective owners.
