@@ -7,6 +7,14 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: '0.6.80',
+    date: '2026-12-25',
+    items: [
+      '改名叫 Micatab 了。扩展管理页、网页和标签栏的右键菜单、工具栏图标的提示和小菜单、关于页都换成新名字，导出的备份文件名也改成 micatab-backup 开头',
+      '快捷方式、设置、壁纸、稍后读和同步原样接着用，以前叫 Dotab 时导出的备份照样能导入',
+    ],
+  },
+  {
     version: '0.6.79',
     date: '2026-12-25',
     items: [

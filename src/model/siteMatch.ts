@@ -76,7 +76,7 @@ export function siteMatchLevel(shortcutUrl: string, pageUrl: string): number {
   return siteDomain(p.hostname) === domain ? 1 : 0
 }
 
-// 这个网页属于 Dotab 里的哪个快捷方式：只要最贴近的那一档，同一档里路径长的（更具体的）在前，最多 3 个
+// 这个网页属于 Micatab 里的哪个快捷方式：只要最贴近的那一档，同一档里路径长的（更具体的）在前，最多 3 个
 export function findSiteShortcuts<T extends ShortcutLike>(shortcuts: readonly T[], pageUrl: string, max = 3): T[] {
   let best = 0
   const scored: { shortcut: T; level: number; length: number; index: number }[] = []

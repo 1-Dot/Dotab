@@ -70,14 +70,14 @@ describe('标签栏右键的两项', () => {
     expect((store[READ_LATER_KEY] as { title: string }[])[0].title).toBe('标题 1')
     expect(set).toHaveBeenCalledTimes(1)
     expect([on, target]).toEqual([1, 'readLater'])
-    expect(countBadge(count, 'readLater')).toMatchObject({ text: '3', title: '已放进 Dotab 稍后读 3 个，1 个不是网页' })
+    expect(countBadge(count, 'readLater')).toMatchObject({ text: '3', title: '已放进 Micatab 稍后读 3 个，1 个不是网页' })
   })
 
   it('右键的是没选中的那个：只放它', async () => {
     tabs = [tab(1, 'https://a.com/1', { highlighted: true, active: true }), tab(2, 'https://a.com/2')]
     const [count] = await click(2, 'dotab-tab-read-later')
     expect(urls(READ_LATER_KEY)).toEqual(['https://a.com/2'])
-    expect(countBadge(count, 'readLater')).toMatchObject({ text: '✓', title: '已放进 Dotab 稍后读' })
+    expect(countBadge(count, 'readLater')).toMatchObject({ text: '✓', title: '已放进 Micatab 稍后读' })
   })
 
   it('重复的只放一次，已经有的不动', async () => {
@@ -85,7 +85,7 @@ describe('标签栏右键的两项', () => {
     tabs = [1, 2, 2].map((n, i) => tab(i + 1, `https://a.com/${n}`, { highlighted: true, active: i === 0 }))
     const [count] = await click(1, 'dotab-tab-read-later')
     expect(urls(READ_LATER_KEY)).toEqual(['https://a.com/1', 'https://a.com/2'])
-    expect(countBadge(count, 'readLater').title).toBe('已放进 Dotab 稍后读 1 个，2 个本来就有')
+    expect(countBadge(count, 'readLater').title).toBe('已放进 Micatab 稍后读 1 个，2 个本来就有')
     const [again] = await click(1, 'dotab-tab-read-later')
     expect(countBadge(again, 'readLater')).toMatchObject({ text: '✓', title: '没有新的：3 个本来就有' })
   })
@@ -107,7 +107,7 @@ describe('标签栏右键的两项', () => {
     const [count] = await click(1, 'dotab-tab-read-later')
     expect(urls(READ_LATER_KEY)[0]).toBe('https://a.com/0')
     expect(store[READ_LATER_DROPPED_KEY]).toBeUndefined()
-    expect(countBadge(count, 'readLater').title).toBe('已放进 Dotab 稍后读 30 个，5 个放不下')
+    expect(countBadge(count, 'readLater').title).toBe('已放进 Micatab 稍后读 30 个，5 个放不下')
   })
 
   it('加成快捷方式：平时用网站名，撞名时首页留网站名、其余用标题', async () => {
@@ -124,12 +124,12 @@ describe('标签栏右键的两项', () => {
     expect(list[0]).toEqual({ id: 'yt', name: 'YouTube', url: 'https://www.youtube.com', subLinks: [] })
     expect(list.slice(1).map((s) => s.name)).toEqual(['GitHub', 'Issues', 'Someone', '知乎'])
     expect(new Set(list.map((s) => s.id)).size).toBe(5)
-    expect(countBadge(count, 'shortcut').title).toBe('已添加到 Dotab 4 个，1 个本来就有')
+    expect(countBadge(count, 'shortcut').title).toBe('已添加到 Micatab 4 个，1 个本来就有')
   })
 
   it('全都不是网页、存不下时说清楚，什么都不写', async () => {
     tabs = [1, 2].map((n) => tab(n, `chrome://${n}`, { highlighted: true, active: n === 1 }))
-    expect(countBadge((await click(1, 'dotab-tab-add'))[0], 'shortcut')).toMatchObject({ text: '!', title: '这些页面都不能添加到 Dotab' })
+    expect(countBadge((await click(1, 'dotab-tab-add'))[0], 'shortcut')).toMatchObject({ text: '!', title: '这些页面都不能添加到 Micatab' })
     expect(set).not.toHaveBeenCalled()
     tabs = [tab(1, 'https://a.com/', { highlighted: true, active: true })]
     set.mockRejectedValueOnce(new Error('quota'))

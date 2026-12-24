@@ -1,5 +1,7 @@
-// Dotab 存数据用到的所有键，集中在这里，免得两处各写一份、改了一处忘了另一处。
+// Micatab 存数据用到的所有键，集中在这里，免得两处各写一份、改了一处忘了另一处。
 // 这个文件只有常量，后台脚本也引用它。
+// 扩展以前叫 Dotab，0.6.80 改名 Micatab。存着数据的名字都还是 dotab 开头，不要跟着改：
+// 改了就读不到以前的快捷方式、设置、壁纸和同步（data/__tests__/storedNames.spec.ts 盯着）。
 
 // chrome.storage.local：跟着扩展走的正式数据（开发模式和测试里退回 localStorage）
 export const SHORTCUTS_KEY = 'dotab-shortcuts'

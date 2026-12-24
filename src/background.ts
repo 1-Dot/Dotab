@@ -1,7 +1,7 @@
-// 扩展的后台脚本：工具栏上点 Dotab 图标，或在网页上右键“添加到 Dotab”，
+// 扩展的后台脚本：工具栏上点 Micatab 图标，或在网页上右键“添加到 Micatab”，
 // 把当前页（右键在链接上时是那个链接）存成快捷方式。已经打开的新标签页会自动出现新图标。
-// 右键“放进 Dotab 稍后读”则放到新标签页底部的稍后读架上。标签栏上右键也有这两项（见 action/tabMenu.ts）。
-// 网页的网站已经在 Dotab 里时，图标上挂一个勾，点开是小菜单（见 action/toolbar.ts）。
+// 右键“放进 Micatab 稍后读”则放到新标签页底部的稍后读架上。标签栏上右键也有这两项（见 action/tabMenu.ts）。
+// 网页的网站已经在 Micatab 里时，图标上挂一个勾，点开是小菜单（见 action/toolbar.ts）。
 import { defaultShortcutName, findSameUrl, isPageUrl } from './utils/newShortcut'
 import { engineOfResultsUrl } from './data/searchEngines'
 // 这里不引入 store，免得把 Vue 打进后台脚本
@@ -50,7 +50,7 @@ async function showBadge({ text, color, title }: Badge, tabId?: number) {
     if (tabId !== undefined) holdTitle(tabId, 2500)
     setTimeout(() => {
       void chrome.action.setBadgeText({ text: '', tabId })
-      // 提示文字回到平常的样子：网站在 Dotab 里时是“已在 Dotab：…”
+      // 提示文字回到平常的样子：网站在 Micatab 里时是“已在 Micatab：…”
       if (tabId === undefined) void chrome.action.setTitle({ title: DEFAULT_TITLE })
       else chrome.tabs.get(tabId).then((tab) => refreshTab(tab), () => {})
     }, 2500)
@@ -61,8 +61,8 @@ async function showBadge({ text, color, title }: Badge, tabId?: number) {
 
 chrome.runtime.onInstalled.addListener(() => {
   chrome.contextMenus.removeAll(() => {
-    chrome.contextMenus.create({ id: MENU_ID, title: '添加到 Dotab', contexts: ['page', 'link'] })
-    chrome.contextMenus.create({ id: READ_LATER_MENU_ID, title: '放进 Dotab 稍后读', contexts: ['page', 'link'] })
+    chrome.contextMenus.create({ id: MENU_ID, title: '添加到 Micatab', contexts: ['page', 'link'] })
+    chrome.contextMenus.create({ id: READ_LATER_MENU_ID, title: '放进 Micatab 稍后读', contexts: ['page', 'link'] })
     createTabMenu()
   })
 })
@@ -80,7 +80,7 @@ chrome.contextMenus.onClicked.addListener((info, tab) => {
   void addShortcut(info.linkUrl ?? info.pageUrl ?? tab?.url).then((result) => showResult(result, tab?.id))
 })
 
-// 网站已经在 Dotab 里的网页，点图标打开的是小菜单，不会走到这里
+// 网站已经在 Micatab 里的网页，点图标打开的是小菜单，不会走到这里
 chrome.action.onClicked.addListener((tab) => {
   void addShortcut(tab.url).then((result) => showResult(result, tab.id))
 })

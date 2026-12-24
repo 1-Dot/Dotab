@@ -48,7 +48,7 @@ afterEach(() => {
 const labels = () => Array.from(root.querySelectorAll('button')).map((b) => b.textContent?.trim())
 
 describe('工具栏小菜单', () => {
-  it('网站在 Dotab 里：可以加成子页面，加上后子页面从预设往后排', async () => {
+  it('网站在 Micatab 里：可以加成子页面，加上后子页面从预设往后排', async () => {
     store['dotab-shortcuts'] = [{ id: 'gh', name: 'GitHub', url: 'https://github.com', extra: 1 }]
     await mount()
     expect(root.querySelector('.head-name')?.textContent).toBe('GitHub')
@@ -90,7 +90,7 @@ describe('工具栏小菜单', () => {
     expect(labels()[1]).toBe('已放进稍后读')
   })
 
-  it('网站不在 Dotab 里就直接关掉', async () => {
+  it('网站不在 Micatab 里就直接关掉', async () => {
     store['dotab-shortcuts'] = [{ id: 'bili', name: 'B站', url: 'https://www.bilibili.com' }]
     await mount()
     expect(window.close).toHaveBeenCalled()

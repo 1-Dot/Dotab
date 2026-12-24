@@ -1,4 +1,4 @@
-// 搜索框下面的推荐：搜索联想、打开的标签页、收藏夹、浏览记录、Dotab 快捷方式。
+// 搜索框下面的推荐：搜索联想、打开的标签页、收藏夹、浏览记录、Micatab 快捷方式。
 import { computed, ref, shallowRef, watch, type Ref } from 'vue'
 import { useSettingsStore } from '../stores/settings'
 import { useShortcutsStore } from '../stores/shortcuts'
@@ -288,7 +288,7 @@ export function useSuggestions(options: {
     if (picksOn.value) list.push(...pickCandidates(picks.value, options.query.value))
     if (p.tabs) list.push(...tabs.value.map((t) => ({ ...t, source: 'tab' as const })))
     list.push(...deviceCandidates.value)
-    // Dotab 的快捷方式总是算进来，它们本来就在页面上
+    // Micatab 的快捷方式总是算进来，它们本来就在页面上
     list.push(...shortcuts.shortcuts.map((s) => ({ url: s.url, title: s.name, source: 'shortcut' as const })))
     if (p.engine) {
       for (const s of engineList.value) {

@@ -5,7 +5,7 @@
       <img v-if="sites.length === 1" class="favicon" :src="faviconOf(sites[0])" alt="" width="16" height="16" />
       <FluentIcon v-else name="checkmark" :size="16" class="head-check" />
       <span class="head-name">{{ headName }}</span>
-      <span v-if="sites.length === 1" class="head-state">已在 Dotab</span>
+      <span v-if="sites.length === 1" class="head-state">已在 Micatab</span>
     </div>
     <hr>
     <ul>
@@ -51,7 +51,7 @@ const subStates = ref<Record<string, SubState>>({})
 const readLater = ref<ReadLaterState>('ready')
 const note = ref('')
 
-const headName = computed(() => (sites.value.length === 1 ? sites.value[0].name : '这个网站已在 Dotab'))
+const headName = computed(() => (sites.value.length === 1 ? sites.value[0].name : '这个网站已在 Micatab'))
 
 const faviconOf = (site: Shortcut) => site.customFavicon || chromeFavicon(site.url, 32) || ''
 
@@ -142,7 +142,7 @@ onMounted(async () => {
     if (!tab?.url) return window.close()
     const { list } = await readShortcuts()
     const found = findSiteShortcuts(list, tab.url)
-    // 网站刚从 Dotab 删掉、图标还没来得及换：照旧没东西可做，关掉
+    // 网站刚从 Micatab 删掉、图标还没来得及换：照旧没东西可做，关掉
     if (!found.length) return window.close()
     page.value = { url: tab.url, title: tab.title ?? '' }
     sites.value = found

@@ -10,7 +10,7 @@ const isMac = /Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent)
 
 const MODIFIER_KEYS = new Set(['Control', 'Shift', 'Alt', 'Meta', 'AltGraph'])
 
-// 浏览器里点链接时这些组合的效果；Alt 点击在 Dotab 里是“在当前页打开”（见 ShortcutItem）
+// 浏览器里点链接时这些组合的效果；Alt 点击在 Micatab 里是“在当前页打开”（见 ShortcutItem）
 export function hintFor(e: { ctrlKey: boolean; metaKey: boolean; shiftKey: boolean; altKey: boolean }): ModifierHint | null {
   const primary = isMac ? e.metaKey : e.ctrlKey
   const other = isMac ? e.ctrlKey : e.metaKey

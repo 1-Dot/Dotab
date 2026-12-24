@@ -21,8 +21,8 @@ export interface AddCount {
 
 export const createTabMenu = () => {
   if (!chrome.contextMenus.ContextType?.TAB) return
-  chrome.contextMenus.create({ id: ADD_ID, title: '添加到 Dotab', contexts: ['tab'] })
-  chrome.contextMenus.create({ id: READ_LATER_ID, title: '放进 Dotab 稍后读', contexts: ['tab'] })
+  chrome.contextMenus.create({ id: ADD_ID, title: '添加到 Micatab', contexts: ['tab'] })
+  chrome.contextMenus.create({ id: READ_LATER_ID, title: '放进 Micatab 稍后读', contexts: ['tab'] })
 }
 
 // 点的时候 Chrome 只给右键的那一个标签。它在选中的几个里时，这几个都算，按标签栏的顺序；
@@ -42,7 +42,7 @@ const isHome = (url: string) => {
   return u.pathname === '/' && !u.search
 }
 
-// 名字和“添加到 Dotab”一样用网站名。几个页面会撞成同一个名字时（同一个网站开了几页，或者已经有叫这个的），
+// 名字和“添加到 Micatab”一样用网站名。几个页面会撞成同一个名字时（同一个网站开了几页，或者已经有叫这个的），
 // 首页留着网站名，其余的用网页标题
 const nameFor = (page: PageLike & { url: string }, taken: readonly string[]) => {
   const name = defaultShortcutName(page.url)

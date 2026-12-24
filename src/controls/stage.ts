@@ -174,7 +174,7 @@ export const shootAll = async (book: Book) => {
     await see('.hint-swatch')
     book.put('search-box', '认出颜色', box, focus)
 
-    await type(input, '{"name":"Dotab","tags":[1,2]}', 'insertFromPaste')
+    await type(input, '{"name":"Micatab","tags":[1,2]}', 'insertFromPaste')
     await see('.json-preview')
     book.put('json', '打开时', q('.json-preview'), { style: { ...LOOSE, width: '100%' } })
 
@@ -210,14 +210,14 @@ export const shootAll = async (book: Book) => {
     })
     const rows: SuggestionRow[] = [
       { kind: 'jump', key: 'jump', url: 'https://github.com/1-Dot/Dotab', label: ' GitHub 仓库', target: '1-Dot/Dotab' },
-      { kind: 'search', key: 's1', text: 'dotab 新标签页' },
-      url('guide', { title: 'Dotab 使用指南', source: 'tab', tabId: 11, windowId: 1, bookmarked: true }),
-      url('changelog', { title: 'Dotab 更新日志' }),
-      { kind: 'search', key: 's2', text: 'dotab chrome 扩展', detail: '相关搜索' },
+      { kind: 'search', key: 's1', text: 'micatab 新标签页' },
+      url('guide', { title: 'Micatab 使用指南', source: 'tab', tabId: 11, windowId: 1, bookmarked: true }),
+      url('changelog', { title: 'Micatab 更新日志' }),
+      { kind: 'search', key: 's2', text: 'micatab chrome 扩展', detail: '相关搜索' },
     ]
     const unmount = mountOne(
       SuggestionList,
-      { rows, selected: 1, query: 'dotab', visible: true, listId: 'shot-suggest', popupStyle: {}, offer: { name: '示例' } },
+      { rows, selected: 1, query: 'micatab', visible: true, listId: 'shot-suggest', popupStyle: {}, offer: { name: '示例' } },
       pinia,
     )
     // 搜索框自己的推荐列表这时也可能刚冒出来，只认自己挂的这一份
@@ -298,7 +298,7 @@ export const shootAll = async (book: Book) => {
     book.put('toast', '按钮悬停', undo, { style, force: [{ as: 'hover', at: '.toast-action' }] })
     book.put('toast', '按钮按下', undo, { style, force: [{ as: 'press', at: '.toast-action' }] })
     book.put('toast', '按钮键盘聚焦', undo, { style, force: [{ as: 'focus', at: '.toast-action' }] })
-    const two = await show('已加进 Dotab', { actionLabel: '撤销', secondaryLabel: '编辑' })
+    const two = await show('已加进 Micatab', { actionLabel: '撤销', secondaryLabel: '编辑' })
     book.put('toast', '两个按钮', two, { style })
     toasts.dismiss()
     await gone('.toast')

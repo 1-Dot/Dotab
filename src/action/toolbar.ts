@@ -1,6 +1,6 @@
-// 238 工具栏图标认得这页：当前网页的网站已经在 Dotab 里时，图标右下角挂一个小勾，
+// 238 工具栏图标认得这页：当前网页的网站已经在 Micatab 里时，图标右下角挂一个小勾，
 // 点开是一个小菜单（popup.html），可以把这页加成那个快捷方式的子页面，或者放进稍后读。
-// 不在 Dotab 里的网页照旧：点图标直接添加成快捷方式（background.ts 里的 onClicked）。
+// 不在 Micatab 里的网页照旧：点图标直接添加成快捷方式（background.ts 里的 onClicked）。
 //
 // 图标、提示文字、弹出框都只对这一个标签页设置；标签页跳到别的网页时 Chrome 会把它们清掉，
 // 所以网址变了、换了标签页、快捷方式有增减时重新判断一次。
@@ -9,10 +9,10 @@ import { SHORTCUTS_KEY } from '../data/storageKeys'
 import { parseShortcuts } from '../model/shortcuts'
 import { findSiteShortcuts } from '../model/siteMatch'
 
-export const DEFAULT_TITLE = '添加到 Dotab'
+export const DEFAULT_TITLE = '添加到 Micatab'
 const POPUP = 'popup.html'
 const ICON_PATHS = { 16: 'images/icon16.png', 32: 'images/icon32.png' }
-// 图标右下格原本是一个冰蓝的点；在 Dotab 里时这个点长大成一个蓝底白勾（深一档的蓝，白勾看得清），
+// 图标右下格原本是一个冰蓝的点；在 Micatab 里时这个点长大成一个蓝底白勾（深一档的蓝，白勾看得清），
 // 照图标本身的 Win11 风格从左上到右下带一点渐变
 const CHECK_BG: [string, string] = ['#2b9cf0', '#0063b8']
 
@@ -95,7 +95,7 @@ export async function refreshTab(tab: { id?: number; url?: string; incognito?: b
       if (images) await chrome.action.setIcon({ tabId, imageData: images })
       await chrome.action.setPopup({ tabId, popup: POPUP })
       if (!busyTitles.has(tabId)) {
-        await chrome.action.setTitle({ tabId, title: `已在 Dotab：${matches.map((s) => s.name).join('、')}` })
+        await chrome.action.setTitle({ tabId, title: `已在 Micatab：${matches.map((s) => s.name).join('、')}` })
       }
     } else {
       await chrome.action.setIcon({ tabId, path: ICON_PATHS })

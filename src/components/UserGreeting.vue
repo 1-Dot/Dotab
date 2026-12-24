@@ -60,7 +60,7 @@ const onEdited = (text: string | null) => {
   if (text !== null) void settingsStore.updateGreetingMessage(text || DEFAULT_GREETING)
 }
 
-// 问候语末尾的强调色小点，就是 Dotab 的“点”。本身以标点或表情结尾时不加
+// 问候语末尾的强调色小点，取自原来的名字 Dotab 的“点”。本身以标点或表情结尾时不加
 const showDot = computed(() => {
   const text = greeting.value.trim()
   return text !== '' && /[\p{L}\p{N}]$/u.test(text)

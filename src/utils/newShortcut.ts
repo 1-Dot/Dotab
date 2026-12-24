@@ -1,4 +1,4 @@
-// 添加快捷方式的三条路（添加对话框、拖进页面、工具栏和右键菜单的“添加到 Dotab”）共用的规则：
+// 添加快捷方式的三条路（添加对话框、拖进页面、工具栏和右键菜单的“添加到 Micatab”）共用的规则：
 // 网址怎么认、什么算已经有了、默认叫什么名字。这里不引入 Vue 和 store，后台脚本也能用。
 import { nameFromUrl } from './shortcutName'
 import { resolveInput } from './url'

@@ -104,7 +104,7 @@ export function parseSuggestions(data: unknown, query: string): EngineSuggestion
     if (!text) return
     const type = String(types[i] ?? 'QUERY').toUpperCase()
     if (type.startsWith('PERSONALIZED')) return
-    // 算式 Dotab 自己会算
+    // 算式 Micatab 自己会算
     if (type === 'CALCULATOR') return
     const key = text.toLowerCase()
     if (seen.has(key)) return
