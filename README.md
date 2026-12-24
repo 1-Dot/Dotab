@@ -1,13 +1,16 @@
 # Micatab
 
-一个带有一些我个人想法风味的新标签页扩展
+一个将 Fluent Design 融入我个人设计思考的、带有强烈个人口味的 Chrome 新标签页扩展，希望提供克制但足够有独创性、清爽精致的视觉和交互体验，仍在初期开发中
 
-提供和你的浏览器一致但更清爽精致的体验，只计划提供基本的快捷方式管理和自定义设置
+使用 [Manrope](https://github.com/googlefonts/manrope) 字体（OFL）和 [Fluent UI System Icons](https://github.com/microsoft/fluentui-system-icons) 图标（MIT）
 
-基于但不完全遵守 Fluent Design
+## 安装
 
-使用 Manrope 字体和 [Fluent UI System Icons](https://github.com/microsoft/fluentui-system-icons) 图标（MIT）
+需要 [Node.js](https://nodejs.org) 22 以上
 
-代码的具体实现由 AI 大量辅助
+```
+npm install
+npm run build
+```
 
-浅色模式下基本遵循原设计想法；深色模式暂时由 AI 负责补全，未经审慎考虑
+然后打开 `chrome://extensions`，开启右上角的“开发者模式”，点“加载已解压的扩展程序”，选择生成的 `dist` 文件夹
