@@ -11,6 +11,7 @@
             'is-drag-placeholder': drag.active && drag.id === shortcut.id,
             'is-landing-slot': landingIds.has(shortcut.id),
             'is-match': uiStore.matchedShortcutId === shortcut.id,
+            'is-pressed': heldShortcut?.id === shortcut.id,
             'is-taking-in': drag.takeInId === shortcut.id || imageOverId === shortcut.id,
           }" :mod-hint="modHint" :drop-hint="imageOverId === shortcut.id ? IMAGE_HINT : dropHintFor(shortcut.id)" link-drag
           :renaming="renamingId === shortcut.id" @rename="finishRename" @pointerdown="onPointerDown" @dragstart="(event: DragEvent) => onDragStart(event, shortcut)"
@@ -166,7 +167,7 @@ useReadLaterDropped()
 
 const isModalOpen = () => uiStore.isAnyModalOpen
 
-const { contextMenu, openContextMenu, closeContextMenu } = useContextMenu<Shortcut | null>()
+const { contextMenu, heldShortcut, openContextMenu, closeContextMenu } = useContextMenu<Shortcut | null>()
 
 // 在图标以外的空白处右键：同一种菜单，放“添加快捷方式”和“设置”
 const onPageContextMenu = (event: MouseEvent) => {

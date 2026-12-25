@@ -232,7 +232,9 @@ const onFaviconLoad = (event: Event) => {
     }
   }
 
-  &:active {
+  // is-pressed：按住右键时和左键按下一样（见 useContextMenu 的 heldShortcut）
+  &:active,
+  &.is-pressed {
     transform: scale(0.97);
     filter: brightness(0.95);
     transition-duration: 0.05s;

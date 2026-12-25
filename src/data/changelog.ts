@@ -7,6 +7,11 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: '0.6.84',
+    date: '2026-12-25',
+    items: ['在 macOS 上按住右键点快捷方式时，图标也会显示按下的样子，直到松开，和 Windows 一样'],
+  },
+  {
     version: '0.6.83',
     date: '2026-12-25',
     items: [

@@ -1,4 +1,4 @@
-import { reactive, onMounted, onUnmounted, nextTick, type UnwrapRef } from 'vue'
+import { reactive, shallowRef, onMounted, onUnmounted, nextTick, type UnwrapRef } from 'vue'
 
 interface ContextMenuState<T> {
   visible: boolean
@@ -280,6 +280,9 @@ export function useContextMenu<T>() {
   // 按下时已经由这里打开了菜单，浏览器随后发出的那次右键事件要吞掉，免得重复打开或弹出系统菜单
   let swallowUntil = 0
   let pressedItem: HTMLElement | null = null
+  // 右键正按在哪一个快捷方式上，松开就清空。Windows 上 :active 会一直留到松开；macOS 上右键事件在按下时就发出，
+  // Chrome 随即收回 :active，所以靠它让两边一样
+  const heldShortcut = shallowRef<T | null>(null)
 
   const MENU_ITEM = '.context-menu-content li'
 
@@ -289,6 +292,17 @@ export function useContextMenu<T>() {
     pressedItem?.classList.remove('is-pressed')
     pressedItem = item
     item?.classList.add('is-pressed')
+  }
+
+  const endPress = () => {
+    press = null
+    heldShortcut.value = null
+    setPressed(null)
+  }
+
+  // 切到别的窗口后收不到松开的事件，先恢复原样
+  const handleBlur = () => {
+    heldShortcut.value = null
   }
 
   const itemAt = (x: number, y: number) => document.elementFromPoint(x, y)?.closest<HTMLElement>(MENU_ITEM) ?? null
@@ -302,9 +316,8 @@ export function useContextMenu<T>() {
 
   const handleRightMouseDown = (event: MouseEvent) => {
     if (event.button !== 2 || !event.isTrusted) return
-    press = null
+    endPress()
     swallowUntil = 0
-    setPressed(null)
     const target = event.target
     if (!(target instanceof Element) || isEditable(target)) return
     // 在菜单上按右键：按住时显示按下的样式，松开时当成左键点
@@ -339,6 +352,7 @@ export function useContextMenu<T>() {
       target.dispatchEvent(new MouseEvent('contextmenu', init))
       if (contextMenu.visible) {
         press = start
+        heldShortcut.value = contextMenu.shortcut as T | null
       } else {
         // 这里不归我们的菜单管（比如稍后读架、对话框里），交还给浏览器
         swallowUntil = 0
@@ -350,8 +364,7 @@ export function useContextMenu<T>() {
     if (!press) return
     // 右键已经在别处松开了（比如移出窗口后松开）
     if ((event.buttons & 2) === 0) {
-      press = null
-      setPressed(null)
+      endPress()
       return
     }
     press.travelled = Math.max(press.travelled, Math.hypot(event.clientX - press.x, event.clientY - press.y))
@@ -361,8 +374,7 @@ export function useContextMenu<T>() {
   const handleRightMouseUp = (event: MouseEvent) => {
     if (event.button !== 2) return
     const current = press
-    press = null
-    setPressed(null)
+    endPress()
     // Windows 在松开右键后才发出右键事件，再吞一小会儿
     if (swallowUntil) swallowUntil = performance.now() + 400
     if (!current || !contextMenu.visible) return
@@ -415,6 +427,7 @@ export function useContextMenu<T>() {
     window.addEventListener('mousemove', handleRightMouseMove, true)
     window.addEventListener('mouseup', handleRightMouseUp, true)
     window.addEventListener('keydown', handleKeyDown, true)
+    window.addEventListener('blur', handleBlur)
   })
 
   onUnmounted(() => {
@@ -424,10 +437,12 @@ export function useContextMenu<T>() {
     window.removeEventListener('mousemove', handleRightMouseMove, true)
     window.removeEventListener('mouseup', handleRightMouseUp, true)
     window.removeEventListener('keydown', handleKeyDown, true)
+    window.removeEventListener('blur', handleBlur)
   })
 
   return {
     contextMenu,
+    heldShortcut,
     openContextMenu,
     closeContextMenu,
   }
