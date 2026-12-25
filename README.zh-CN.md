@@ -11,8 +11,8 @@
 需要 [Node.js](https://nodejs.org) 22.13 以上
 
 ```
-npm install
-npm run build
+pnpm install
+pnpm run build
 ```
 
 然后打开 `chrome://extensions`，开启右上角的“开发者模式”，点“加载已解压的扩展程序”，选择生成的 `dist` 文件夹

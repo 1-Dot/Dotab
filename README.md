@@ -11,8 +11,8 @@ Uses the [Manrope](https://github.com/googlefonts/manrope) typeface (OFL) and [F
 Requires [Node.js](https://nodejs.org) 22.13 or later.
 
 ```
-npm install
-npm run build
+pnpm install
+pnpm run build
 ```
 
 Then open `chrome://extensions`, turn on **Developer mode** in the top right, click **Load unpacked** and select the generated `dist` folder.
