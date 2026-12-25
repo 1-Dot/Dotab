@@ -5,7 +5,7 @@ const store: Record<string, unknown> = {}
 let granted = false
 const checkedOrigins: string[] = []
 const alarms = new Set<string>()
-const cached = new Map<string, Blob>()
+const cached = new Map<string, ArrayBuffer>()
 const fetched: string[] = []
 let spotlightOk = true
 let bingDay = '20261217'
@@ -34,8 +34,8 @@ const fakeChrome = {
 
 const fakeCaches = {
   open: async () => ({
-    match: async (url: string) => (cached.has(url) ? new Response(await cached.get(url)!.arrayBuffer()) : undefined),
-    put: async (url: string, response: Response) => void cached.set(url, await response.blob()),
+    match: async (url: string) => (cached.has(url) ? new Response(cached.get(url)!) : undefined),
+    put: async (url: string, response: Response) => void cached.set(url, await response.arrayBuffer()),
     keys: async () => [...cached.keys()].map((url) => ({ url })),
     delete: async (request: { url: string }) => cached.delete(request.url),
   }),
