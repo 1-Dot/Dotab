@@ -30,9 +30,11 @@ const fillIn = () => {
   })
   Object.assign(Element.prototype, { scrollIntoView() {}, scrollTo() {} })
   const matches = Element.prototype.matches
-  Element.prototype.matches = function (selector: string) {
-    return selector === ':popover-open' ? false : matches.call(this, selector)
-  }
+  Object.assign(Element.prototype, {
+    matches(this: Element, selector: string) {
+      return selector === ':popover-open' ? false : matches.call(this, selector)
+    },
+  })
   vi.stubGlobal('ResizeObserver', class {
     observe() {}
     unobserve() {}
