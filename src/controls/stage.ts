@@ -439,6 +439,16 @@ export const shootAll = async (book: Book) => {
         { as: 'focus', at: '[data-section="search"]' },
       ],
     })
+    const find = { width: '166px', margin: '0' }
+    book.put('field-find', '空', q('.find'), { style: find })
+    book.put('field-find', '空，聚焦', q('.find'), { style: find, force: [{ as: 'focus', at: '.find-input' }] })
+    await type(q('.find-input'), '主题')
+    await until(() => q('.pcont h3')?.textContent === '搜索结果')
+    book.put('field-find', '有字', q('.find'), { style: find })
+    book.put('field-find', '清空悬停', q('.find'), { style: find, force: [{ as: 'hover', at: '.find-clear' }] })
+    book.put('field-find', '清空键盘聚焦', q('.find'), { style: find, force: [{ as: 'focus', at: '.find-clear' }] })
+    q('.find-clear')?.click()
+    await until(() => q('.pcont h3')?.textContent === '个人')
     // 不写 transform：按下时的缩小就靠它
     book.states('btn-close', q('.pane-close'), { style: { position: 'relative', inset: 'auto' } })
     const small = { width: '176px' }

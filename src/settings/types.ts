@@ -39,6 +39,10 @@ export interface Setting {
   experimental?: boolean
   // 什么时候有这一项，不写就是一直有
   when?: () => boolean
+  // 搜到了但现在没有这一项时：说要先开什么，id 是那一项
+  needs?: { text: string; id: string }
+  // 搜索时也认的别的叫法，空格隔开
+  keywords?: string
 
   // 图标的位置换成别的（头像、缩略图），或者空着、和上面一项的标题对齐
   lead?: () => VNode
@@ -69,6 +73,18 @@ export interface SettingPage {
   label: string
   icon: string
   groups: SettingGroup[]
+}
+
+// 清单里的一项在哪一栏，细项连着它上面那一项
+export const locate = (pages: SettingPage[], id: string): { page: SettingPage; item: Setting; parent?: Setting } | null => {
+  for (const page of pages) {
+    for (const parent of page.groups.flatMap((group) => group.items)) {
+      if (parent.id === id) return { page, item: parent }
+      const item = parent.children?.find((child) => child.id === id)
+      if (item) return { page, item, parent }
+    }
+  }
+  return null
 }
 
 export const isShown = (item: Setting) => item.when?.() ?? true

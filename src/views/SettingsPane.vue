@@ -8,14 +8,20 @@
         <div class="pane">
           <div class="pside">
             <h2>设置</h2>
-            <SettingsNav ref="navRef" v-model="pageId" :pages="pages" />
+            <SettingsSearch v-model="query" @enter="focusFirst" />
+            <SettingsNav ref="navRef" :pages="pages" :current="pageId" :searching="searching" @pick="pickPage" />
           </div>
 
           <div class="pmain">
             <button type="button" class="pane-close" aria-label="关闭设置" @click="close()"><FluentIcon name="dismiss" :size="16" /></button>
             <div ref="contentRef" class="pcont">
-              <Transition name="section" mode="out-in">
-                <section :key="page.id">
+              <Transition name="section" mode="out-in" @enter="settle">
+                <section v-if="searching" key="results">
+                  <h3>搜索结果</h3>
+                  <SettingGroups :groups="results" />
+                  <p v-if="!results.length" class="none-found" role="status">没有找到“{{ query.trim() }}”</p>
+                </section>
+                <section v-else :key="page.id">
                   <h3>{{ page.label }}</h3>
                   <AboutSection v-if="page.id === 'about'" />
                   <SettingGroups v-else :groups="page.groups" />
@@ -36,9 +42,12 @@ import FluentIcon from '../components/FluentIcon.vue'
 import AboutSection from '../components/settings/AboutSection.vue'
 import SettingGroups from '../components/settings/SettingGroups.vue'
 import SettingsNav from '../components/settings/SettingsNav.vue'
+import SettingsSearch from '../components/settings/SettingsSearch.vue'
 import { useSettingsList } from '../settings/list'
+import { searchSettings } from '../settings/search'
 import type { SettingPage } from '../settings/types'
 import { usePaneMotion } from '../settings/usePaneMotion'
+import { usePaneReveal } from '../settings/usePaneReveal'
 import { useSettingsForm } from '../settings/useSettingsForm'
 import { useSettingsStore, DEFAULT_GREETING, type SettingsState } from '../stores/settings'
 import { useToastStore } from '../stores/toast'
@@ -55,9 +64,21 @@ const navRef = ref<InstanceType<typeof SettingsNav> | null>(null)
 const contentRef = ref<HTMLElement | null>(null)
 const pageId = ref<SettingPage['id']>('me')
 const page = computed(() => pages.find((p) => p.id === pageId.value)!)
-watch(pageId, () => {
+
+// --- 查找：左边打字，右边就换成找到的那几项 ---
+const query = ref('')
+const searching = computed(() => !!query.value.trim())
+const { reveal, settle } = usePaneReveal({ pages, pageId, query, content: contentRef })
+const results = computed(() => searchSettings(pages, query.value, reveal))
+watch([pageId, query], () => {
   if (contentRef.value) contentRef.value.scrollTop = 0
 })
+const pickPage = (id: SettingPage['id']) => {
+  query.value = ''
+  pageId.value = id
+}
+const focusFirst = () =>
+  contentRef.value?.querySelector<HTMLElement>('section :is(button, input, a[href]):not(:disabled)')?.focus()
 
 const motion = usePaneMotion({
   isOpen: () => uiStore.isSettingsModalOpen,
@@ -76,6 +97,7 @@ watch(
     returnFocus = document.activeElement as HTMLElement | null
     before = JSON.parse(JSON.stringify(settingsStore.$state))
     pageId.value = 'me'
+    query.value = ''
     motion.measure()
     fill()
     refresh()
@@ -111,7 +133,8 @@ const onNativeClose = () => {
 }
 
 const onKeydown = (event: KeyboardEvent) => {
-  if (event.key === 'Escape' && uiStore.isSettingsModalOpen) {
+  // 输入法选字时的 Esc 归输入法
+  if (event.key === 'Escape' && !event.isComposing && uiStore.isSettingsModalOpen) {
     event.preventDefault()
     void close()
   }
@@ -243,6 +266,12 @@ onUnmounted(() => window.removeEventListener('keydown', onKeydown))
     font-weight: 600;
     color: var(--text-primary-color);
   }
+}
+
+.none-found {
+  margin: 0;
+  font-size: 14px;
+  color: var(--text-secondary-color);
 }
 
 .section-enter-active {

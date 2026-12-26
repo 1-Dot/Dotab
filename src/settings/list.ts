@@ -38,7 +38,27 @@ const OPEN_ANIMATIONS: { value: OpenAnimation; label: string }[] = [
 
 const IMAGE = 'image/*'
 
+// 搜到现在用不了的设置时，说要先开什么
+const NEEDS = {
+  color: { text: '先把背景换成“纯色”', id: 'background' },
+  image: { text: '先把背景换成“图片”', id: 'background' },
+  online: { text: '先把背景换成必应每日壁纸或 Windows 聚焦', id: 'background' },
+  picture: { text: '先把背景换成图片或在线壁纸', id: 'background' },
+  overlay: { text: '先打开“柔化背景图”', id: 'overlay' },
+  engine: { text: '先打开“搜索引擎联想”', id: 'suggest-engine' },
+}
+
 type KeysOf<T, V> = { [K in keyof T]: T[K] extends V ? K : never }[keyof T]
+
+// 关于页里的东西：平时不在清单里画，搜到时带过去
+const aboutItem = (id: string, title: string, icon: string, keywords: string): Setting => ({
+  id,
+  title,
+  icon,
+  keywords,
+  when: () => false,
+  needs: { text: '在“关于”里', id },
+})
 
 export function useSettingsList(form: SettingsForm, pane: { save: () => Promise<void>; close: () => Promise<void> }) {
   const toastStore = useToastStore()
@@ -75,6 +95,7 @@ export function useSettingsList(form: SettingsForm, pane: { save: () => Promise<
     title,
     indent: true,
     when: () => form.bgType === 'color',
+    needs: NEEDS.color,
     color: { value: () => form[key], set: (value) => (form[key] = value) },
   })
 
@@ -104,6 +125,7 @@ export function useSettingsList(form: SettingsForm, pane: { save: () => Promise<
             {
               id: 'avatar',
               title: '头像',
+              keywords: '照片 avatar',
               lead: () => h('img', { src: imageUrl(form.avatarUrl), alt: '', class: 'row-avatar', draggable: 'false' }),
               actions: [
                 {
@@ -123,6 +145,7 @@ export function useSettingsList(form: SettingsForm, pane: { save: () => Promise<
             {
               id: 'greeting',
               title: '欢迎消息',
+              keywords: '问候语 名字 greeting',
               icon: 'chat',
               desc: () =>
                 hasGreetingTokens(form.greeting) ? '现在显示：' + renderGreeting(form.greeting.trim()) : undefined,
@@ -145,6 +168,7 @@ export function useSettingsList(form: SettingsForm, pane: { save: () => Promise<
             {
               id: 'theme',
               title: '主题',
+              keywords: '深浅色 浅色 深色 夜间 暗色 跟随系统 theme dark light',
               icon: 'dark_theme',
               body: {
                 draw: () => h(ThemePicker, { modelValue: form.themeMode, 'onUpdate:modelValue': (v) => (form.themeMode = v) }),
@@ -153,6 +177,7 @@ export function useSettingsList(form: SettingsForm, pane: { save: () => Promise<
             {
               id: 'accent',
               title: '强调色',
+              keywords: '主题色 颜色 冰蓝 石墨 樱 跟随背景 accent color',
               icon: 'color',
               desc: () => accentName(form.accent),
               body: {
@@ -169,10 +194,11 @@ export function useSettingsList(form: SettingsForm, pane: { save: () => Promise<
         {
           title: '动画',
           items: [
-            { id: 'entrance', title: '入场动画', icon: 'sparkle', ...onOff('entranceAnimation') },
+            { id: 'entrance', title: '入场动画', icon: 'sparkle', keywords: '动效 animation', ...onOff('entranceAnimation') },
             {
               id: 'open-animation',
               title: '打开动画',
+              keywords: '动效 转场 animation',
               icon: 'window_arrow_up',
               experimental: true,
               desc: () =>
@@ -188,6 +214,7 @@ export function useSettingsList(form: SettingsForm, pane: { save: () => Promise<
             {
               id: 'placeholder',
               title: '占位文字淡出成光标',
+              keywords: '动效 提示文字 placeholder',
               icon: 'text_field',
               experimental: true,
               desc: '点进搜索框时，占位文字从句末往开头一字一字淡掉，淡到开头时光标亮起。',
@@ -201,6 +228,7 @@ export function useSettingsList(form: SettingsForm, pane: { save: () => Promise<
             {
               id: 'switch-to-open',
               title: '已经开着时切过去',
+              keywords: '标签页 切换 重复打开 alt',
               icon: 'tab_desktop_arrow_clockwise',
               desc: '快捷方式看网站，子页面和稍后读要正好是那一页。开着的网站图标下面有一道短横，开着几页就分成几段，右键能看到是哪几页。按住 Alt 点击仍在当前页打开。',
               ...onOff('switchToOpenTab'),
@@ -208,6 +236,7 @@ export function useSettingsList(form: SettingsForm, pane: { save: () => Promise<
             {
               id: 'unread',
               title: '快捷方式上显示未读数',
+              keywords: '通知 消息 角标 徽标 badge bilibili',
               icon: 'alert_badge',
               desc: '用你在 Chrome 里已经登录的账号查，不用另外登录。',
               expander: { open: unread.open, summary: () => unread.summary.value },
@@ -232,6 +261,7 @@ export function useSettingsList(form: SettingsForm, pane: { save: () => Promise<
             {
               id: 'background',
               title: '背景',
+              keywords: '壁纸 图片 纯色 bing spotlight wallpaper background',
               icon: 'image',
               desc: () => background.note.value,
               select: {
@@ -249,8 +279,10 @@ export function useSettingsList(form: SettingsForm, pane: { save: () => Promise<
             {
               id: 'image-separate',
               title: '分别设置浅色和深色背景图',
+              keywords: '壁纸 深色 浅色',
               indent: true,
               when: () => form.bgType === 'image',
+              needs: NEEDS.image,
               ...onOff('bgImageSeparate'),
             },
             imageItem('image', '背景图', 'both'),
@@ -264,17 +296,21 @@ export function useSettingsList(form: SettingsForm, pane: { save: () => Promise<
             {
               id: 'credit',
               title: '右下角显示地点和出处',
+              keywords: '摄影师 版权 在线壁纸',
               icon: 'location',
               desc: '鼠标移上去能看到标题和摄影师，点心形收藏，还能往回翻最近的 10 张。',
               when: isOnline,
+              needs: NEEDS.online,
               ...onOff('wallpaperCredit'),
             },
             {
               id: 'favorites-only',
               title: '只在收藏里轮换',
+              keywords: '收藏 在线壁纸',
               icon: 'heart',
               desc: () => favorites.desc.value,
               when: isOnline,
+              needs: NEEDS.online,
               ...onOff('wallpaperFavoritesOnly'),
               body: {
                 when: () => favorites.favorites.value.length > 0,
@@ -296,25 +332,31 @@ export function useSettingsList(form: SettingsForm, pane: { save: () => Promise<
             {
               id: 'overlay',
               title: '柔化背景图',
+              keywords: '模糊 遮罩 蒙层 提亮 blur overlay',
               icon: 'blur',
               desc: '图上盖一层上浓下淡的底色，从上往下由糊到清，画面 72% 高以下完全清楚。在页面空白处按住可以看原图。',
               when: isPicture,
+              needs: NEEDS.picture,
               ...onOff('backgroundOverlay'),
               children: [
                 {
                   id: 'overlay-adaptive',
                   title: '按图片明暗自动调整浓淡',
+                  keywords: '壁纸 亮度',
                   desc: () =>
                     form.overlayAdaptive
                       ? '亮的图少提一点，暗的或花的图多提一点，字不够清楚时再加浓。'
                       : '按原设计稿的浓淡，上面 85%，下面 50%。',
                   when: () => form.backgroundOverlay,
+                  needs: NEEDS.overlay,
                   ...onOff('overlayAdaptive'),
                 },
                 {
                   id: 'overlay-strength',
                   title: '底色浓度',
+                  keywords: '遮罩 不透明度 提亮',
                   when: () => form.backgroundOverlay,
+                  needs: NEEDS.overlay,
                   slider: {
                     value: () => form.overlayStrength,
                     set: (value) => (form.overlayStrength = value),
@@ -328,8 +370,10 @@ export function useSettingsList(form: SettingsForm, pane: { save: () => Promise<
                 {
                   id: 'overlay-blur',
                   title: '模糊',
+                  keywords: '柔化 blur',
                   desc: '最上面的模糊，和 Figma 的数值一致，原稿是 64。双击滑块恢复默认。',
                   when: () => form.backgroundOverlay,
+                  needs: NEEDS.overlay,
                   slider: {
                     value: () => form.overlayBlur,
                     set: (value) => (form.overlayBlur = value),
@@ -345,9 +389,11 @@ export function useSettingsList(form: SettingsForm, pane: { save: () => Promise<
             {
               id: 'wallpaper-entrance',
               title: '壁纸入场动画',
+              keywords: '动效 animation wallpaper',
               icon: 'image_sparkle',
               desc: '壁纸从稍大一点缩回原位，同时由糊变清。关掉入场动画时也不播。',
               when: isPicture,
+              needs: NEEDS.picture,
               ...onOff('wallpaperEntrance'),
             },
           ],
@@ -365,6 +411,7 @@ export function useSettingsList(form: SettingsForm, pane: { save: () => Promise<
             {
               id: 'focus-search',
               title: '新标签页打开时光标进搜索框',
+              keywords: '焦点 地址栏 自动聚焦 focus',
               icon: 'cursor',
               experimental: true,
               desc: () =>
@@ -379,13 +426,16 @@ export function useSettingsList(form: SettingsForm, pane: { save: () => Promise<
             {
               id: 'suggest-engine',
               title: '搜索引擎联想',
+              keywords: '建议 候选 suggest',
               icon: 'search_sparkle',
               ...suggestOnOff('engine'),
               children: [
                 {
                   id: 'suggest-source',
                   title: '联想来源',
+                  keywords: '建议 候选 google bing',
                   when: () => form.suggest.engine,
+                  needs: NEEDS.engine,
                   select: {
                     options: () => suggestSources.value,
                     value: () => form.suggest.source,
@@ -394,20 +444,22 @@ export function useSettingsList(form: SettingsForm, pane: { save: () => Promise<
                 },
               ],
             },
-            { id: 'suggest-tabs', title: '已打开的标签页', icon: 'tab_desktop_multiple', ...suggestOnOff('tabs') },
+            { id: 'suggest-tabs', title: '已打开的标签页', icon: 'tab_desktop_multiple', keywords: '推荐 tabs', ...suggestOnOff('tabs') },
             {
               id: 'suggest-devices',
               title: '其他设备上的标签页',
+              keywords: '推荐 手机 同步',
               icon: 'phone_laptop',
               desc: '要在 Chrome 里登录并开启同步',
               ...suggestOnOff('devices'),
             },
-            { id: 'suggest-bookmarks', title: '收藏夹', icon: 'bookmark', ...suggestOnOff('bookmarks') },
-            { id: 'suggest-history', title: '浏览过的网页', icon: 'history', ...suggestOnOff('history') },
-            { id: 'suggest-autofill', title: '自动补全常去的网址', icon: 'textbox', ...suggestOnOff('autofill') },
+            { id: 'suggest-bookmarks', title: '收藏夹', icon: 'bookmark', keywords: '推荐 书签 bookmarks', ...suggestOnOff('bookmarks') },
+            { id: 'suggest-history', title: '浏览过的网页', icon: 'history', keywords: '推荐 历史记录 history', ...suggestOnOff('history') },
+            { id: 'suggest-autofill', title: '自动补全常去的网址', icon: 'textbox', keywords: '推荐 补全 域名 autofill', ...suggestOnOff('autofill') },
             {
               id: 'suggest-picks',
               title: '记住我选过的网页',
+              keywords: '推荐 学习 习惯',
               icon: 'brain',
               desc: '同样的开头，下次排第一',
               ...suggestOnOff('learnPicks'),
@@ -436,6 +488,7 @@ export function useSettingsList(form: SettingsForm, pane: { save: () => Promise<
             {
               id: 'strip-tracking',
               title: '去掉链接里的跟踪参数',
+              keywords: '隐私 utm 追踪 tracking',
               icon: 'link_dismiss',
               desc: 'utm_、fbclid 这类',
               ...suggestOnOff('stripTracking'),
@@ -455,6 +508,7 @@ export function useSettingsList(form: SettingsForm, pane: { save: () => Promise<
             {
               id: 'export',
               title: '导出备份',
+              keywords: '保存 backup export',
               icon: 'arrow_download',
               desc: '快捷方式和设置存成一个文件',
               actions: [{ label: '导出', run: backup.exportFile }],
@@ -462,6 +516,7 @@ export function useSettingsList(form: SettingsForm, pane: { save: () => Promise<
             {
               id: 'import',
               title: '从文件导入',
+              keywords: '备份 恢复 还原 import',
               icon: 'arrow_upload',
               actions: [{ label: '选择文件', accept: 'application/json,.json', pick: backup.importFile }],
             },
@@ -473,6 +528,7 @@ export function useSettingsList(form: SettingsForm, pane: { save: () => Promise<
             {
               id: 'sync',
               title: '在电脑之间同步',
+              keywords: '云端 多设备 账号 google sync',
               icon: 'arrow_sync',
               desc: '快捷方式和设置会同步到登录同一 Google 账号、开着 Chrome 同步的电脑。上传的头像、背景图和图标只留在这台电脑上。',
               status: () => sync.status.value,
@@ -482,8 +538,21 @@ export function useSettingsList(form: SettingsForm, pane: { save: () => Promise<
         },
       ],
     },
-    // 关于页不是一项项的设置，整页是 AboutSection
-    { id: 'about', label: '关于', icon: 'info', groups: [] },
+    // 关于页不是一项项的设置，整页是 AboutSection；这里写着的只给搜索用
+    {
+      id: 'about',
+      label: '关于',
+      icon: 'info',
+      groups: [
+        {
+          items: [
+            aboutItem('changelog', '更新记录', 'history', '版本 更新日志 version changelog'),
+            aboutItem('source', '源代码', 'link', '仓库 github source'),
+            aboutItem('controls', '控件样张', 'textbox', '组件 设计 controls'),
+          ],
+        },
+      ],
+    },
   ]
 
   // 打开设置时：未读数的开关和权限可能在别的标签页改过

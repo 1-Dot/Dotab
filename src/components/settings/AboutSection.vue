@@ -8,18 +8,18 @@
       </div>
     </div>
 
-    <a class="about-link" :href="REPO_URL" target="_blank" rel="noopener">
+    <a class="about-link" data-setting="source" :href="REPO_URL" target="_blank" rel="noopener">
       <FluentIcon name="link" :size="20" />
       <span>源代码</span>
       <span class="about-link-note no-autospace">github.com/1-Dot/Micatab</span>
     </a>
-    <a class="about-link" href="controls.html" target="_blank" rel="noopener">
+    <a class="about-link" data-setting="controls" href="controls.html" target="_blank" rel="noopener">
       <FluentIcon name="textbox" :size="20" />
       <span>控件样张</span>
       <span class="about-link-note">每种控件的每种状态，深浅色并排</span>
     </a>
 
-    <span class="about-label">更新记录</span>
+    <span class="about-label" data-setting="changelog">更新记录</span>
     <div class="changelog">
       <div v-for="(entry, index) in CHANGELOG" :key="entry.version" class="change">
         <button type="button" class="change-head" :aria-expanded="openIndex === index"

@@ -43,6 +43,7 @@ export const CATALOG = [
       { id: 'field-icon', name: '带图标按钮', from: '子页面' },
       { id: 'field-small', name: '小文本框', from: '设置' },
       { id: 'field-picker', name: '图标搜索', from: '图标面板' },
+      { id: 'field-find', name: '查找设置', from: '设置' },
       { id: 'drop', name: '放图片的地方', from: '识图' },
       { id: 'search-box', name: '搜索框', from: '主页', wide: true },
       { id: 'site-chip', name: '站内标签', from: '搜索框' },

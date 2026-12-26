@@ -4,11 +4,13 @@ import FluentIcon from '../FluentIcon.vue'
 import type { SettingPage } from '../../settings/types'
 
 // 分区导航：选中项一块浅底，强调色竖条拉长后收到新位置。上下键换分区，头尾相接
-const props = defineProps<{ pages: SettingPage[] }>()
-const model = defineModel<SettingPage['id']>({ required: true })
+// searching：右边是搜索结果，哪一栏都不算选中
+const props = defineProps<{ pages: SettingPage[]; current: SettingPage['id']; searching: boolean }>()
+const emit = defineEmits<{ pick: [id: SettingPage['id']] }>()
 
 const navRef = ref<HTMLElement | null>(null)
 const indicatorRef = ref<HTMLElement | null>(null)
+const isActive = (id: SettingPage['id']) => !props.searching && id === props.current
 const activeButton = () => navRef.value?.querySelector<HTMLElement>('button.active')
 
 const INDICATOR_HEIGHT = 16
@@ -33,14 +35,14 @@ const moveIndicator = (animate: boolean) => {
     { duration: 340, easing: 'cubic-bezier(0.17, 0.84, 0.44, 1)' },
   )
 }
-watch(model, () => moveIndicator(true), { flush: 'post' })
+watch([() => props.current, () => props.searching], () => moveIndicator(true), { flush: 'post' })
 
 const onKeydown = (event: KeyboardEvent) => {
   if (event.key !== 'ArrowDown' && event.key !== 'ArrowUp') return
   event.preventDefault()
-  const { pages } = props
-  const index = pages.findIndex((page) => page.id === model.value)
-  model.value = pages[(index + (event.key === 'ArrowDown' ? 1 : -1) + pages.length) % pages.length].id
+  const { pages, current } = props
+  const index = pages.findIndex((page) => page.id === current)
+  emit('pick', pages[(index + (event.key === 'ArrowDown' ? 1 : -1) + pages.length) % pages.length].id)
   void nextTick(() => activeButton()?.focus())
 }
 
@@ -54,11 +56,11 @@ defineExpose({
 </script>
 
 <template>
-  <nav ref="navRef" class="pnav" aria-label="设置分区" @keydown="onKeydown">
+  <nav ref="navRef" class="pnav" :class="{ 'is-searching': searching }" aria-label="设置分区" @keydown="onKeydown">
     <span ref="indicatorRef" class="pnav-indicator" aria-hidden="true"></span>
     <button v-for="page in pages" :key="page.id" type="button" :data-section="page.id"
-      :class="{ active: model === page.id }" :aria-current="model === page.id ? 'page' : undefined"
-      @click="model = page.id">
+      :class="{ active: isActive(page.id) }" :aria-current="isActive(page.id) ? 'page' : undefined"
+      @click="emit('pick', page.id)">
       <FluentIcon :name="page.icon" :size="20" />{{ page.label }}
     </button>
   </nav>
@@ -124,6 +126,10 @@ defineExpose({
   border-radius: 2px;
   background-color: var(--accent-color);
   pointer-events: none;
+
+  .is-searching & {
+    opacity: 0;
+  }
 }
 
 @media (max-width: 620px) {

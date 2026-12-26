@@ -33,7 +33,7 @@ const textOf = (event: Event) => (event.target as HTMLInputElement).value
 </script>
 
 <template>
-  <SettingRow v-model:open="isOpen" :icon="item.icon" :title="read(item.title)" :desc="read(item.desc)"
+  <SettingRow v-model:open="isOpen" :data-setting="item.id" :icon="item.icon" :title="read(item.title)" :desc="read(item.desc)"
     :experimental="item.experimental" :toggle="!!item.toggle" :expander="!!item.expander"
     :disabled="item.toggle?.disabled?.()" :on="item.toggle?.on()" @update:on="item.toggle?.set">
     <template v-if="item.lead || item.indent" #lead>
