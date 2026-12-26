@@ -186,6 +186,18 @@ describe('开关', () => {
   })
 })
 
+describe('细项', () => {
+  it('打开上面的开关马上出现，关掉不留空行', async () => {
+    const s = await mountSettings({ settings: { suggest: { engine: false } } })
+    await s.go('搜索')
+    expect(s.titles()).not.toContain('联想来源')
+    await s.flip('搜索引擎联想')
+    expect(s.titles()).toContain('联想来源')
+    await s.flip('搜索引擎联想')
+    expect(s.q('.srow-children', s.row('搜索引擎联想'))).toBeNull()
+  })
+})
+
 describe('个人', () => {
   it('头像：换一张、重置', async () => {
     const s = await mountSettings()

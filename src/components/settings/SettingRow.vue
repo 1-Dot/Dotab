@@ -34,11 +34,12 @@ watch(on, (value) => {
 })
 
 const tag = computed(() => (props.toggle ? 'label' : props.expander ? 'button' : 'div'))
-const showChildren = computed(() => !!slots.children && (!props.expander || open.value))
+// 插槽的有无不会通知 computed，所以每次画的时候现算，不然打开开关后细项不出现
+const showChildren = () => !!slots.children && (!props.expander || open.value)
 </script>
 
 <template>
-  <div class="sitem" :class="{ 'has-children': showChildren, 'has-body': !!slots.body }">
+  <div class="sitem" :class="{ 'has-children': showChildren(), 'has-body': !!slots.body }">
     <component :is="tag" class="srow" :class="{ 'is-toggle': toggle, 'is-expander': expander, 'is-disabled': disabled }"
       :type="expander ? 'button' : undefined" :aria-expanded="expander ? open : undefined"
       @click="expander && (open = !open)">
@@ -58,7 +59,7 @@ const showChildren = computed(() => !!slots.children && (!props.expander || open
       </span>
     </component>
     <div v-if="slots.body" class="srow-body"><slot name="body" /></div>
-    <div v-if="showChildren" class="srow-children"><slot name="children" /></div>
+    <div v-if="showChildren()" class="srow-children"><slot name="children" /></div>
   </div>
 </template>
 
