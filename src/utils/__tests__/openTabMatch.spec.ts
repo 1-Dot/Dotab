@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { MAX_TAB_SEGMENTS, isSamePage, openTabOfPage, openTabsOf, pickOpenTab, tabMatchesShortcut, tabSegmentWidth } from '../openTabMatch'
+import { MAX_TAB_SEGMENTS, extraTabs, groupSamePages, isSamePage, openTabOfPage, openTabsOf, pickOpenTab, tabMatchesShortcut, tabSegmentWidth } from '../openTabMatch'
 
 describe('tabMatchesShortcut', () => {
   it('matches any page of a site when the shortcut is the home page', () => {
@@ -91,5 +91,31 @@ describe('正好是那一页', () => {
     expect(openTabOfPage(page, tabs, 1)?.id).toBe(3)
     expect(openTabOfPage(page, tabs, 2)?.id).toBe(1)
     expect(openTabOfPage('https://github.com/issues', tabs, 1)).toBeNull()
+  })
+})
+
+describe('同一页开了几个', () => {
+  const at = (id: number, url: string, more: { pinned?: boolean; audible?: boolean } = {}) => ({ id, windowId: 1, url, lastAccessed: 0, ...more })
+  const ids = (tabs: { id: number }[]) => tabs.map((t) => t.id)
+
+  it('归到一组，先后照旧；不一样的页各是各的', () => {
+    const groups = groupSamePages([
+      at(1, 'https://a.com/x'),
+      at(2, 'https://a.com/y'),
+      at(3, 'https://www.a.com/x/#part'),
+      at(4, 'https://a.com/x?p=2'),
+      at(5, 'https://a.com/y?utm_source=z'),
+    ])
+    expect(groups.map(ids)).toEqual([[1, 3], [2, 5], [4]])
+  })
+
+  it('留排在最前的；有正在出声的留它；固定的都留着', () => {
+    const page = 'https://a.com/x'
+    expect(ids(extraTabs([at(1, page), at(2, page), at(3, page)]))).toEqual([2, 3])
+    expect(ids(extraTabs([at(1, page), at(2, page, { audible: true }), at(3, page)]))).toEqual([1, 3])
+    expect(ids(extraTabs([at(1, page), at(2, page, { pinned: true }), at(3, page, { audible: true })]))).toEqual([1, 3])
+    expect(extraTabs([at(1, page, { pinned: true }), at(2, page, { pinned: true })])).toEqual([])
+    expect(extraTabs([at(1, page)])).toEqual([])
+    expect(extraTabs([])).toEqual([])
   })
 })

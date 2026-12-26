@@ -9,6 +9,8 @@ import {
   messageCenterUrl,
   parseStored,
   parseStoredToview,
+  unreadSections,
+  type BiliSection,
   type BiliToview,
   type BiliUnread,
 } from '@/model/biliUnread'
@@ -176,7 +178,13 @@ export const subLinkCountFor = (url: string | undefined): SubLinkCount | null =>
   return null
 }
 
+// B站 的未读分成几类，每类几条；别的网站只有一个总数，没有这个
+export const unreadSectionsFor = (url: string | undefined): BiliSection[] => {
+  const value = isBiliUrl(url) ? bili.value.value : null
+  return value ? unreadSections(value.counts) : []
+}
+
 export function useUnreadBadges() {
   if (!started) start()
-  return { badgeFor, subLinkCountFor }
+  return { badgeFor, subLinkCountFor, unreadSectionsFor }
 }

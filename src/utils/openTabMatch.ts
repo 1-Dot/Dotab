@@ -13,6 +13,8 @@ export interface OpenTab {
   url: string
   title?: string
   lastAccessed: number
+  pinned?: boolean
+  audible?: boolean
 }
 
 const host = (h: string) => h.toLowerCase().replace(/^www\./, '')
@@ -61,6 +63,25 @@ const pageKey = (url: string): string | null => {
 export function isSamePage(a: string, b: string): boolean {
   const key = pageKey(a)
   return key !== null && key === pageKey(b)
+}
+
+// 同一页开着的归到一组，先后照旧
+export function groupSamePages<T extends OpenTab>(tabs: readonly T[]): T[][] {
+  const groups = new Map<string | number, T[]>()
+  for (const tab of tabs) {
+    const key = pageKey(tab.url) ?? tab.id
+    const group = groups.get(key)
+    if (group) group.push(tab)
+    else groups.set(key, [tab])
+  }
+  return [...groups.values()]
+}
+
+// 同一页开着的这几个里哪些是多余的。固定的标签页都留着；没有固定的就留正在出声的那个，再没有就留排在最前的
+export function extraTabs<T extends OpenTab>(group: readonly T[]): T[] {
+  if (group.some((tab) => tab.pinned)) return group.filter((tab) => !tab.pinned)
+  const keep = group.find((tab) => tab.audible) ?? group[0]
+  return group.filter((tab) => tab !== keep)
 }
 
 // 正开着这一页的标签页，最该切过去的那个

@@ -260,6 +260,7 @@ textarea {
 
 :is(li, button, .btn):not(:disabled, [aria-disabled='true']):is(:hover, :active, .active, .is-pressed, [aria-current='page']) > .fluent-icon,
 :is(li, button, .btn):not(:disabled, [aria-disabled='true']):is(:hover, :active, .active, .is-pressed, [aria-current='page']) > .mi > .fluent-icon,
+.is-key-nav li:focus > .mi > .fluent-icon,
 .input-field:focus ~ .input-icon {
   .fi-r {
     opacity: 0;
@@ -267,6 +268,17 @@ textarea {
 
   .fi-f {
     opacity: 1;
+  }
+}
+
+// 右键菜单里键盘在走时，鼠标下面那一项不算悬停
+.is-key-nav li:hover:not(:focus, :active, .is-pressed) > .mi > .fluent-icon {
+  .fi-r {
+    opacity: 1;
+  }
+
+  .fi-f {
+    opacity: 0;
   }
 }
 

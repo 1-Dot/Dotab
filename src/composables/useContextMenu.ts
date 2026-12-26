@@ -7,6 +7,8 @@ interface ContextMenuState<T> {
   shortcut: T | null
   // 下方放不下、改在鼠标上方打开
   flipUp: boolean
+  // 用键盘打开的（菜单键、Shift+F10），直接选中第一项
+  byKeyboard: boolean
 }
 
 export function useContextMenu<T>() {
@@ -16,7 +18,10 @@ export function useContextMenu<T>() {
     y: 0,
     shortcut: null, // Initializing with null for T | null is correct
     flipUp: false,
+    byKeyboard: false,
   })
+  // 最后按的是不是打开菜单的键。右键事件本身看不出来是鼠标还是键盘发的
+  let menuKey = false
 
   // 靠近屏幕边缘和角落时不让菜单溢出：右边放不下就翻到鼠标左边，下面放不下就翻到鼠标上方，
   // 翻过去也放不下就贴着屏幕边挪进来。在播放打开动画之前定好位置，动画本身不变。
@@ -61,6 +66,8 @@ export function useContextMenu<T>() {
     contextMenu.x = event.clientX + 1;
     contextMenu.y = event.clientY + 1;
     contextMenu.flipUp = false;
+    contextMenu.byKeyboard = menuKey;
+    menuKey = false;
     contextMenu.visible = true;
     contextMenu.shortcut = item as UnwrapRef<T>;
 
@@ -250,8 +257,9 @@ export function useContextMenu<T>() {
     contextMenu.shortcut = null
   }
 
-  // Esc 关闭菜单；菜单开着时这次 Esc 只关菜单，不再传给搜索框、对话框等
+  // Esc 关闭菜单；菜单开着时这次 Esc 只关菜单，不再传给搜索框、对话框等。别的键见 useMenuKeyboard
   const handleKeyDown = (event: KeyboardEvent) => {
+    menuKey = event.key === 'ContextMenu' || (event.key === 'F10' && event.shiftKey)
     if (event.key !== 'Escape' || !contextMenu.visible) return
     event.preventDefault()
     event.stopImmediatePropagation()
@@ -259,6 +267,7 @@ export function useContextMenu<T>() {
   }
 
   const handleClickOutside = (event: MouseEvent) => {
+    menuKey = false
     if (contextMenu.visible) {
       // A more robust check could involve checking if event.target is outside the context menu element
       // For simplicity now, any click outside closes it if not handled by menu item click itself.

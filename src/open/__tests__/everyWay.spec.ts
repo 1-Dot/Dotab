@@ -22,6 +22,7 @@ vi.mock('../../composables/useUnreadBadges', () => ({
   useUnreadBadges: () => ({
     badgeFor: (url: string) => (unread && url === 'https://github.com/' ? { text: '3', title: '3 条未读', url: 'https://github.com/notifications' } : null),
     subLinkCountFor: () => null,
+    unreadSectionsFor: () => [],
   }),
 }))
 vi.mock('../../utils/qrScan', () => ({ scanQrCode: async () => 'https://github.com/qr' }))

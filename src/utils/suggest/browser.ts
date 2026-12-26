@@ -63,7 +63,7 @@ interface ChromeLike {
   }
   tabs?: {
     query(info: Record<string, unknown>): Promise<{ id?: number; windowId: number; url?: string; title?: string }[]>
-    getCurrent(): Promise<{ id?: number; index?: number } | undefined>
+    getCurrent(): Promise<{ id?: number; index?: number; windowId?: number } | undefined>
     update(id: number, props: { active?: boolean; url?: string }): Promise<unknown>
     remove(id: number): Promise<void>
     create(props: { url: string; active: boolean; index?: number; openerTabId?: number }): Promise<unknown>
@@ -275,6 +275,20 @@ export async function reopenTab(url: string): Promise<void> {
     // 恢复不了就重新打开
   }
   openInNewTab(url)
+}
+
+// 一次关掉的几页都找回来，然后回到这个新标签页，不停在最后找回来的那一页上。
+// urls 按关掉的先后；从最后关的开始找，才能各回各的位置
+export async function reopenTabs(urls: readonly string[]): Promise<void> {
+  const own = await api().tabs?.getCurrent().catch(() => undefined)
+  for (const url of [...urls].reverse()) await reopenTab(url)
+  if (own?.id === undefined) return
+  try {
+    await api().tabs?.update(own.id, { active: true })
+    if (own.windowId !== undefined) await api().windows?.update(own.windowId, { focused: true })
+  } catch {
+    // 这个新标签页自己也关了
+  }
 }
 
 // Ctrl 或中键点：在后台新标签页打开，和浏览器里点链接一样；Alt+回车在前台打开

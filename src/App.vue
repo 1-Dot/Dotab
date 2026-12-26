@@ -35,9 +35,9 @@
     </ModalDialog>
 
     <ContextMenu v-if="contextMenu.visible" :visible="contextMenu.visible" :x="contextMenu.x" :y="contextMenu.y"
-      :shortcut="contextMenu.shortcut" :flip-up="contextMenu.flipUp" :dragged-tab-id="draggedTabId" @close="closeContextMenu" @edit="handleEditShortcut"
+      :shortcut="contextMenu.shortcut" :flip-up="contextMenu.flipUp" :dragged-tab-id="draggedTabId" :by-keyboard="contextMenu.byKeyboard" @close="closeContextMenu" @edit="handleEditShortcut"
       @delete="handleDeleteShortcut" @search="handleSearchShortcut" @sub-links="handleSubLinks"
-      @open="handleOpenSubLink" @switch-tab="handleSwitchTab" @tab-closed="handleTabClosed" @drag-link="handleDragSubLink" @sort-link="handleSortSubLink"
+      @open="handleOpenSubLink" @switch-tab="handleSwitchTab" @tab-closed="handleTabClosed" @close-extras="handleCloseExtras" @drag-link="handleDragSubLink" @sort-link="handleSortSubLink"
       @drag-tab="handleDragTab" @add="handleBlankAdd"
       @settings="handleBlankSettings" />
 
@@ -110,6 +110,7 @@ import { useGridKeyboard } from './composables/useGridKeyboard'
 import { useRename } from './composables/useRename'
 import { useReadLaterDropped } from './composables/useReadLaterDropped'
 import { usePageDrop } from './composables/usePageDrop'
+import { useExtraTabs } from './composables/useExtraTabs'
 
 // 子页面编辑框用到时再加载
 // 对话框和设置面板不在第一屏，单独打包，页面先显示出来；空闲时预先加载，第一次打开不用等
@@ -239,6 +240,12 @@ const handleDragTab = (event: PointerEvent, tab: OpenTab) => {
 // 在右键菜单里用中键关掉了一页，菜单还开着，能接着关
 const handleTabClosed = (tab: OpenTab, label: string) => {
   toastStore.show(`已关掉“${clipTitle(label)}”`, { actionLabel: '撤销', action: () => void reopenTab(tab.url) })
+}
+
+const closeExtraTabs = useExtraTabs()
+const handleCloseExtras = (groups: OpenTab[][]) => {
+  closeContextMenu()
+  void closeExtraTabs(groups)
 }
 
 // 从右键菜单打开时页面从点的那一行展开，后退时收回到这个快捷方式的图标。菜单收掉之前先记下位置

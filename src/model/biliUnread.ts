@@ -127,29 +127,33 @@ export const isBiliUrl = (url: string | undefined): boolean => {
 
 export const badgeText = (total: number): string => (total > 99 ? '99+' : String(total))
 
+// 未读的几类，按显示的先后。UP主小助手的消息在私信那一栏里
+const SECTIONS: { key: keyof BiliCounts; name: string; url: string; icon: string }[] = [
+  { key: 'reply', name: '回复', url: BILI_MESSAGE_CENTER + '#/reply', icon: 'comment' },
+  { key: 'at', name: '@我的', url: BILI_MESSAGE_CENTER + '#/at', icon: 'person_feedback' },
+  { key: 'dm', name: '私信', url: BILI_MESSAGE_CENTER + '#/whisper', icon: 'mail' },
+  { key: 'like', name: '赞', url: BILI_MESSAGE_CENTER + '#/love', icon: 'heart' },
+  { key: 'system', name: '系统通知', url: BILI_MESSAGE_CENTER + '#/system', icon: 'alert' },
+  { key: 'up', name: 'UP主小助手', url: BILI_MESSAGE_CENTER + '#/whisper', icon: 'bot' },
+]
+
+export type BiliSection = (typeof SECTIONS)[number] & { count: number }
+
+// 有未读的那几类，各去哪一栏
+export const unreadSections = (counts: BiliCounts): BiliSection[] =>
+  SECTIONS.map((section) => ({ ...section, count: counts[section.key] })).filter(({ count }) => count > 0)
+
 // 点数字去消息中心里最该看的那一栏
+const URGENT: (keyof BiliCounts)[] = ['reply', 'at', 'dm', 'up', 'like', 'system']
 export const messageCenterUrl = (counts: BiliCounts): string => {
-  if (counts.reply) return BILI_MESSAGE_CENTER + '#/reply'
-  if (counts.at) return BILI_MESSAGE_CENTER + '#/at'
-  if (counts.dm || counts.up) return BILI_MESSAGE_CENTER + '#/whisper'
-  if (counts.like) return BILI_MESSAGE_CENTER + '#/love'
-  if (counts.system) return BILI_MESSAGE_CENTER + '#/system'
-  return BILI_MESSAGE_CENTER
+  const first = URGENT.find((key) => counts[key] > 0)
+  return SECTIONS.find(({ key }) => key === first)?.url ?? BILI_MESSAGE_CENTER
 }
 
 // 鼠标停在数字上时的说明
 export const describe = (counts: BiliCounts): string => {
-  const parts: [string, number][] = [
-    ['回复', counts.reply],
-    ['@', counts.at],
-    ['私信', counts.dm],
-    ['赞', counts.like],
-    ['系统通知', counts.system],
-    ['UP主小助手', counts.up],
-  ]
-  const text = parts
-    .filter(([, n]) => n > 0)
-    .map(([label, n]) => `${label} ${n}`)
+  const text = unreadSections(counts)
+    .map(({ key, name, count }) => `${key === 'at' ? '@' : name} ${count}`)
     .join(' · ')
   return text ? `B站未读：${text}。点这里打开消息中心` : ''
 }

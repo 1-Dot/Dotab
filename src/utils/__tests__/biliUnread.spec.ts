@@ -9,6 +9,7 @@ import {
   parseFeed,
   parseStored,
   totalOf,
+  unreadSections,
 } from '../../model/biliUnread'
 
 // 和 B站网页版接口现在返回的样子一样（字段多出来的不影响）
@@ -94,5 +95,31 @@ group('B站未读', () => {
     expect(messageCenterUrl({ ...zero, system: 1 })).toBe('https://message.bilibili.com/#/system')
     expect(describe({ ...zero, reply: 2, dm: 1 })).toBe('B站未读：回复 2 · 私信 1。点这里打开消息中心')
     expect(describe(zero)).toBe('')
+  })
+})
+
+group('B站未读分成几类', () => {
+  const none = { reply: 0, at: 0, like: 0, system: 0, up: 0, dm: 0 }
+  const listed = (counts: Partial<typeof none>) => unreadSections({ ...none, ...counts }).map((s) => `${s.name} ${s.count} ${s.url.split('#')[1]}`)
+
+  it('只列有未读的，各去各的一栏', () => {
+    expect(listed({})).toEqual([])
+    expect(listed({ reply: 3, dm: 1 })).toEqual(['回复 3 /reply', '私信 1 /whisper'])
+    expect(listed({ reply: 1, at: 2, dm: 3, like: 4, system: 5, up: 6 })).toEqual([
+      '回复 1 /reply',
+      '@我的 2 /at',
+      '私信 3 /whisper',
+      '赞 4 /love',
+      '系统通知 5 /system',
+      'UP主小助手 6 /whisper',
+    ])
+  })
+
+  it('点图标上的数字还是去最该看的那一栏', () => {
+    const goes = (counts: Partial<typeof none>) => messageCenterUrl({ ...none, ...counts }).split('/').at(-1)
+    expect(goes({ like: 1, up: 1 })).toBe('whisper')
+    expect(goes({ system: 1, like: 1 })).toBe('love')
+    expect(goes({ at: 1, dm: 9 })).toBe('at')
+    expect(goes({})).toBe('')
   })
 })

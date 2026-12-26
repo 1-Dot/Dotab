@@ -40,7 +40,7 @@ type Id = 'plain' | 'docs' | 'one' | 'bili' | 'github' | 'letter'
 export const SHORTCUTS: (Shortcut & { id: Id })[] = [
   // 没有搜索和子页面：右键菜单只有三项
   { id: 'plain', name: '示例', url: 'https://plain.example/', customFavicon: BLUE, subLinks: [] },
-  // 有搜索、子页面，还开着两页：右键菜单最全的样子
+  // 有搜索、子页面，还开着几页，其中一页开了两个：右键菜单最全的样子
   {
     id: 'docs',
     name: '文档',
@@ -99,7 +99,7 @@ export const sampleStorage = (theme: 'light' | 'dark', accent: string): Record<s
   [SHORTCUTS_KEY]: SHORTCUTS,
   [READ_LATER_KEY]: READ_LATER,
   [BILI_NOTIFY_KEY]: true,
-  [BILI_UNREAD_KEY]: { counts: { reply: 12, at: 0, like: 0, system: 0, up: 0, dm: 0 }, checkedAt: 1 },
+  [BILI_UNREAD_KEY]: { counts: { reply: 9, at: 0, like: 0, system: 0, up: 0, dm: 3 }, checkedAt: 1 },
   [BILI_TOVIEW_KEY]: true,
   [BILI_TOVIEW_COUNT_KEY]: { count: 36, checkedAt: 1 },
   [GITHUB_NOTIFY_KEY]: true,
@@ -112,6 +112,7 @@ export const sampleStorage = (theme: 'light' | 'dark', accent: string): Record<s
 export const TABS = [
   { id: 11, windowId: 1, url: 'https://docs.example/guide', title: '使用指南', lastAccessed: 3 },
   { id: 12, windowId: 1, url: 'https://docs.example/api', title: 'API 参考', lastAccessed: 2 },
+  { id: 14, windowId: 1, url: 'https://docs.example/guide#start', title: '使用指南', lastAccessed: 0 },
   { id: 13, windowId: 1, url: 'https://one.example/', title: '开着的一页', lastAccessed: 1 },
 ]
 

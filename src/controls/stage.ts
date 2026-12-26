@@ -100,7 +100,7 @@ export const shootAll = async (book: Book) => {
     await nextTick()
 
     book.put('tile-mark', '开着一页', tile('one'))
-    book.put('tile-mark', '开着两页', tile('docs'))
+    book.put('tile-mark', '开着三页', tile('docs'))
     book.put('tile-mark', '未读条数', tile('bili'))
     book.put('tile-mark', '只知道有未读', tile('github'))
     ui.setMatchedShortcut('plain')
@@ -268,17 +268,20 @@ export const shootAll = async (book: Book) => {
     })
     await close()
     await open(tile('docs'))
-    book.put('menu', '有搜索、子页面和标签页，图标排第 1 个悬停、第 3 个按下', q('.context-menu'), {
+    book.put('menu', '有搜索、子页面和标签页，有一页开了两个；图标排第 1 个悬停、第 3 个按下', q('.context-menu'), {
       style: MENU,
       force: [
         { as: 'hover', at: '.action-row > li:nth-child(1)' },
         { as: 'press', at: '.action-row > li:nth-child(3)' },
       ],
     })
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', cancelable: true }))
+    await see('.context-menu.is-key-nav')
+    book.put('menu', '键盘选中第 1 项', q('.context-menu'), { style: MENU, force: [{ as: 'focus', at: 'li:nth-child(1)' }] })
     await close()
     await open(tile('bili'))
     await see('.sub-link-count')
-    book.put('menu', '子页面带数字，“稍后再看”悬停', q('.context-menu'), {
+    book.put('menu', '子页面带数字，未读按类别列出，“稍后再看”悬停', q('.context-menu'), {
       style: MENU,
       force: [{ as: 'hover', at: '.sub-link:nth-of-type(3)' }],
     })

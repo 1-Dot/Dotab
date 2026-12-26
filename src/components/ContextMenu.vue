@@ -1,5 +1,5 @@
 <template>
-  <div v-if="visible" ref="root" class="context-menu context-menu-content no-select" :style="{ top: `${y}px`, left: `${x}px` }" @click.stop>
+  <div v-if="visible" ref="root" class="context-menu context-menu-content no-select" :class="{ 'is-key-nav': keyNav }" role="menu" :style="{ top: `${y}px`, left: `${x}px` }" @click.stop>
     <!-- 每一项的 li 是点击范围，铺满到相邻项和菜单边缘，中间不留缝；看得见的高亮、按下缩放都画在里面的 .mi 上，外观和以前一样 -->
     <template v-if="shortcut">
       <!-- 有搜索或副链接时，编辑、子页面、删除这几个不常用的操作排成一排图标（Win11 那样），放在离鼠标远的那一头：
@@ -8,12 +8,12 @@
         <hr v-if="i > 0">
         <ul v-if="part === 'list'" :class="{ 'is-sorting-list': sort.sorting.value }">
           <!-- 搜索在子链接上方 -->
-          <li v-if="isSearchable" @click="emit('search', shortcut)"><span class="mi"><FluentIcon name="search" :size="20" />搜索</span></li>
+          <li v-if="isSearchable" role="menuitem" tabindex="-1" @click="emit('search', shortcut)"><span class="mi"><FluentIcon name="search" :size="20" />搜索</span></li>
           <hr v-if="subLinks.length && isSearchable">
           <!-- 副链接：直接去这个网站的子页面。Ctrl 或中键点击在新标签页打开 -->
           <!-- 按住上下拖着换顺序；拖出菜单放到网格上就变成快捷方式 -->
           <TransitionGroup name="sub-row">
-            <li v-for="(link, n) in subLinkItems" :key="link.url" class="sub-link" :class="sort.rowClass(n)" :style="sort.rowStyle(n)"
+            <li v-for="(link, n) in subLinkItems" :key="link.url" role="menuitem" tabindex="-1" class="sub-link" :class="sort.rowClass(n)" :style="sort.rowStyle(n)"
               :title="link.url" @pointerdown="(e: PointerEvent) => sort.start(e, n)"
               @click="(e: MouseEvent) => emit('open', link.url, e.ctrlKey || e.metaKey || e.shiftKey, e.currentTarget as HTMLElement)"
               @auxclick="(e: MouseEvent) => e.button === 1 && emit('open', link.url, true, e.currentTarget as HTMLElement)"><span class="mi"><SubLinkIcon :name="subLinkIcon(link)" /><span class="sub-link-name">{{ link.name }}</span><span
@@ -21,42 +21,54 @@
                   :title="link.count.title">{{ link.count.text }}</span></span></li>
           </TransitionGroup>
         </ul>
-        <!-- 这个网站开着的标签页，点哪个切到哪个。直接点图标时去的是第一个 -->
-        <!-- 按住往外拖，变成快捷方式或放进稍后读；中键关掉这一页（按下时拦住，免得列表能滚动时变成自动滚屏） -->
-        <TransitionGroup v-else-if="part === 'tabs'" :key="shortcut.id" tag="ul" name="tab-row" class="tab-list"
-          :class="{ 'is-long': tabs.length > TABS_BEFORE_SCROLL }">
-          <li v-for="tab in tabs" :key="tab.id" class="open-tab" :class="{ 'is-dragged-out': draggedTabId === tab.id }"
-            :title="`${tab.title || tab.label}\n${tab.url}`" @pointerdown="(e: PointerEvent) => emit('dragTab', e, tab)"
-            @mousedown.middle.prevent @click="(e: MouseEvent) => emit('switchTab', tab, e.currentTarget as HTMLElement)"
-            @auxclick="(e: MouseEvent) => e.button === 1 && onCloseTab(tab)"><span class="mi"><span class="tab-icon"><img v-if="!noIcon.has(tab.id)"
-                  :src="localFirstFavicon(tab.url, 32)" alt="" draggable="false" @error="noIcon.add(tab.id)"
-                  @load="onTabIconLoad($event, tab.id)" /><FluentIcon v-else name="tab_desktop" :size="16" /></span><span
-                class="sub-link-name">{{ tab.label }}</span></span></li>
-        </TransitionGroup>
+        <!-- B站 的未读按类别分开，点哪个去消息中心的哪一栏 -->
+        <ul v-else-if="part === 'unread'">
+          <li v-for="section in unread" :key="section.key" role="menuitem" tabindex="-1" class="unread-section" :title="section.url"
+            @click="(e: MouseEvent) => emit('open', section.url, e.ctrlKey || e.metaKey || e.shiftKey, e.currentTarget as HTMLElement)"
+            @auxclick="(e: MouseEvent) => e.button === 1 && emit('open', section.url, true, e.currentTarget as HTMLElement)"><span class="mi"><SubLinkIcon :name="section.icon" /><span class="sub-link-name">{{ section.name }}</span><span
+                v-if="section.text" class="sub-link-count accent">{{ section.text }}</span></span></li>
+        </ul>
+        <!-- 这个网站开着的标签页，点哪个切到哪个。直接点图标时去的是第一个。同一页开了几个的合成一行，写着 ×几 -->
+        <!-- 按住往外拖，变成快捷方式或放进稍后读；中键关掉这一页，开了几个的先关多余的（按下时拦住，免得列表能滚动时变成自动滚屏） -->
+        <template v-else-if="part === 'tabs'">
+          <TransitionGroup :key="shortcut.id" tag="ul" name="tab-row" class="tab-list"
+            :class="{ 'is-long': tabs.length > TABS_BEFORE_SCROLL }">
+            <li v-for="{ key: row, label, same, same: [tab] } in tabs" :key="row" role="menuitem" tabindex="-1" class="open-tab" :class="{ 'is-dragged-out': draggedTabId === tab.id }"
+              :title="`${tab.title || label}\n${tab.url}`" @pointerdown="(e: PointerEvent) => emit('dragTab', e, tab)"
+              @mousedown.middle.prevent @click="(e: MouseEvent) => emit('switchTab', tab, e.currentTarget as HTMLElement)"
+              @auxclick="(e: MouseEvent) => e.button === 1 && onCloseTab(row)"><span class="mi"><span class="tab-icon"><img v-if="!noIcon.has(row)"
+                    :src="localFirstFavicon(tab.url, 32)" alt="" draggable="false" @error="noIcon.add(row)"
+                    @load="onTabIconLoad($event, row)" /><FluentIcon v-else name="tab_desktop" :size="16" /></span><span
+                  class="sub-link-name">{{ label }}</span><span v-if="same.length > 1" class="sub-link-count" :title="`这一页开着 ${same.length} 个`">×{{ same.length }}</span></span></li>
+          </TransitionGroup>
+          <ul v-if="extraCount" class="tab-extra">
+            <li role="menuitem" tabindex="-1" title="同一页只留一个" @click="emit('closeExtras', tabs.map(({ same }) => same))"><span class="mi"><FluentIcon name="dismiss" :size="20" />关掉多余的 {{ extraCount }} 页</span></li>
+          </ul>
+        </template>
         <!-- 没有搜索和副链接时，菜单里只剩这三项，照普通菜单项竖着排开、带文字 -->
         <ul v-else-if="part === 'plain'">
-          <li @click="emit('edit', shortcut)"><span class="mi"><FluentIcon name="edit" :size="20" />编辑</span></li>
-          <li @click="emit('subLinks', shortcut)"><span class="mi"><FluentIcon name="text_bullet_list_tree" :size="20" />子页面</span></li>
-          <li @click="emit('delete', shortcut)"><span class="mi"><FluentIcon name="delete" :size="20" />删除</span></li>
+          <li role="menuitem" tabindex="-1" @click="emit('edit', shortcut)"><span class="mi"><FluentIcon name="edit" :size="20" />编辑</span></li>
+          <li role="menuitem" tabindex="-1" @click="emit('subLinks', shortcut)"><span class="mi"><FluentIcon name="text_bullet_list_tree" :size="20" />子页面</span></li>
+          <li role="menuitem" tabindex="-1" @click="emit('delete', shortcut)"><span class="mi"><FluentIcon name="delete" :size="20" />删除</span></li>
         </ul>
         <ul v-else class="action-row">
-          <li title="编辑" aria-label="编辑" @click="emit('edit', shortcut)"><span class="mi"><FluentIcon name="edit" :size="20" /></span></li>
-          <li title="子页面" aria-label="子页面" @click="emit('subLinks', shortcut)"><span class="mi"><FluentIcon name="text_bullet_list_tree" :size="20" /></span></li>
-          <li title="删除" aria-label="删除" @click="emit('delete', shortcut)"><span class="mi"><FluentIcon name="delete" :size="20" /></span></li>
+          <li role="menuitem" tabindex="-1" title="编辑" aria-label="编辑" @click="emit('edit', shortcut)"><span class="mi"><FluentIcon name="edit" :size="20" /></span></li>
+          <li role="menuitem" tabindex="-1" title="子页面" aria-label="子页面" @click="emit('subLinks', shortcut)"><span class="mi"><FluentIcon name="text_bullet_list_tree" :size="20" /></span></li>
+          <li role="menuitem" tabindex="-1" title="删除" aria-label="删除" @click="emit('delete', shortcut)"><span class="mi"><FluentIcon name="delete" :size="20" /></span></li>
         </ul>
       </template>
     </template>
     <!-- 在空白处右键 -->
     <ul v-else>
-      <li @click="emit('add')"><span class="mi"><FluentIcon name="add" :size="20" />添加快捷方式</span></li>
+      <li role="menuitem" tabindex="-1" @click="emit('add')"><span class="mi"><FluentIcon name="add" :size="20" />添加快捷方式</span></li>
       <hr>
       <!-- 正用着在线壁纸时才有 -->
       <template v-if="canChange || canFavorite">
-        <li v-if="canChange" @click="onWallpaper(changeWallpaper)"><span class="mi"><FluentIcon name="arrow_shuffle" :size="20" />换一张壁纸</span></li>
-        <li v-if="canFavorite" @click="onWallpaper(favoriteWallpaper)"><span class="mi"><FluentIcon name="heart" :size="20" :filled="isFavorite" />{{ isFavorite ? '取消收藏' : '收藏这张壁纸' }}</span></li>
+        <li v-if="canChange" role="menuitem" tabindex="-1" @click="onWallpaper(changeWallpaper)"><span class="mi"><FluentIcon name="arrow_shuffle" :size="20" />换一张壁纸</span></li>
+        <li v-if="canFavorite" role="menuitem" tabindex="-1" @click="onWallpaper(favoriteWallpaper)"><span class="mi"><FluentIcon name="heart" :size="20" :filled="isFavorite" />{{ isFavorite ? '取消收藏' : '收藏这张壁纸' }}</span></li>
         <hr>
       </template>
-      <li @click="emit('settings')"><span class="mi"><FluentIcon name="settings" :size="20" />设置</span></li>
+      <li role="menuitem" tabindex="-1" @click="emit('settings')"><span class="mi"><FluentIcon name="settings" :size="20" />设置</span></li>
     </ul>
   </div>
 </template>
@@ -64,7 +76,7 @@
 <script setup lang="ts">
 import FluentIcon from './FluentIcon.vue'
 import SubLinkIcon from './SubLinkIcon.vue'
-import { computed, reactive, ref, shallowRef, watch } from 'vue'
+import { computed, onMounted, reactive, ref, shallowRef, watch } from 'vue'
 import type { Shortcut } from '../stores/shortcuts'
 import { siteSearchOf } from '../data/siteSearch'
 import { SUB_LINK_MENU_LIMIT, subLinksOf, type SubLink } from '../data/subLinks'
@@ -72,9 +84,11 @@ import { subLinkIcon } from '../data/subLinkIcons'
 import { useUnreadBadges } from '../composables/useUnreadBadges'
 import { useOpenTabs } from '../composables/useOpenTabs'
 import { useListSort } from '../composables/useListSort'
+import { useMenuKeyboard } from '../composables/useMenuKeyboard'
 import { useWallpaperMenu } from '../composables/useWallpaperMenu'
 import { useSettingsStore } from '../stores/settings'
-import { openTabsOf, type OpenTab } from '../utils/openTabMatch'
+import { badgeText } from '../model/biliUnread'
+import { extraTabs, groupSamePages, openTabsOf, type OpenTab } from '../utils/openTabMatch'
 import { closeTab } from '../utils/suggest/browser'
 import { isDefaultChromeFavicon, localFirstFavicon } from '../utils/favicon'
 import { tabLabel } from '../model/siteMatch'
@@ -88,6 +102,8 @@ const props = defineProps<{
   flipUp?: boolean
   // 正被拖出去的那个标签页，菜单还开着时这一项变淡
   draggedTabId?: number | null
+  // 用键盘打开的，直接选中第一项
+  byKeyboard?: boolean
 }>()
 
 const emit = defineEmits<{
@@ -100,6 +116,8 @@ const emit = defineEmits<{
   open: [url: string, newTab: boolean, row: HTMLElement]
   switchTab: [tab: OpenTab, row: HTMLElement]
   tabClosed: [tab: OpenTab, label: string]
+  // 每一组是同一页开着的几个
+  closeExtras: [groups: OpenTab[][]]
   sortLink: [shortcut: Shortcut, link: SubLink, to: number]
   dragLink: [event: PointerEvent, link: SubLink]
   dragTab: [event: PointerEvent, tab: OpenTab]
@@ -110,7 +128,7 @@ const emit = defineEmits<{
 // 菜单不要太长，多了只显示前 6 个
 const subLinks = computed(() => (props.shortcut ? subLinksOf(props.shortcut).slice(0, SUB_LINK_MENU_LIMIT) : []))
 // 消息、通知、稍后再看这几个子链接右边挂数字（设置 → 外观 → 快捷方式上显示未读数里打开）
-const { subLinkCountFor } = useUnreadBadges()
+const { subLinkCountFor, unreadSectionsFor } = useUnreadBadges()
 const subLinkItems = computed(() => subLinks.value.map((link) => ({ ...link, count: subLinkCountFor(link.url) })))
 
 // 子页面按住上下拖着换顺序；拖出菜单交给网格那边，变成快捷方式或收进别的图标
@@ -121,6 +139,12 @@ const sort = useListSort({
   onSort: (from, to) => props.shortcut && emit('sortLink', props.shortcut, subLinks.value[from], to),
   onLeave: (event, index) => emit('dragLink', event, subLinks.value[index]),
 })
+
+const { keyNav, selectFirst } = useMenuKeyboard({
+  root: () => root.value,
+  busy: () => !!sort.sorting.value || typeof props.draggedTabId === 'number',
+})
+onMounted(() => props.byKeyboard && selectFirst())
 
 // 先收起菜单再动手
 const { canChange, canFavorite, isFavorite, changeWallpaper, favoriteWallpaper } = useWallpaperMenu()
@@ -134,9 +158,24 @@ const isSearchable = computed(() => !!props.shortcut && !!siteSearchOf(props.sho
 // 开着的标签页：右键那一刻有哪几页就列哪几页，菜单开着时不跟着增减，免得要点的那一项在鼠标下挪走。
 // 只有在菜单里用中键关掉的才从列表里收走，下一页补到鼠标下，能接着关
 const TABS_BEFORE_SCROLL = 6
+// B站 的几类未读也是右键那一刻有哪几类就列哪几类，只有后面的数字跟着变
+const openedUnread = shallowRef<ReturnType<typeof unreadSectionsFor>>([])
+const unread = computed(() => {
+  const now = unreadSectionsFor(props.shortcut?.url)
+  return openedUnread.value.map((section) => {
+    const count = now.find(({ key }) => key === section.key)?.count
+    return { ...section, text: count ? badgeText(count) : '' }
+  })
+})
 const settingsStore = useSettingsStore()
 const { openTabs, ownWindowId } = useOpenTabs()
-const tabs = shallowRef<(OpenTab & { label: string })[]>([])
+interface TabRow {
+  key: number
+  label: string
+  // 同一页开着的几个，第一个是点了会切过去的
+  same: OpenTab[]
+}
+const tabs = shallowRef<TabRow[]>([])
 const noIcon = reactive(new Set<number>())
 watch(
   // 换了子页面的顺序时快捷方式还是那一个，标签页不用重新列
@@ -146,35 +185,48 @@ watch(
     noIcon.clear()
     tabs.value =
       shortcut && settingsStore.switchToOpenTab
-        ? openTabsOf(shortcut.url, openTabs.value, ownWindowId.value).map((tab) => ({
-            ...tab,
-            label: tabLabel(tab.url, tab.title ?? '', [shortcut.name]),
+        ? groupSamePages(openTabsOf(shortcut.url, openTabs.value, ownWindowId.value)).map((same) => ({
+            key: same[0].id,
+            label: tabLabel(same[0].url, same[0].title ?? '', [shortcut.name]),
+            same,
           }))
         : []
+    openedUnread.value = unreadSectionsFor(shortcut?.url)
   },
   { immediate: true },
 )
-const onCloseTab = async (tab: OpenTab & { label: string }) => {
+const extraCount = computed(() => tabs.value.reduce((sum, { same }) => sum + extraTabs(same).length, 0))
+const onCloseTab = async (key: number) => {
+  const row = tabs.value.find((r) => r.key === key)
+  if (!row) return
+  const tab = extraTabs(row.same).at(-1) ?? row.same[0]
   // 菜单开着的这会儿它可能又去了别的网址，撤销时要认现在的
   const now = openTabs.value.find((t) => t.id === tab.id) ?? tab
   const closed = await closeTab(tab.id)
   // 没关成（比如正在标签栏里拖标签页）时这一行留着；早就不在了的也收走
   if (!closed && openTabs.value.some((t) => t.id === tab.id)) return
-  tabs.value = tabs.value.filter((t) => t.id !== tab.id)
-  if (closed) emit('tabClosed', now, tab.label)
+  tabs.value = tabs.value
+    .map((r) => (r.key === key ? { ...r, same: r.same.filter((t) => t.id !== tab.id) } : r))
+    .filter((r) => r.same.length)
+  if (closed) emit('tabClosed', now, row.label)
 }
 // Chrome 还没存过这个网站的图标时给的是默认地球，换成标签页图标
-const onTabIconLoad = (event: Event, id: number) => {
+const onTabIconLoad = (event: Event, key: number) => {
   const img = event.target as HTMLImageElement
   if (!img.src.includes('/_favicon/')) return
-  void isDefaultChromeFavicon(img, 32).then((isDefault) => isDefault && noIcon.add(id))
+  void isDefaultChromeFavicon(img, 32).then((isDefault) => isDefault && noIcon.add(key))
 }
 
-// 列表（搜索、副链接）和图标排的先后：图标排总在离鼠标远的一头，开着的标签页夹在中间，搜索和副链接的位置不变；
+// 列表（搜索、副链接）和图标排的先后：图标排总在离鼠标远的一头，未读和开着的标签页夹在中间，搜索和副链接的位置不变；
 // 没有搜索和副链接时不收成图标排，编辑、子页面、删除直接作为普通菜单项展开
 const parts = computed(() => {
   const near = subLinks.value.length || isSearchable.value ? ['list'] : []
-  const all = [...near, ...(tabs.value.length ? ['tabs'] : []), near.length ? 'row' : 'plain']
+  const all = [
+    ...near,
+    ...(unread.value.length ? ['unread'] : []),
+    ...(tabs.value.length ? ['tabs'] : []),
+    near.length ? 'row' : 'plain',
+  ]
   return props.flipUp ? all.reverse() : all
 })
 </script>
@@ -288,8 +340,13 @@ const parts = computed(() => {
     transition: all 0.08s ease;
   }
 
-  // 鼠标在整个点击范围里都算悬停
-  li:hover > .mi {
+  li {
+    outline: none;
+  }
+
+  // 鼠标在整个点击范围里都算悬停。键盘在走时只亮键盘选中的那一项
+  &:where(:not(.is-key-nav)) li:hover > .mi,
+  &:where(.is-key-nav) li:focus > .mi {
     background-color: var(--context-menu-hover-bg-color);
   }
 
@@ -308,6 +365,15 @@ const parts = computed(() => {
     overflow-y: auto;
     overscroll-behavior: contain;
     scrollbar-width: none;
+  }
+
+  // “关掉多余的”紧跟在标签页下面，中间没有分隔线，间距和两行标签页之间一样
+  .tab-list:has(+ .tab-extra) > li:last-child {
+    padding-bottom: 1px;
+  }
+
+  .tab-extra > li:first-child {
+    padding-top: 1px;
   }
 
   // 关掉一页：这一行淡掉、收拢，下面的补上来
@@ -396,6 +462,7 @@ const parts = computed(() => {
 
   // 副链接和标签页的名字可能比较长，不让菜单被撑得太宽
   .sub-link .mi,
+  .unread-section .mi,
   .open-tab .mi {
     max-width: 240px;
 

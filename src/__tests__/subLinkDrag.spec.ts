@@ -820,3 +820,80 @@ describe('快捷方式自己的搜索网址', () => {
     expect(order()).toEqual(['gh', 'yt', 'repo', 'a', '+'])
   })
 })
+
+describe('同一页开了几个', () => {
+  const PAGE = 'https://github.com/a'
+  const LIST = [
+    tab(1, PAGE, 'Alpha', 5),
+    tab(2, 'https://github.com/b', 'Beta', 4),
+    tab(3, PAGE + '#top', 'Alpha', 3),
+    tab(4, PAGE, 'Alpha', 2),
+  ]
+  const closeAll = () => document.querySelector<HTMLElement>('.tab-extra li')
+  const middle = async () => {
+    fire(document.querySelector('.open-tab')!, 'auxclick', { x: 650, y: 100 }, { button: 1 })
+    await wait(1)
+  }
+
+  it('合成一行写着 ×几，点了切到最近看过的那个；没有重复时没有“关掉多余的”', async () => {
+    await openWith(LIST)
+    expect(rows()).toEqual(['Alpha×3', 'Beta'])
+    expect(closeAll()?.textContent?.trim()).toBe('关掉多余的 2 页')
+    document.querySelector<HTMLElement>('.open-tab')!.click()
+    await wait(1)
+    expect(tabs.update).toHaveBeenCalledWith(1, { active: true })
+
+    await openWith([LIST[0], LIST[1]])
+    expect(rows()).toEqual(['Alpha', 'Beta'])
+    expect(closeAll()).toBeNull()
+  })
+
+  it('一次关掉多余的，菜单收起；撤销从最后关的开始找回来，最后回到这个新标签页', async () => {
+    await openWith(LIST)
+    closeAll()!.click()
+    await wait(1)
+    expect(document.querySelector('.context-menu-content')).toBeNull()
+    expect(tabs.remove.mock.calls).toEqual([[3], [4]])
+    const toast = useToastStore().current!
+    expect(toast.message).toBe('已关掉多余的 2 页')
+
+    sessions.closed = [
+      { tab: { url: PAGE, sessionId: 's4' } },
+      { tab: { url: PAGE + '#top', sessionId: 's3' } },
+    ]
+    sessions.restore.mockImplementation(async (...args: unknown[]) => {
+      sessions.closed = sessions.closed.filter((c) => c.tab?.sessionId !== args[0])
+      return {}
+    })
+    toast.action!()
+    await wait(1)
+    expect(sessions.restore.mock.calls).toEqual([['s4'], ['s3']])
+    expect(tabs.create).not.toHaveBeenCalled()
+    expect(tabs.update).toHaveBeenLastCalledWith(999, { active: true })
+  })
+
+  it('菜单开着时去了别的网址的不关；要留的那个已经关了，就从剩下的里留一个', async () => {
+    await openWith(LIST)
+    tabs.list = [LIST[1], LIST[2], { ...LIST[3], url: 'https://github.com/elsewhere' }]
+    document.dispatchEvent(new Event('visibilitychange'))
+    await wait(200)
+    closeAll()!.click()
+    await wait(1)
+    expect(tabs.remove).not.toHaveBeenCalled()
+    expect(useToastStore().current).toBeNull()
+  })
+
+  it('中键一次关一个，先关多余的，剩一个时和平常一样', async () => {
+    await openWith(LIST)
+    await middle()
+    expect(tabs.remove).toHaveBeenLastCalledWith(4)
+    expect(rows()).toEqual(['Alpha×2', 'Beta'])
+    await middle()
+    expect(tabs.remove).toHaveBeenLastCalledWith(3)
+    expect(rows()).toEqual(['Alpha', 'Beta'])
+    expect(closeAll()).toBeNull()
+    await middle()
+    expect(tabs.remove).toHaveBeenLastCalledWith(1)
+    expect(rows()).toEqual(['Beta'])
+  })
+})
