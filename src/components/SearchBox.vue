@@ -1,6 +1,6 @@
 <template>
-  <div ref="wrapperRef" class="search-box-wrapper" @dragover.prevent="handleDragOver" @dragleave="handleDragLeave" @drop="handleDrop"
-    :class="{ 'drag-over': isDragOver || uiStore.shortcutDragOverSearch, 'has-popup': listVisible || jsonVisible }">
+  <div ref="wrapperRef" class="search-box-wrapper" @dragover="handleDragOver" @dragleave="handleDragLeave" @drop="handleDrop"
+    :class="{ 'drag-over': isDragOver || textOver || uiStore.shortcutDragOverSearch, 'has-popup': listVisible || jsonVisible }">
     <!-- 站内搜索标签：可以叠几个，点一下去掉那一个 -->
     <TransitionGroup ref="chipsRef" tag="div" name="chip-pop" class="site-search-chips no-select"
       :class="{ 'is-crowded': uiStore.siteSearches.length > 2 }" @before-leave="pinLeavingChip" @leave="leaveChip">
@@ -30,7 +30,7 @@
       :style="{ paddingLeft: chipPadding + 'px', paddingRight: inputPaddingRight + 'px' }"
       :placeholder="placeholderText" @keydown="box.onKeydown" @input="box.onInput" @keyup="box.onCaret" @click="box.onCaret"
       @focus="box.onFocus" @mousedown.left="box.onPress" @blur="onBlur" @compositionstart="box.onCompositionStart"
-      @compositionend="box.onCompositionEnd" />
+      @compositionend="box.onCompositionEnd" @dragstart="ownDrag = true" @dragend="ownDrag = false" />
     <SearchHint ref="hintRef" :visible="hintVisible" :smart="smart" :pick="state.pick" :extra-site="extraSiteHint?.name" :tabs="tabsHint"
       :keyword="keywordHint" :site="completion?.site?.name" :opens="opensHint" :qr="!!qrTarget" :compact="fit.compact.value"
       :room="fit.room.value" @copy="box.copy" />
@@ -109,9 +109,12 @@ import SearchHint from './SearchHint.vue'
 import SuggestionList from './SuggestionList.vue'
 import { SUGGESTION_DRAG_TYPE } from '../utils/suggest/rank'
 import { focusRequested } from '../utils/focusTakeover'
+import { isTextDrag } from '../utils/textDrag'
 // 二维码库只在按 Tab 时才加载，不拖慢新标签页打开
 const QrPopover = defineAsyncComponent(() => import('./QrPopover.vue'))
 
+// textOver：页面上正拖着一段文字，松手会放进这里
+defineProps<{ textOver?: boolean }>()
 const emit = defineEmits<{ 'focus-grid': [] }>()
 
 const uiStore = useUiStore()
@@ -318,8 +321,13 @@ const leaveChip = (el: Element, done: () => void) => {
 }
 
 // --- 拖放搜索 ---
+// 拖的是框里自己选中的字：浏览器会把它挪过去，这里不管
+const ownDrag = ref(false)
+
 const handleDragOver = (event: DragEvent) => {
+  if (ownDrag.value) return
   event.preventDefault()
+  if (event.dataTransfer && isTextDrag(event.dataTransfer.types)) event.dataTransfer.dropEffect = 'copy'
   isDragOver.value = true
 }
 
@@ -327,10 +335,17 @@ const handleDragLeave = () => {
   isDragOver.value = false
 }
 
-// 拖进来的文字或链接放进搜索框，和在浏览器地址栏里拖放一样。
+// 拖进来的文字或链接放进搜索框，等你按回车。拖到页面别处的文字也由页面交到这里
+const takeDrop = (text: string, link: boolean) => {
+  if (!text.trim()) return
+  searchInputRef.value?.focus({ preventScroll: true })
+  box.drop(text, link)
+}
+
 // 图片交给页面去识图；快捷方式自己拖到搜索框上由拖动排序那边处理，不会到这里
 const handleDrop = (event: DragEvent) => {
   isDragOver.value = false
+  if (ownDrag.value) return
   const dt = event.dataTransfer
   if (!dt) return
   const types = Array.from(dt.types)
@@ -343,14 +358,12 @@ const handleDrop = (event: DragEvent) => {
   if (types.includes('Files')) return
   event.preventDefault()
   const link = (dt.getData('text/uri-list') || '').split(/\r?\n/).find((line) => line && !line.startsWith('#'))
-  const dropped = (link ?? dt.getData('text/plain')).trim()
-  if (!dropped) return
-  searchInputRef.value?.focus({ preventScroll: true })
-  box.dropText(dropped)
+  takeDrop(link ?? dt.getData('text/plain'), link !== undefined)
 }
 
 defineExpose({
   focus: () => searchInputRef.value?.focus(),
+  dropText: (text: string) => takeDrop(text, false),
 })
 </script>
 

@@ -9,6 +9,7 @@ import { titleFromDropHtml } from '../utils/dropTitle'
 import { qrWebLink } from '../utils/linkText'
 import { defaultShortcutName, findSameUrl } from '../utils/newShortcut'
 import { scanQrCode } from '../utils/qrScan'
+import { isTextDrag } from '../utils/textDrag'
 import { useIconFromImage } from './useIconFromImage'
 import { useReadLaterAdd } from './useReadLaterAdd'
 import { SHORTCUT_DRAG_TYPE } from './useShortcutReorder'
@@ -17,13 +18,15 @@ interface PageDropOptions {
   isModalOpen: () => boolean
   isTextField: (el: Element | null) => boolean
   cleanLink: (url: string) => string
+  dropText: (text: string) => void // 拖进来的一段文字，交给搜索框
 }
 
 // 图标方块外面再宽一点点也算停在图标上
 const ICON_SLACK = 4
 
-// 整个页面上的粘贴和拖放：图片（停在图标上就换成它的图标；别处有二维码先给二维码，没有就识图）、链接（加快捷方式或放进稍后读）
-export function usePageDrop({ isModalOpen, isTextField, cleanLink }: PageDropOptions) {
+// 整个页面上的粘贴和拖放：图片（停在图标上就换成它的图标；别处有二维码先给二维码，没有就识图）、链接（加快捷方式或放进稍后读）、
+// 文字（放进搜索框）
+export function usePageDrop({ isModalOpen, isTextField, cleanLink, dropText }: PageDropOptions) {
   const uiStore = useUiStore()
   const toastStore = useToastStore()
   const shortcutsStore = useShortcutsStore()
@@ -86,13 +89,17 @@ export function usePageDrop({ isModalOpen, isTextField, cleanLink }: PageDropOpt
     void handleImage(file)
   }
 
-  // --- 拖进图片识图或换图标、拖进链接加快捷方式 ---
+  // --- 拖进图片识图或换图标、拖进链接加快捷方式、拖进文字放进搜索框 ---
   const linkOver = ref(false)
   // 拖着链接时底部出现稍后读架，停在架子上就放进稍后读
   const linkDragging = ref(false)
   const shelfOver = ref(false)
   // 拖着图片时正停在哪个快捷方式的图标上，松手就换成它的图标
   const imageOverId = ref<string | null>(null)
+  // 拖着一段文字，松手会放进搜索框
+  const textOver = ref(false)
+  // 拖的是这一页里选中的字（改名时的输入框、搜索框里的字）：不收
+  let ownText = false
   let dragDepth = 0
 
   const resetDrag = () => {
@@ -100,6 +107,7 @@ export function usePageDrop({ isModalOpen, isTextField, cleanLink }: PageDropOpt
     linkDragging.value = false
     shelfOver.value = false
     imageOverId.value = null
+    textOver.value = false
   }
 
   // 只认看得见的那个图标方块；停在名字上、两个图标之间都不算，照旧识图
@@ -113,7 +121,7 @@ export function usePageDrop({ isModalOpen, isTextField, cleanLink }: PageDropOpt
     return inside ? (cell.dataset.shortcutId ?? null) : null
   }
 
-  const dragKind = (event: DragEvent): 'image' | 'link' | null => {
+  const dragKind = (event: DragEvent): 'image' | 'link' | 'text' | null => {
     const dt = event.dataTransfer
     if (!dt) return null
     const types = Array.from(dt.types)
@@ -127,7 +135,16 @@ export function usePageDrop({ isModalOpen, isTextField, cleanLink }: PageDropOpt
       return null
     }
     if (types.includes('text/uri-list')) return 'link'
-    return null
+    return isTextDrag(types) ? 'text' : null
+  }
+
+  const inSearchBox = (event: DragEvent) => !!(event.target as HTMLElement | null)?.closest?.('.search-box-wrapper')
+
+  // 停在别的输入框上（原地改名）时照浏览器的来，放进那个输入框
+  const inOtherField = (event: DragEvent) => !inSearchBox(event) && isTextField(event.target as Element | null)
+
+  const onWindowDragStart = (event: DragEvent) => {
+    ownText = dragKind(event) === 'text'
   }
 
   const onWindowDragEnter = () => {
@@ -143,11 +160,20 @@ export function usePageDrop({ isModalOpen, isTextField, cleanLink }: PageDropOpt
     if (isModalOpen()) return
     const kind = dragKind(event)
     if (!kind) return
+    if (kind === 'text') {
+      textOver.value = !ownText && !inOtherField(event)
+      // 搜索框自己接
+      if (!textOver.value || inSearchBox(event)) return
+      event.preventDefault()
+      // 只拿一份，别把来的地方那段字剪走
+      if (event.dataTransfer) event.dataTransfer.dropEffect = 'copy'
+      return
+    }
     event.preventDefault()
     const target = event.target as HTMLElement | null
     const overShelf = kind === 'link' && !!target?.closest?.('.read-later')
     // 停在搜索框上：松手是把链接放进搜索框，不是加快捷方式
-    const overSearch = kind === 'link' && !!target?.closest?.('.search-box-wrapper')
+    const overSearch = kind === 'link' && inSearchBox(event)
     linkDragging.value = kind === 'link'
     shelfOver.value = overShelf
     linkOver.value = kind === 'link' && !overShelf && !overSearch
@@ -199,23 +225,30 @@ export function usePageDrop({ isModalOpen, isTextField, cleanLink }: PageDropOpt
     }
     if (kind === 'link' || wasLink) {
       // 搜索框自己接住了（放进搜索框）
-      if ((event.target as HTMLElement | null)?.closest?.('.search-box-wrapper')) return
+      if (inSearchBox(event)) return
       event.preventDefault()
       const url = (dt.getData('text/uri-list') || '').split(/\r?\n/).find((line) => line && !line.startsWith('#'))
       if (!url) return
       if (toShelf) void addToReadLater(url, titleFromDropHtml(dt.getData('text/html'), url))
       else addLink(url)
+      return
+    }
+    if (kind === 'text' && !ownText && !inSearchBox(event) && !inOtherField(event)) {
+      event.preventDefault()
+      dropText(dt.getData('text/plain'))
     }
   }
 
   // 在页面里拖起又放回原处（或按 Esc）时，收起落点
   const onWindowDragEnd = () => {
+    ownText = false
     dragDepth = 0
     resetDrag()
   }
 
   onMounted(() => {
     window.addEventListener('paste', onWindowPaste)
+    window.addEventListener('dragstart', onWindowDragStart)
     window.addEventListener('dragenter', onWindowDragEnter)
     window.addEventListener('dragleave', onWindowDragLeave)
     window.addEventListener('dragover', onWindowDragOver)
@@ -225,6 +258,7 @@ export function usePageDrop({ isModalOpen, isTextField, cleanLink }: PageDropOpt
 
   onUnmounted(() => {
     window.removeEventListener('paste', onWindowPaste)
+    window.removeEventListener('dragstart', onWindowDragStart)
     window.removeEventListener('dragenter', onWindowDragEnter)
     window.removeEventListener('dragleave', onWindowDragLeave)
     window.removeEventListener('dragover', onWindowDragOver)
@@ -232,5 +266,5 @@ export function usePageDrop({ isModalOpen, isTextField, cleanLink }: PageDropOpt
     window.removeEventListener('dragend', onWindowDragEnd)
   })
 
-  return { linkOver, linkDragging, shelfOver, imageOverId }
+  return { linkOver, linkDragging, shelfOver, imageOverId, textOver }
 }

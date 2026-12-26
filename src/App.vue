@@ -2,7 +2,7 @@
   <div class="new-tab-page" :class="{ 'no-entrance': !settingsStore.entranceAnimation || returning }">
     <div class="content-container">
       <UserGreeting />
-      <SearchBox ref="searchBoxRef" @focus-grid="focusGridItem(0)" />
+      <SearchBox ref="searchBoxRef" :text-over="textOver" @focus-grid="focusGridItem(0)" />
       <TransitionGroup ref="gridRef" tag="div" name="shortcut" class="shortcuts-grid"
         :class="{ 'is-reordering': drag.active, 'is-link-over': linkOver }" @keydown="onGridKeydown"
         @before-leave="pinForLeave">
@@ -353,9 +353,14 @@ const onWindowKeydown = (event: KeyboardEvent) => {
   }
 }
 
-// --- 粘贴、拖进图片识图（停在图标上就换成它的图标），拖进链接加快捷方式或放进稍后读 ---
+// --- 粘贴、拖进图片识图（停在图标上就换成它的图标），拖进链接加快捷方式或放进稍后读，拖进文字放进搜索框 ---
 const IMAGE_HINT: DropHint = { icon: 'image', label: '换成这张图' }
-const { linkOver, linkDragging, shelfOver, imageOverId } = usePageDrop({ isModalOpen, isTextField, cleanLink })
+const { linkOver, linkDragging, shelfOver, imageOverId, textOver } = usePageDrop({
+  isModalOpen,
+  isTextField,
+  cleanLink,
+  dropText: (text) => searchBoxRef.value?.dropText(text),
+})
 
 onMounted(() => {
   const idle = (globalThis as { requestIdleCallback?: (cb: () => void, options?: { timeout: number }) => void })

@@ -13,6 +13,7 @@ import {
   composeText,
   dismiss,
   dropFill,
+  dropInto,
   emptyBox,
   endCompose,
   fillUntouched,
@@ -506,8 +507,7 @@ export function useSearchBox({ port, clip, focusGrid, spots }: SearchBoxOptions)
     },
     // 别处来的动作
     submit: () => run(submitCommand(view(), { newTab: false, asText: false })),
-    dropText: (value: string) =>
-      apply(typeText(current(), { value, type: 'insertFromDrop', caret: { start: value.length, end: value.length } })),
+    drop: (text: string, link: boolean) => apply(dropInto(current(), { text, link })),
     openRow,
     removeRow,
     openClip,

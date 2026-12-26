@@ -499,6 +499,55 @@ describe('粘贴的链接', () => {
     expect(box.done()).toEqual(['打开 https://example.com/b'])
   })
 
+  it('拖进来的文字接在已经打的字后面，换行收成空格', async () => {
+    await open()
+    await box.drop({ 'text/plain': '  渐进模糊\n怎么写 ' })
+    expect(box.caret).toBe('渐进模糊 怎么写|')
+    await box.drop({ 'text/plain': 'CSS' })
+    expect(box.caret).toBe('渐进模糊 怎么写 CSS|')
+    expect(box.done()).toEqual([])
+    await box.keys('Enter')
+    expect(box.done()).toEqual(['搜索 渐进模糊 怎么写 CSS'])
+  })
+
+  it('拖进来的文字本身是网址：回车打开它', async () => {
+    await open()
+    await box.drop({ 'text/plain': 'https://example.com/c' })
+    await box.keys('Enter')
+    expect(box.done()).toEqual(['打开 https://example.com/c'])
+  })
+
+  it('拖进空白文字：框里的字不变，也不抢光标', async () => {
+    await open()
+    await box.type('abc')
+    await box.blur()
+    await box.drop({ 'text/plain': ' \n ' })
+    expect(box.text).toBe('abc')
+    expect(box.focused).toBe(false)
+  })
+
+  it('只从别处拿一份文字；框里自己选中的字交给浏览器挪', async () => {
+    await open()
+    await box.type('hello world')
+    const drag = (type: string, target: Element) => {
+      const event = new Event(type, { bubbles: true, cancelable: true })
+      const dataTransfer = { types: ['text/plain'], dropEffect: 'move', getData: () => 'world' }
+      Object.defineProperty(event, 'dataTransfer', { value: dataTransfer })
+      target.dispatchEvent(event)
+      return { taken: event.defaultPrevented, effect: dataTransfer.dropEffect }
+    }
+    const wrapper = box.input.closest('.search-box-wrapper')!
+    expect(drag('dragover', wrapper)).toEqual({ taken: true, effect: 'copy' })
+    drag('dragleave', wrapper)
+
+    drag('dragstart', box.input)
+    expect(drag('dragover', box.input).taken).toBe(false)
+    expect(drag('drop', box.input).taken).toBe(false)
+    expect(box.text).toBe('hello world')
+    drag('dragend', box.input)
+    expect(drag('dragover', wrapper).taken).toBe(true)
+  })
+
   it('推荐行拖回搜索框：什么也不做', async () => {
     await open()
     await box.drop({ 'application/x-dotab-suggestion': 'https://a.com', 'text/plain': 'https://a.com' })

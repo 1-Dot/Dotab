@@ -132,6 +132,16 @@ export const typeText = (s: BoxState, input: TextInput): BoxState => {
   })
 }
 
+// 别处的文字、链接拖了进来，接着就能搜。链接整个换掉框里的字；文字接在你已经打的字后面，不冲掉。
+// 输入框只有一行，换行收成空格
+export const dropInto = (s: BoxState, dropped: { text: string; link: boolean }): BoxState => {
+  const words = dropped.text.replace(/\s*[\r\n]\s*/g, ' ').trim()
+  if (!words) return s
+  const before = dropped.link ? '' : keepPreview(s).typed.trim()
+  const value = before ? `${before} ${words}` : words
+  return typeText(s, { value, type: 'insertFromDrop', caret: atEnd(value) })
+}
+
 // 程序改框里的字：清空、收下灰字、把结果填回去、还原关键词
 export const setText = (s: BoxState, text: string): BoxState =>
   change(s, { typed: text, fill: null, preview: null, caret: atEnd(text), pasted: false, pastedLink: null })

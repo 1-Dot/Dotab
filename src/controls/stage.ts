@@ -191,7 +191,7 @@ export const shootAll = async (book: Book) => {
     ui.setShortcutDragOverSearch(true)
     await gone('.site-search-chip')
     await nextTick()
-    book.put('search-box', '快捷方式拖到上面', box, wide)
+    book.put('search-box', '拖来快捷方式或文字', box, wide)
     ui.setShortcutDragOverSearch(false)
   }
 
