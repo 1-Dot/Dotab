@@ -6,7 +6,7 @@ import { onMounted, onUnmounted, ref } from 'vue'
 export type ModifierHint = 'background' | 'newTab' | 'window' | 'here'
 
 const HOLD_MS = 350
-const isMac = /Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent)
+export const isMac = /Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent)
 
 const MODIFIER_KEYS = new Set(['Control', 'Shift', 'Alt', 'Meta', 'AltGraph'])
 

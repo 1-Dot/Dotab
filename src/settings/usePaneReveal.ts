@@ -12,10 +12,13 @@ interface RevealOptions {
 export function usePaneReveal({ pages, pageId, query, content }: RevealOptions) {
   let target: string | null = null
 
+  // 换栏时旧的先淡出、新的再出来，旧的里面可能也有这一项，不算
+  const find = (id: string) =>
+    content.value?.querySelector<HTMLElement>(`section:not(.section-leave-active) [data-setting="${id}"]`)
+
   const settle = () => {
-    // 换栏时旧的先淡出、新的再出来，旧的里面可能也有这一项，不算
-    const el = content.value?.querySelector<HTMLElement>(`section:not(.section-leave-active) [data-setting="${target}"]`)
-    if (!target || !el) return
+    const el = target && find(target)
+    if (!el) return
     target = null
     el.scrollIntoView({ block: 'nearest' })
     const lit = 'color-mix(in srgb, var(--accent-color) 16%, var(--settings-card-bg))'
@@ -32,6 +35,13 @@ export function usePaneReveal({ pages, pageId, query, content }: RevealOptions) 
     void nextTick(settle)
   }
 
-  // 新的一栏出来时再找一次
-  return { reveal, settle }
+  // 已经看得见就只亮一下，不换栏，也不退出搜索结果
+  const point = (id: string) => {
+    if (!find(id)) return reveal(id)
+    target = id
+    settle()
+  }
+
+  // settle：新的一栏出来时再找一次
+  return { reveal, point, settle }
 }

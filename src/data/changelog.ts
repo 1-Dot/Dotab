@@ -7,6 +7,16 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: '0.6.88',
+    date: '2026-12-26',
+    items: [
+      '设置里可以一步步撤销：Ctrl+Z（Mac 上是 ⌘Z）撤销，加 Shift 重做，Windows 上 Ctrl+Y 也行。底部会说撤了哪一项，不在眼前就带过去亮一下',
+      '拖一次滑块、打一段字算一步；未读数的开关、收藏和取消收藏、清除记住的选择也能撤。光标在输入框里时归输入框自己；同步开关、导入导出不算',
+      '从打开设置开始记，关掉就清空；关掉时整个撤销的提示照旧',
+      '开着设置时，别的标签页或同步改了设置，这里会跟着换，再改别的不会把它盖回去',
+    ],
+  },
+  {
     version: '0.6.87',
     date: '2026-12-26',
     items: [

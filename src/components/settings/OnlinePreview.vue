@@ -2,11 +2,12 @@
 import { computed } from 'vue'
 import FluentIcon from '../FluentIcon.vue'
 import { creditOf } from '../../model/wallpaper'
-import { favoriteIds, toggleFavorite } from '../../wallpaper/favorites'
+import { favoriteIds } from '../../wallpaper/favorites'
 import { askWallpaper, canRotate, liveWallpaper, shownWallpaper } from '../../wallpaper/page'
 
 // 在线壁纸：这一页正在显示的那张，下面是标题、出处和几个按钮
 const props = defineProps<{ source: 'bing' | 'spotlight'; favoritesOnly: boolean }>()
+const emit = defineEmits<{ favorite: [] }>()
 
 const preview = computed(() => {
   const shown = shownWallpaper.value
@@ -30,10 +31,6 @@ const credit = computed(() => {
 })
 
 const isFavorite = computed(() => !!preview.value && favoriteIds.value.has(preview.value.id))
-const toggle = () => {
-  const shown = shownWallpaper.value
-  if (shown) void toggleFavorite(shown.entry, shown.src)
-}
 </script>
 
 <template>
@@ -46,7 +43,7 @@ const toggle = () => {
         <span v-if="credit.sub" class="bg-online-copyright">{{ credit.sub }}</span>
       </span>
       <button type="button" class="btn btn--secondary btn--row bg-online-fav" :class="{ 'is-on': isFavorite }"
-        :aria-pressed="isFavorite" :title="isFavorite ? '取消收藏' : '收藏这张壁纸'" @click="toggle">
+        :aria-pressed="isFavorite" :title="isFavorite ? '取消收藏' : '收藏这张壁纸'" @click="emit('favorite')">
         <FluentIcon name="heart" :size="16" :filled="isFavorite" />
       </button>
       <a v-if="preview.link" :href="preview.link" target="_blank" rel="noopener noreferrer"

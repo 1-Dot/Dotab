@@ -14,7 +14,8 @@
 
           <div class="pmain">
             <button type="button" class="pane-close" aria-label="关闭设置" @click="close()"><FluentIcon name="dismiss" :size="16" /></button>
-            <div ref="contentRef" class="pcont">
+            <div ref="contentRef" class="pcont" @input.capture="onControlEvent" @change="onControlEvent"
+              @focusout="onControlEvent">
               <Transition name="section" mode="out-in" @enter="settle">
                 <section v-if="searching" key="results">
                   <h3>搜索结果</h3>
@@ -37,18 +38,21 @@
 
 <script setup lang="ts">
 // 设置面板的外壳：打开关闭、分区、整个撤销。有哪些设置见 settings/list.ts，怎么存见 settings/useSettingsForm.ts
-import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
+import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
 import FluentIcon from '../components/FluentIcon.vue'
 import AboutSection from '../components/settings/AboutSection.vue'
 import SettingGroups from '../components/settings/SettingGroups.vue'
 import SettingsNav from '../components/settings/SettingsNav.vue'
 import SettingsSearch from '../components/settings/SettingsSearch.vue'
+import { createHistory } from '../settings/history'
 import { useSettingsList } from '../settings/list'
 import { searchSettings } from '../settings/search'
 import type { SettingPage } from '../settings/types'
 import { usePaneMotion } from '../settings/usePaneMotion'
 import { usePaneReveal } from '../settings/usePaneReveal'
+import { useFormHistory } from '../settings/useFormHistory'
 import { useSettingsForm } from '../settings/useSettingsForm'
+import { isMac } from '../composables/useModifierHint'
 import { useSettingsStore, DEFAULT_GREETING, type SettingsState } from '../stores/settings'
 import { useToastStore } from '../stores/toast'
 import { useUiStore } from '../stores/ui'
@@ -57,8 +61,10 @@ const uiStore = useUiStore()
 const settingsStore = useSettingsStore()
 const toastStore = useToastStore()
 
-const { form, fill, save } = useSettingsForm()
-const { pages, refresh } = useSettingsList(form, { save, close: () => close({ silent: true }) })
+const history = createHistory()
+const { form, fill, save } = useSettingsForm(() => steps.restart())
+const { pages, refresh, unfinished } = useSettingsList(form, history, { save, close: () => close({ silent: true }) })
+const steps = useFormHistory(form, pages, history, unfinished)
 
 const navRef = ref<InstanceType<typeof SettingsNav> | null>(null)
 const contentRef = ref<HTMLElement | null>(null)
@@ -68,7 +74,7 @@ const page = computed(() => pages.find((p) => p.id === pageId.value)!)
 // --- 查找：左边打字，右边就换成找到的那几项 ---
 const query = ref('')
 const searching = computed(() => !!query.value.trim())
-const { reveal, settle } = usePaneReveal({ pages, pageId, query, content: contentRef })
+const { reveal, point, settle } = usePaneReveal({ pages, pageId, query, content: contentRef })
 const results = computed(() => searchSettings(pages, query.value, reveal))
 watch([pageId, query], () => {
   if (contentRef.value) contentRef.value.scrollTop = 0
@@ -127,6 +133,32 @@ const close = async (options: { silent?: boolean } = {}) => {
   })
 }
 
+// --- 一步步撤销：Ctrl+Z（Mac 上 ⌘Z）撤，加 Shift 或 Ctrl+Y 重做 ---
+// 从打开设置开始记，关掉就清空；同步、导入导出这类不算。光标在输入框里时归输入框自己
+const BUTTON_LIKE = new Set(['checkbox', 'radio', 'range', 'color', 'file', 'button'])
+const isTyping = (el: Element | null) =>
+  (el instanceof HTMLInputElement && !BUTTON_LIKE.has(el.type)) || el instanceof HTMLTextAreaElement
+
+const onUndoKey = (event: KeyboardEvent) => {
+  if (event.altKey || event.isComposing || !(isMac ? event.metaKey : event.ctrlKey)) return
+  const key = event.key.toLowerCase()
+  const back = key === 'z' && !event.shiftKey
+  if (!back && !(key === 'z' || (key === 'y' && !isMac && !event.shiftKey))) return
+  if (isTyping(document.activeElement)) return
+  event.preventDefault()
+  const step = back ? history.undo() : history.redo()
+  if (!step) return
+  toastStore.show(`${back ? '已撤销' : '已重做'}“${step.label}”`, { duration: 2500 })
+  // 等撤回来的那一项画出来，再带过去
+  void nextTick(() => point(step.id))
+}
+
+// 拖滑块、开着取色窗、打字时会连着发 input，到松手、关窗、离开才发 change：中间都算一步
+const onControlEvent = (event: Event) => {
+  const el = event.target
+  if (el instanceof HTMLInputElement && el.type !== 'checkbox') steps.hold(event.type === 'input')
+}
+
 // 浏览器在极少数情况下会绕过 cancel 直接关闭 dialog，这时同步状态
 const onNativeClose = () => {
   if (uiStore.isSettingsModalOpen) void close()
@@ -137,7 +169,7 @@ const onKeydown = (event: KeyboardEvent) => {
   if (event.key === 'Escape' && !event.isComposing && uiStore.isSettingsModalOpen) {
     event.preventDefault()
     void close()
-  }
+  } else if (uiStore.isSettingsModalOpen) onUndoKey(event)
 }
 onMounted(() => window.addEventListener('keydown', onKeydown))
 onUnmounted(() => window.removeEventListener('keydown', onKeydown))

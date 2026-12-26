@@ -6,7 +6,8 @@ import { emptyForm, formOf, patchOf } from './form'
 // 改了马上生效：攒 120 毫秒存一次，拖滑块、打字时不用每一下都存
 const SAVE_DELAY = 120
 
-export function useSettingsForm() {
+// onFill：表单按存着的重新填过一遍
+export function useSettingsForm(onFill: () => void) {
   const store = useSettingsStore()
   const form = reactive(emptyForm())
   let tracking = false
@@ -17,6 +18,7 @@ export function useSettingsForm() {
   const fill = () => {
     tracking = false
     Object.assign(form, formOf(store.$state))
+    onFill()
     void nextTick(() => {
       tracking = true
     })

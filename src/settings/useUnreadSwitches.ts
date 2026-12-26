@@ -3,6 +3,7 @@ import { BILI_NOTIFY_KEY, BILI_TOVIEW_KEY } from '../data/storageKeys'
 import { BILI_ORIGINS } from '../model/biliUnread'
 import { SITES } from '../model/siteUnread'
 import { useToastStore } from '../stores/toast'
+import type { History } from './history'
 
 interface UnreadSource {
   id: string
@@ -50,7 +51,7 @@ const extensionApi = () => (globalThis as { chrome?: typeof chrome }).chrome
 
 // 未读数（B站、YouTube、GitHub）：开的时候才向 Chrome 要那个网站的权限（会弹一次授权框），关掉时把权限还回去。
 // 开关和权限都只在这台电脑上，不跟着同步走
-export function useUnreadSwitches() {
+export function useUnreadSwitches(history: History) {
   const toastStore = useToastStore()
 
   const makeSwitch = (source: UnreadSource) => {
@@ -74,6 +75,15 @@ export function useUnreadSwitches() {
       }
     }
 
+    // 撤销时再开一次也要权限：以前给过的 Chrome 不会再弹框
+    const apply = (want: boolean) => (want ? turnOn() : turnOff())
+    const step = (want: boolean) => ({
+      id: `unread-${source.id}`,
+      label: `未读数：${source.label}`,
+      undo: () => void apply(!want),
+      redo: () => void apply(want),
+    })
+
     const turnOff = () => {
       on.value = false
       void remember(false)
@@ -84,25 +94,30 @@ export function useUnreadSwitches() {
       if (!shared) extensionApi()?.permissions?.remove(request).catch(() => undefined)
     }
 
-    const turnOn = () => {
+    // 返回开成了没有
+    const turnOn = async (): Promise<boolean> => {
       // 要在这次点击里直接调用，Chrome 才肯弹授权框；等授权时开关先显示为开，没拿到再关回去
       on.value = true
       const permissions = extensionApi()?.permissions
       // 开发模式里没有扩展 API，只切换开关
-      if (!permissions) return
-      permissions
-        .request(request)
-        .then(async (granted) => {
-          on.value = granted
-          if (granted) await remember(true)
-          else toastStore.show(`没有拿到访问 ${source.name} 的权限，没打开`)
-        })
-        .catch(() => {
-          on.value = false
-        })
+      if (!permissions) return true
+      try {
+        const granted = await permissions.request(request)
+        on.value = granted
+        if (granted) await remember(true)
+        else toastStore.show(`没有拿到访问 ${source.name} 的权限，没打开`)
+        return granted
+      } catch {
+        on.value = false
+        return false
+      }
     }
 
-    return { ...source, on, load, set: (want: boolean) => (want ? turnOn() : turnOff()) }
+    const set = async (want: boolean) => {
+      if (want ? await turnOn() : (turnOff(), true)) history.record(step(want))
+    }
+
+    return { ...source, on, load, set: (want: boolean) => void set(want) }
   }
 
   const switches = SOURCES.map(makeSwitch)

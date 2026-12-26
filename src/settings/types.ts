@@ -1,5 +1,6 @@
 // 设置清单里一项的写法（清单在 list.ts）。页面照着清单画，见 components/settings/SettingCard.vue
 import type { Ref, VNode } from 'vue'
+import type { FormKey } from './form'
 
 // 会变的写成函数，不变的直接写
 export type Live<T> = T | (() => T)
@@ -43,6 +44,8 @@ export interface Setting {
   needs?: { text: string; id: string }
   // 搜索时也认的别的叫法，空格隔开
   keywords?: string
+  // 改的是表单里哪些字段，撤销时照着认是哪一项
+  keys?: FormKey[]
 
   // 图标的位置换成别的（头像、缩略图），或者空着、和上面一项的标题对齐
   lead?: () => VNode
@@ -74,6 +77,10 @@ export interface SettingPage {
   icon: string
   groups: SettingGroup[]
 }
+
+// 所有的项，细项也在里面
+export const allSettings = (pages: SettingPage[]): Setting[] =>
+  pages.flatMap((page) => page.groups.flatMap((g) => g.items.flatMap((item) => [item, ...(item.children ?? [])])))
 
 // 清单里的一项在哪一栏，细项连着它上面那一项
 export const locate = (pages: SettingPage[], id: string): { page: SettingPage; item: Setting; parent?: Setting } | null => {

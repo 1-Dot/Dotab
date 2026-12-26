@@ -23,6 +23,7 @@ import { imageUrl, saveImage } from '../utils/imageStore'
 import { guessDefaultEngine } from '../utils/suggest/browser'
 import { setPicks, usePicks } from '../utils/suggest/picks'
 import type { SettingsForm } from './form'
+import type { History } from './history'
 import type { Option, Setting, SettingPage } from './types'
 import { useBackgroundPicker } from './useBackgroundPicker'
 import { useBackupFile } from './useBackupFile'
@@ -60,11 +61,15 @@ const aboutItem = (id: string, title: string, icon: string, keywords: string): S
   needs: { text: '在“关于”里', id },
 })
 
-export function useSettingsList(form: SettingsForm, pane: { save: () => Promise<void>; close: () => Promise<void> }) {
+export function useSettingsList(
+  form: SettingsForm,
+  history: History,
+  pane: { save: () => Promise<void>; close: () => Promise<void> },
+) {
   const toastStore = useToastStore()
   const background = useBackgroundPicker(form)
-  const favorites = useFavoriteList(form)
-  const unread = useUnreadSwitches()
+  const favorites = useFavoriteList(form, history)
+  const unread = useUnreadSwitches(history)
   const sync = useSyncSwitch()
   const backup = useBackupFile(pane)
   const picks = usePicks()
@@ -80,10 +85,12 @@ export function useSettingsList(form: SettingsForm, pane: { save: () => Promise<
     ...ENGINES.map((engine) => ({ value: engine.id, label: engine.name + (engine.suggest ? '' : '（用 Google 的联想）') })),
   ])
 
-  const onOff = (key: KeysOf<SettingsForm, boolean>): Pick<Setting, 'toggle'> => ({
+  const onOff = (key: KeysOf<SettingsForm, boolean>): Pick<Setting, 'keys' | 'toggle'> => ({
+    keys: [key],
     toggle: { on: () => form[key], set: (on) => (form[key] = on) },
   })
-  const suggestOnOff = (key: KeysOf<SuggestSettings, boolean>): Pick<Setting, 'toggle'> => ({
+  const suggestOnOff = (key: KeysOf<SuggestSettings, boolean>): Pick<Setting, 'keys' | 'toggle'> => ({
+    keys: [`suggest.${key}`],
     toggle: { on: () => form.suggest[key], set: (on) => (form.suggest[key] = on) },
   })
 
@@ -96,6 +103,7 @@ export function useSettingsList(form: SettingsForm, pane: { save: () => Promise<
     indent: true,
     when: () => form.bgType === 'color',
     needs: NEEDS.color,
+    keys: [key],
     color: { value: () => form[key], set: (value) => (form[key] = value) },
   })
 
@@ -106,6 +114,7 @@ export function useSettingsList(form: SettingsForm, pane: { save: () => Promise<
       title,
       desc: () => (value() ? undefined : '还没选，先用默认背景'),
       when: () => form.bgType === 'image' && form.bgImageSeparate === (target !== 'both'),
+      keys: [...(target === 'dark' ? [] : ['bgImageLight' as const]), ...(target === 'light' ? [] : ['bgImageDark' as const])],
       lead: () =>
         value()
           ? h('img', { src: imageUrl(value()), alt: '', class: 'row-thumb', draggable: 'false' })
@@ -126,6 +135,7 @@ export function useSettingsList(form: SettingsForm, pane: { save: () => Promise<
               id: 'avatar',
               title: '头像',
               keywords: '照片 avatar',
+              keys: ['avatarUrl'],
               lead: () => h('img', { src: imageUrl(form.avatarUrl), alt: '', class: 'row-avatar', draggable: 'false' }),
               actions: [
                 {
@@ -146,6 +156,7 @@ export function useSettingsList(form: SettingsForm, pane: { save: () => Promise<
               id: 'greeting',
               title: '欢迎消息',
               keywords: '问候语 名字 greeting',
+              keys: ['greeting'],
               icon: 'chat',
               desc: () =>
                 hasGreetingTokens(form.greeting) ? '现在显示：' + renderGreeting(form.greeting.trim()) : undefined,
@@ -169,6 +180,7 @@ export function useSettingsList(form: SettingsForm, pane: { save: () => Promise<
               id: 'theme',
               title: '主题',
               keywords: '深浅色 浅色 深色 夜间 暗色 跟随系统 theme dark light',
+              keys: ['themeMode'],
               icon: 'dark_theme',
               body: {
                 draw: () => h(ThemePicker, { modelValue: form.themeMode, 'onUpdate:modelValue': (v) => (form.themeMode = v) }),
@@ -178,6 +190,7 @@ export function useSettingsList(form: SettingsForm, pane: { save: () => Promise<
               id: 'accent',
               title: '强调色',
               keywords: '主题色 颜色 冰蓝 石墨 樱 跟随背景 accent color',
+              keys: ['accent'],
               icon: 'color',
               desc: () => accentName(form.accent),
               body: {
@@ -199,6 +212,7 @@ export function useSettingsList(form: SettingsForm, pane: { save: () => Promise<
               id: 'open-animation',
               title: '打开动画',
               keywords: '动效 转场 animation',
+              keys: ['openAnimation'],
               icon: 'window_arrow_up',
               experimental: true,
               desc: () =>
@@ -262,6 +276,7 @@ export function useSettingsList(form: SettingsForm, pane: { save: () => Promise<
               id: 'background',
               title: '背景',
               keywords: '壁纸 图片 纯色 bing spotlight wallpaper background',
+              keys: ['bgType', 'bgOnline'],
               icon: 'image',
               desc: () => background.note.value,
               select: {
@@ -271,7 +286,12 @@ export function useSettingsList(form: SettingsForm, pane: { save: () => Promise<
               },
               body: {
                 when: isOnline,
-                draw: () => h(OnlinePreview, { source: form.bgOnline, favoritesOnly: form.wallpaperFavoritesOnly }),
+                draw: () =>
+                  h(OnlinePreview, {
+                    source: form.bgOnline,
+                    favoritesOnly: form.wallpaperFavoritesOnly,
+                    onFavorite: favorites.toggleShown,
+                  }),
               },
             },
             colorItem('bgLight', '浅色背景'),
@@ -355,6 +375,7 @@ export function useSettingsList(form: SettingsForm, pane: { save: () => Promise<
                   id: 'overlay-strength',
                   title: '底色浓度',
                   keywords: '遮罩 不透明度 提亮',
+                  keys: ['overlayStrength'],
                   when: () => form.backgroundOverlay,
                   needs: NEEDS.overlay,
                   slider: {
@@ -371,6 +392,7 @@ export function useSettingsList(form: SettingsForm, pane: { save: () => Promise<
                   id: 'overlay-blur',
                   title: '模糊',
                   keywords: '柔化 blur',
+                  keys: ['overlayBlur'],
                   desc: '最上面的模糊，和 Figma 的数值一致，原稿是 64。双击滑块恢复默认。',
                   when: () => form.backgroundOverlay,
                   needs: NEEDS.overlay,
@@ -434,6 +456,7 @@ export function useSettingsList(form: SettingsForm, pane: { save: () => Promise<
                   id: 'suggest-source',
                   title: '联想来源',
                   keywords: '建议 候选 google bing',
+                  keys: ['suggest.source'],
                   when: () => form.suggest.engine,
                   needs: NEEDS.engine,
                   select: {
@@ -472,7 +495,10 @@ export function useSettingsList(form: SettingsForm, pane: { save: () => Promise<
                     {
                       label: '清除',
                       run: () => {
-                        setPicks([])
+                        const kept = picks.value
+                        const clear = () => setPicks([])
+                        clear()
+                        history.record({ id: 'suggest-picks', label: '清除记住的选择', undo: () => setPicks(kept), redo: clear })
                         toastStore.show('已清除记住的选择')
                       },
                     },
@@ -556,5 +582,5 @@ export function useSettingsList(form: SettingsForm, pane: { save: () => Promise<
   ]
 
   // 打开设置时：未读数的开关和权限可能在别的标签页改过
-  return { pages, refresh: unread.load }
+  return { pages, refresh: unread.load, unfinished: (id: string) => id === 'background' && background.asking.value }
 }

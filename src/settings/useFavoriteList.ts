@@ -8,11 +8,14 @@ import {
   loadFavorites,
   removeFavorite,
   setFavorites,
+  toggleFavorite,
 } from '../wallpaper/favorites'
+import { shownWallpaper } from '../wallpaper/page'
 import type { SettingsForm } from './form'
+import type { History } from './history'
 
 // 收藏的壁纸：说明、缩略图和取消收藏
-export function useFavoriteList(form: SettingsForm) {
+export function useFavoriteList(form: SettingsForm, history: History) {
   const toastStore = useToastStore()
   loadFavorites()
 
@@ -54,20 +57,48 @@ export function useFavoriteList(form: SettingsForm) {
   // 缩略图加载不出来（断网、图片地址失效）的：显示地点文字
   const broken = reactive(new Set<string>())
 
-  // 取消收藏，给一次撤销的机会（放回原来的位置）
-  const remove = (fav: FavoriteWallpaper) => {
+  // 放回原来的位置
+  const putBack = (fav: FavoriteWallpaper, index: number) => {
+    if (favoriteIds.value.has(fav.id)) return
+    const list = [...favorites.value]
+    list.splice(Math.max(0, index), 0, fav)
+    void setFavorites(list)
+  }
+  const takeOut = (fav: FavoriteWallpaper) => void removeFavorite(fav.id)
+
+  // 取消收藏，返回这一步怎么撤
+  const forget = (fav: FavoriteWallpaper) => {
     const index = favorites.value.findIndex((f) => f.id === fav.id)
-    void removeFavorite(fav.id)
+    const step = { id: 'favorites-only', label: '取消收藏', undo: () => putBack(fav, index), redo: () => takeOut(fav) }
+    takeOut(fav)
+    history.record(step)
+    return step
+  }
+
+  const remove = (fav: FavoriteWallpaper) => {
+    const step = forget(fav)
     toastStore.show('已取消收藏', {
       actionLabel: '撤销',
       action: () => {
-        if (favoriteIds.value.has(fav.id)) return
-        const list = [...favorites.value]
-        list.splice(Math.max(0, index), 0, fav)
-        void setFavorites(list)
+        step.undo()
+        history.drop(step)
       },
     })
   }
 
-  return { favorites, desc, thumbs, broken, remove }
+  // 预览上的心形：收藏或取消收藏正在显示的那张
+  const toggleShown = async () => {
+    const shown = shownWallpaper.value
+    if (!shown) return
+    const old = favorites.value.find((f) => f.id === shown.entry.id)
+    if (old) {
+      forget(old)
+      return
+    }
+    if (!(await toggleFavorite(shown.entry, shown.src))) return
+    const added = favorites.value.find((f) => f.id === shown.entry.id)
+    if (added) history.record({ id: 'background', label: '收藏', undo: () => takeOut(added), redo: () => putBack(added, 0) })
+  }
+
+  return { favorites, desc, thumbs, broken, remove, toggleShown: () => void toggleShown() }
 }

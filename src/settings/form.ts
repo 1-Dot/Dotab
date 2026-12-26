@@ -145,3 +145,22 @@ export const patchOf = (form: SettingsForm): Partial<SettingsState> => {
     ...backgroundsOf(form),
   }
 }
+
+// 摊平成一层，一个个字段比哪里改了
+export type FlatForm = Omit<SettingsForm, 'suggest'> & { [K in keyof SuggestSettings as `suggest.${K}`]: SuggestSettings[K] }
+export type FormKey = keyof FlatForm
+
+const SUGGEST = 'suggest.'
+
+export const flatten = ({ suggest, ...rest }: SettingsForm): FlatForm => ({
+  ...rest,
+  ...(Object.fromEntries(Object.entries(suggest).map(([key, value]) => [SUGGEST + key, value])) as Omit<
+    FlatForm,
+    keyof typeof rest
+  >),
+})
+
+export const setField = (form: SettingsForm, key: FormKey, value: unknown) => {
+  if (key.startsWith(SUGGEST)) Object.assign(form.suggest, { [key.slice(SUGGEST.length)]: value })
+  else Object.assign(form, { [key]: value })
+}
