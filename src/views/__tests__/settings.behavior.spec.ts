@@ -605,6 +605,16 @@ describe('保存', () => {
     expect(s.saved()).toMatchObject({ themeMode: 'system', entranceAnimation: true })
   })
 
+  it('开着时别处改了设置：跟着换，再改别的也不会盖回去', async () => {
+    const s = await mountSettings()
+    await s.go('外观')
+    s.settings.replaceAll({ ...s.settings.$state, themeMode: 'dark' })
+    await s.wait()
+    expect(s.textOf(s.q('.theme-tile.active'))).toBe('深色')
+    await s.flip('入场动画')
+    expect(s.saved()).toMatchObject({ themeMode: 'dark', entranceAnimation: false })
+  })
+
   it('存不下：退回原样，说一声', async () => {
     const s = await mountSettings({ full: true })
     await s.go('外观')

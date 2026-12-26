@@ -55,6 +55,14 @@ export function useSettingsForm() {
     { deep: true },
   )
 
+  // 开着设置时，别的标签页或同步改了设置：跟着换，不然这里再改一下会把那边改的盖回去
+  watch(
+    () => JSON.stringify(store.$state),
+    () => {
+      if (timer === undefined && pending()) fill()
+    },
+  )
+
   // 页面关掉或切走时还有没写下去的改动：马上同步放进 store 并开始写入（不排队，后面的同步推送才看得到）
   onUnmounted(
     onPageHide(() => {
