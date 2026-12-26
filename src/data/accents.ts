@@ -22,6 +22,9 @@ export const AUTO_ACCENT = 'auto'
 export const isAccentId = (id: unknown): id is string =>
   typeof id === 'string' && (id === AUTO_ACCENT || ACCENTS.some((a) => a.id === id))
 
+export const accentName = (id: string): string =>
+  id === AUTO_ACCENT ? '跟随背景' : (ACCENTS.find((a) => a.id === id)?.name ?? '')
+
 const hexToRgb = (hex: string) =>
   [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16)).join(', ')
 

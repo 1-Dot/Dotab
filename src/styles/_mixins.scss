@@ -47,3 +47,28 @@
     outline-offset: -2px;
   }
 }
+
+// 设置里的小按钮：.btn 矮一号，选文件的按钮是 label
+@mixin row-button {
+  .btn--secondary {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+  }
+
+  label.btn {
+    cursor: default;
+  }
+
+  .btn--row {
+    height: 32px;
+    padding: 0 14px;
+    font-size: 13px;
+    white-space: nowrap;
+    text-decoration: none;
+
+    &:active {
+      height: 30px;
+    }
+  }
+}

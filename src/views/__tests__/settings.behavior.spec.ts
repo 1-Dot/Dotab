@@ -447,6 +447,13 @@ describe('背景', () => {
     expect(s.titles()).not.toContain('模糊')
   })
 
+  it('滑块：存着的是最大值时也显示得对', async () => {
+    const image = { type: 'image', value: 'data:image/png;base64,a' }
+    const s = await mountSettings({ settings: { backgroundLight: image, backgroundDark: image, overlayStrength: 150, overlayBlur: 128 } })
+    await s.go('背景')
+    expect([s.input('底色浓度').value, s.input('模糊').value]).toEqual(['150', '128'])
+  })
+
   it('在线壁纸：预览、收藏、换一张', async () => {
     const spotlight = { type: 'spotlight', value: '' }
     const s = await mountSettings({
